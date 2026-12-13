@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <meta name="theme-color" content="#0e1220" />
+  <meta name="theme-color" content="#8fd3f8" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <link rel="icon" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -16,38 +16,48 @@
     <div id="xp"><div id="xpf"></div></div>
     <div id="top">
       <div class="col">
-        <div id="realm">练气 1 层</div>
-        <div id="hpbar"><div id="hpf"></div><span id="hpt"></span></div>
+        <div id="stat">
+          <div id="realm">练气 1 层</div>
+          <div id="hpbar"><div id="hpf"></div><span id="hpt"></span></div>
+        </div>
       </div>
       <div id="time">00:00</div>
       <div class="col right">
         <div id="kills">斩妖 0</div>
-        <div class="btns"><button id="btn-mute" aria-label="静音">音</button><button id="btn-pause" aria-label="暂停">停</button></div>
+        <div class="btns">
+          <button id="btn-mute" class="ib" aria-label="静音"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M1 4h2l3-3h1v10h-1l-3-3h-2z"/><path class="on" d="M8 4h1v4h-1zM10 2h1v8h-1z"/><path class="off" d="M8 4h1v1h-1zM9 5h1v2h-1zM10 4h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1z"/></svg></button>
+          <button id="btn-pause" class="ib" aria-label="暂停"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M3 2h2v8h-2zM7 2h2v8h-2z"/></svg></button>
+        </div>
       </div>
     </div>
     <div id="boss" hidden><div id="bossn">血魔老祖</div><div id="bossbar"><div id="bossf"></div></div></div>
     <div id="inv"></div>
-    <button id="ult" aria-label="释放神通"><span>神通</span><i id="ultf"></i></button>
+    <button id="ult" aria-label="释放神通"><i id="ultf"></i><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path class="bl" d="M7 1h2v1h1v8h-4v-8h1z"/><path class="hl" d="M7 2h1v8h-1z"/><path class="gd" d="M3 10h10v2h-10zM7 12h2v3h-2zM6 15h4v1h-4z"/></svg><span>神通</span></button>
   </div>
 
   <div id="joy"><div id="knob"></div></div>
   <div id="banner"></div>
   <div id="toast"></div>
 
-  <div class="ov" id="ov-start">
-    <div class="box">
-      <h1>御剑登仙</h1>
-      <p class="en">SWORD ASCENDANT</p>
-      <p class="sub">妖魔破封，下山斩妖。拾取灵气升级，自由拼出你的修仙流派，看你能飞升到第几重天。</p>
-      <div class="ctrl">
-        <div><b>手机</b>按住屏幕任意处拖动走位，招式自动释放</div>
-        <div><b>电脑</b>WASD 或方向键移动，空格放神通，Esc 暂停</div>
+  <div class="ov scenic" id="ov-start">
+    <div class="box start">
+      <div class="st-hero">
+        <h1>御剑登仙</h1>
+        <p class="en">SWORD ASCENDANT</p>
+        <p class="sub">妖魔破封，下山斩妖。拾取灵气升级，自由拼出你的修仙流派，看你能飞升到第几重天。</p>
+        <div class="ctrl">
+          <div><b>手机</b>按住屏幕任意处拖动走位，招式自动释放</div>
+          <div><b>电脑</b>WASD 或方向键移动，空格放神通，Esc 暂停</div>
+        </div>
+        <p id="best" class="best"></p>
       </div>
-      <div id="maps" class="maps"></div>
-      <p id="best" class="best"></p>
-      <div class="row"><button id="btn-continue" class="big" hidden>继续修行</button><button id="btn-start" class="big">开始修行</button></div>
-      <p id="cont-info" class="best"></p>
-      <div class="row"><button id="btn-sect">宗门 · 修炼与藏经阁</button></div>
+      <div class="st-menu">
+        <div class="lbl">选择历练之地</div>
+        <div id="maps" class="maps"></div>
+        <div class="row"><button id="btn-continue" class="big" hidden>继续修行</button><button id="btn-start" class="big">开始修行</button></div>
+        <p id="cont-info" class="best"></p>
+        <div class="row"><button id="btn-sect" class="sect-btn">宗门 · 修炼与藏经阁</button></div>
+      </div>
     </div>
   </div>
 
@@ -84,11 +94,11 @@
     </div>
   </div>
 
-  <div class="ov" id="ov-sect">
+  <div class="ov scenic" id="ov-sect">
     <div class="box wide">
       <h2>宗门</h2>
       <p class="sub">每局结束按斩妖、坚持时间和斩杀的 Boss 结算灵石。修炼永久生效，藏经阁可换起手功法。</p>
-      <p class="stones">灵石 <b id="sect-stones">0</b></p>
+      <p class="stones"><i class="gem"></i>灵石 <b id="sect-stones">0</b></p>
       <h3>修炼</h3>
       <div id="sect-ups" class="ups"></div>
       <h3>藏经阁 · 起手功法</h3>
