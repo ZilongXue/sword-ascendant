@@ -51,7 +51,7 @@ export const END: Record<string, PartDef<EndKind>> = {
   palmThunder: { kind: 'zap', word: '惊雷', label: '余雷', desc: '雷光跳向附近两只妖怪' },
   thunderTalisman: { kind: 'bolt', word: '引雷', label: '落雷', desc: '引下一道天雷' },
   samadhiFire: { kind: 'blast', word: '爆炎', label: '爆炸', desc: '火焰爆炸，炸飞周围妖怪' },
-  fireLotus: { kind: 'lotus', word: '焚莲', label: '留下火莲', desc: '地上开出一朵火莲，灼烧 2.5 秒' },
+  fireLotus: { kind: 'lotus', word: '焚莲', label: '留下火莲', desc: '地上开出一朵火莲，灼烧 2 秒' },
   vajraFist: { kind: 'quake', word: '撼山', label: '震退', desc: '冲击波震退周围妖怪' },
 };
 

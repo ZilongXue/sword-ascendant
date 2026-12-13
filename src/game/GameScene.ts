@@ -244,6 +244,8 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- setup
   create(): void {
+    // ?debug：把场景挂到 window 上，方便在控制台和自动化测试里检查
+    if (DEBUG) (window as unknown as { __scene: unknown }).__scene = this;
     this.resetState();
     this.pool = new Pool(this);
     this.forms = this.makeFormations();
@@ -1958,7 +1960,8 @@ export class GameScene extends Phaser.Scene {
         if (!tg) break;
         w.cd = st.cd! * S.cd;
         this.addFx({ kind: 'bolt', x: p.x, y: p.y, r: 0, life: 0.14, ml: 0.14, color: 0xffd080, pts: [[p.x, p.y - 4], [tg.x, tg.y]] });
-        this.fusedImpact(p, w, fs, tg, tg.x, tg.y, 1, Math.atan2(tg.y - p.y, tg.x - p.x));
+        // 单体起手，补一点伤害
+        this.fusedImpact(p, w, fs, tg, tg.x, tg.y, 1.3, Math.atan2(tg.y - p.y, tg.x - p.x));
         this.snd('zap');
         break;
       }
@@ -2004,7 +2007,7 @@ export class GameScene extends Phaser.Scene {
         w.ext = 0.9;
         for (let i = 0; i < 2 && hits.length; i++) {
           const e = hits.splice((R() * hits.length) | 0, 1)[0];
-          if (!e.dead) this.fusedImpact(p, w, fs, e, e.x, e.y, 2.5, Math.atan2(e.y - p.y, e.x - p.x));
+          if (!e.dead) this.fusedImpact(p, w, fs, e, e.x, e.y, 1.5, Math.atan2(e.y - p.y, e.x - p.x));
         }
         break;
       }
@@ -2018,7 +2021,7 @@ export class GameScene extends Phaser.Scene {
         this.query(p.x, p.y, r, (e) => hits.push(e));
         hits.sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - ((b.x - p.x) ** 2 + (b.y - p.y) ** 2));
         hits.forEach((e, i) => {
-          if (i < 3) this.fusedImpact(p, w, fs, e, e.x, e.y, 1, Math.atan2(e.y - p.y, e.x - p.x));
+          if (i < 2) this.fusedImpact(p, w, fs, e, e.x, e.y, 1, Math.atan2(e.y - p.y, e.x - p.x));
           else this.hurt(e, st.dmg! * 0.6, { by: p, tags: this.fusedTags(w), x: p.x, y: p.y, kb: 2 });
         });
         this.shake(60, 0.003, p);
@@ -2078,7 +2081,7 @@ export class GameScene extends Phaser.Scene {
           hit.add(nx);
           pts.push([nx.x, nx.y]);
           hitAt(nx, dmg * 0.7);
-          this.fusedEnd(p, w, st, nx.dead ? null : nx, nx.x, nx.y, mul * 0.5, 0.8);
+          this.fusedEnd(p, w, st, nx.dead ? null : nx, nx.x, nx.y, mul * 0.35, 0.8);
           cur = nx;
         }
         if (pts.length > 1) { this.addFx({ kind: 'bolt', x, y, r: 0, life: 0.16, ml: 0.16, color: 0xb48cff, pts }); this.snd('zap'); }
@@ -2125,7 +2128,7 @@ export class GameScene extends Phaser.Scene {
         break;
       }
       case 'bolt':
-        this.strike(p, x, y, r, dmg * 0.8);
+        this.strike(p, x, y, r, dmg * 0.6);
         break;
       case 'blast':
         this.explode(p, x, y, r * p.S.fireArea, dmg * 0.8, true);
@@ -2133,7 +2136,7 @@ export class GameScene extends Phaser.Scene {
       case 'lotus': {
         const mine = this.patches.filter((z) => z.by === p);
         if (mine.length >= 10) { const old = mine[0]; old.life = 0; }
-        this.patches.push({ by: p, x, y, r: r * p.S.fireArea, life: 2.5, tick: 0, dmg: dmg * 0.35 });
+        this.patches.push({ by: p, x, y, r: r * p.S.fireArea, life: 2, tick: 0, dmg: dmg * 0.2 });
         this.addFx({ kind: 'boom', x, y, r: r * p.S.fireArea, life: 0.3, ml: 0.3, color: 0xff6a5a });
         break;
       }

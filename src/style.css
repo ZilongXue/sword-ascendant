@@ -312,3 +312,22 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
   .fz-opt img { width: 24px; height: 24px; }
   .fz-opt small { display: none; }
 }
+.fz-opts { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  #ov-fuse .sub { display: none; }
+  .fz-row { grid-template-columns: 1fr; gap: 4px; }
+  .fz-seg { display: flex; align-items: baseline; gap: 8px; }
+  .fz-opt { padding: 3px 8px 5px 3px; }
+  .fz-opt img { width: 24px; height: 24px; }
+  .fz-opt small { display: none; }
+}
+@media (max-height: 460px) {
+  #ov-fuse h2 { margin-bottom: 6px; }
+  #fz-rows { gap: 4px; }
+  .fz-row { grid-template-columns: 56px 1fr; }
+  .fz-seg small { display: none; }
+  .fz-opt { min-height: 38px; padding: 2px 8px 4px 3px; }
+  #fz-preview { margin-top: 6px; grid-template-columns: 1fr; }
+  #fz-preview img, #fz-preview .tags, #fz-preview .lv { display: none; }
+  #fz-preview .ds { font-size: 12px; }
+}
