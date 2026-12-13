@@ -230,7 +230,7 @@ export const MAPS: MapDef[] = [
     id: 'volcano', name: '赤焰火山', desc: '熔岩遍地，踩进岩浆会掉血。怪最硬，灵石 ×1.6。', bg: '#4a302a', tier: 2.1, need: 'village', hazard: 'lava',
     roster: { imp: [0, 10], bee: [25, 6], magma: [50, 5], ghost: [80, 5], demon: [110, 6], golem: [160, 4] },
     bosses: ['fox', 'stoneGeneral', 'bloodDemon', 'roc'],
-    props: [['basalt', 0.09], ['spire', 0.06], ['lava', 0.05], ['bones', 0.06]],
+    props: [['basalt', 0.09], ['spire', 0.06], ['lava', 0.05], ['bones', 0.06], ['crystal', 0.025]],
     cloud: [0x3a2a2a, 0.35], motes: [0xff8a3a, 0xffd060],
   },
 ];
