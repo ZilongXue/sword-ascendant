@@ -619,7 +619,54 @@ const TORB: Sprite[] = [
 const EBOLT: Sprite = { rows: ['.aaa.', 'abbba', 'abcba', 'abbba', '.aaa.'], pal: { a: '#5a1a7a', b: '#c050f0', c: '#ffffff' } };
 const FOXFIRE: Sprite = { rows: ['..a..', '.aba.', 'abcba', 'abcba', '.aaa.'], pal: { a: '#2a6ad0', b: '#8ad8ff', c: '#ffffff' } };
 
+
+// ---------- 后期特殊妖怪 ----------
+const SHAMAN_PAL = { a: '#1a1408', b: '#5a3a20', c: '#8a6030', d: '#f2c9a0', e: '#f0d040', f: '#d02030' };
+const shamanTop = [
+  '....aaa....',
+  '...aeeea...',
+  '...aefea...',
+  '..aaaaaaa..',
+  '...adada...',
+  '...addda...',
+  '..abbbbba..',
+  '.abcbbbcba.',
+  'aebcbbbcbea',
+  'afabbcbbafa',
+  '.abbbcbbba.',
+  '..abbbbba..',
+];
+const SHAMAN: Sprite[] = [
+  { rows: [...shamanTop, '..ab...ba..', '..aa...aa..'], pal: SHAMAN_PAL },
+  { rows: [...shamanTop, '...ab.ba...', '...aa.aa...'], pal: SHAMAN_PAL },
+];
+const GU_PAL = { a: '#2a0810', b: '#a01830', c: '#e02040', d: '#ff8090', e: '#ffe0a0' };
+const guTop = ['..a...a..', '...a.a...', '..abbba..', '.abcccba.', 'abcedecba', '.abcdcba.', '..abbba..'];
+const GU: Sprite[] = [
+  { rows: [...guTop, '..a.a.a..'], pal: GU_PAL },
+  { rows: [...guTop, '.a.a.a.a.'], pal: GU_PAL },
+];
+const RIDER_PAL = { a: '#1a1c24', b: '#4a5060', c: '#7a8296', d: '#b8c0d0', e: '#ff3030', f: '#c0392b' };
+const riderTop = [
+  '......aa........',
+  '.....adda.......',
+  '.....abfa.......',
+  '....abccba......',
+  '..aaabccbaaaaa..',
+  '.adcbbbbbbbbbca.',
+  'aeabccccccccbba.',
+  'adbbccccccccbbba',
+  '.aabbbbbbbbbba..',
+].map((r) => [...r].reverse().join(''));
+const RIDER: Sprite[] = [
+  { rows: [...riderTop, '..ba.ba..ba.ba..', '..aa.aa..aa.aa..'], pal: RIDER_PAL },
+  { rows: [...riderTop, '.ba..ab.ab.ab...', '.aa..aa.aa.aa...'], pal: RIDER_PAL },
+];
+
 export const SPRITES: Record<string, Sprite[]> = {
+  shaman: SHAMAN,
+  gu: GU,
+  rider: RIDER,
   fox: FOX,
   roc: ROC,
   general: GENERAL,

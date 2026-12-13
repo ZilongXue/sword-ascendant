@@ -150,6 +150,8 @@ export interface EnemyDef {
   weight: number;
   wobble?: boolean;
   ranged?: boolean;
+  /** 后期特殊妖怪的行为：符师远处召怪，血蛊贴身自爆，铁骑蓄力冲锋 */
+  ai?: 'shaman' | 'gu' | 'rider';
 }
 
 export const ENEMIES: Record<string, EnemyDef> = {
@@ -162,6 +164,9 @@ export const ENEMIES: Record<string, EnemyDef> = {
   paper: { name: '纸人', sprite: 'paper', hp: 6, spd: 34, dmg: 5, xp: 1, r: 4, color: '#f4f0e6', from: 1e9, weight: 0, wobble: true },
   imp: { name: '火鬼', sprite: 'imp', hp: 12, spd: 30, dmg: 7, xp: 1, r: 4, color: '#e04a20', from: 1e9, weight: 0 },
   magma: { name: '熔岩兽', sprite: 'magma', hp: 60, spd: 13, dmg: 14, xp: 3, r: 7, color: '#ff6a2a', from: 1e9, weight: 0 },
+  shaman: { name: '符师', sprite: 'shaman', hp: 60, spd: 22, dmg: 6, xp: 5, r: 5, color: '#f0c040', from: 1e9, weight: 0, ai: 'shaman' },
+  gu: { name: '血蛊', sprite: 'gu', hp: 10, spd: 46, dmg: 7, xp: 2, r: 4, color: '#e02040', from: 1e9, weight: 0, ai: 'gu' },
+  rider: { name: '铁骑', sprite: 'rider', hp: 80, spd: 20, dmg: 12, xp: 5, r: 7, color: '#7a8296', from: 1e9, weight: 0, ai: 'rider' },
   boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
 };
 
@@ -212,7 +217,13 @@ export const AFFIXES: Record<string, AffixDef> = {
   berserk: { name: '狂暴', color: '#ff5d73' },
   swift: { name: '迅捷', color: '#ffe14a' },
   ward: { name: '抗性', color: '#c0a0ff' },
+  // 后期词缀：没有对应的精魄，不会掉落
+  bomb: { name: '爆裂', color: '#ff8a3d' },
+  summon: { name: '召唤', color: '#f0c040' },
+  frost: { name: '寒霜', color: '#a0e8ff' },
 };
+/** 5 分钟前只出这几种词缀 */
+export const EARLY_AFFIXES = ['shield', 'split', 'berserk', 'swift', 'ward'];
 
 export function resistText(r: Resist): string {
   const res = SCHOOL_ORDER.filter((s) => (r[s] ?? 1) < 1).map((s) => SCHOOLS[s].name);
