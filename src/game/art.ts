@@ -44,6 +44,11 @@ const heroTop = [
   '.aeeeffeeea..',
   '.aeeeeeeeea..',
 ];
+// 盘膝打坐：上身不变，双腿盘起
+export const HERO_SIT: Sprite = {
+  rows: ['.............', '.............', ...heroTop.slice(0, 11), '.aeeeeeeeeea.', 'aceeeeeeeeeca', '.aaaaaaaaaaa.'],
+  pal: HERO_PAL,
+};
 export const HERO: Sprite[] = [
   { rows: [...heroTop, '..ae....ea...', '..aa....aa...'], pal: HERO_PAL },
   { rows: [...heroTop, '...ae..ea....', '...aa..aa....'], pal: HERO_PAL },
@@ -557,6 +562,7 @@ export const SPRITES: Record<string, Sprite[]> = {
   bones: [BONES],
   lava: [LAVA],
   hero: HERO,
+  heroSit: [HERO_SIT],
   wolf: WOLF,
   bee: BEE,
   ghost: GHOST,
