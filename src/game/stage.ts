@@ -309,6 +309,9 @@ export class Stage {
     col = mix(col, 0xffc890, dusk * 0.35);
     col = mix(col, this.v.nightCol, night * this.v.night);
     col = mix(col, this.map.id === 'volcano' ? 0xc06060 : 0x8090b0, this.storm * 0.3);
+    // the world's colour shifts as the realm rises: warmer, then golden, then spirit-violet
+    const grade = [0xffffff, 0xfff6ea, 0xfff0d0, 0xf0eaff, 0xeaf4ff, 0xfff0f6][Math.min(5, Math.floor(c.level / 10))] ?? 0xffffff;
+    col = (((((col >> 16) & 255) * ((grade >> 16) & 255)) / 255) << 16) | (((((col >> 8) & 255) * ((grade >> 8) & 255)) / 255) << 8) | (((col & 255) * (grade & 255)) / 255);
     col = mix(col, 0xffffff, clamp(this.bless) * 0.6);
     const pulse = this.map.id === 'volcano' && this.storm > 0.3 ? 0.08 * this.storm * (0.5 + 0.5 * Math.sin(t * 3)) : 0;
     if (pulse) col = mix(col, 0xff9070, pulse);
@@ -559,7 +562,7 @@ export class Stage {
       // high clouds: twice the ground's speed, plus their own drift
       c.bx += this.wind * c.v * dt;
       const sx = wrap(c.bx - v.x, W + 400) - 200, sy = wrap(c.by - v.y, H + 300) - 150;
-      c.img.setPosition(v.x + sx, v.y + sy).setTint(tint).setAlpha(0.22 * (0.4 + this.light * 0.6));
+      c.img.setVisible(true).setPosition(v.x + sx, v.y + sy).setTint(tint).setAlpha(0.22 * (0.4 + this.light * 0.6));
     }
   }
 
@@ -641,6 +644,15 @@ export class Stage {
   // ---------------------------------------------------------------- critters
   private life(dt: number, v: Phaser.Geom.Rectangle, heroes: { x: number; y: number }[], night: number): void {
     const bird = this.v.bird;
+    // spray and mist at the foot of waterfalls
+    const falls = this.terrain.falls();
+    for (let i = 0; i < falls.length; i += 2) {
+      const x = falls[i], y = falls[i + 1];
+      if (x < v.x - 20 || x > v.right + 20 || y < v.y - 20 || y > v.bottom + 20 || R() > dt * 5 * this.q) continue;
+      if (TERRAIN[this.v.ter].ice) { if (R() < 0.3) this.add('fx', 'px', 'rise', x, y, 2, 0, 0, 6, 0xffffff, 0.5); continue; }
+      this.add('fx', 'px', 'drop', x + (R() - 0.5) * 3, y, 1, (R() - 0.5) * 30, 0, 30 + R() * 30, 0xe8f8ff, 0.5);
+      if (R() < 0.35) this.add('fx', 'st-fog', 'smoke', x, y + 2, 1, (R() - 0.5) * 6, 0, 4 + R() * 4, 0xffffff, 0.12);
+    }
     // glints on running water, splashes where a hero wades
     if (!TERRAIN[this.v.ter].ice)
       for (let i = 0; i < 3; i++)
@@ -754,6 +766,8 @@ export class Stage {
       for (const b of this.beams) b.setVisible(false);
       for (const s of this.shadows) s.img.setVisible(false);
       for (const g of this.heroGlows) g.setVisible(false);
+      for (const d of this.dapples) d.img.setVisible(false);
+      for (const c of this.high) c.img.setVisible(false);
       for (const c of this.critters) { c.img.destroy(); c.sh?.destroy(); }
       this.critters = [];
     }
