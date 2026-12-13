@@ -168,6 +168,34 @@ export function makeStageTextures(scene: Phaser.Scene): void {
   landmarks(scene);
   extras(scene);
   isles(scene);
+  mapThumbs(scene);
+}
+
+// ---------------------------------------------------------------- map cards
+/** small pixel vignettes of each map for the map picker, handed to CSS as --thumb-<id> */
+function mapThumbs(scene: Phaser.Scene): void {
+  const W = 132, H = 44;
+  const src = (k: string) => scene.textures.exists(k) ? (scene.textures.get(k).getSourceImage() as CanvasImageSource) : null;
+  const scenes: Record<string, { ground: string; put: [string, number, number][]; water?: string; tint?: string }> = {
+    qingyun: { ground: 'tile-qingyun', water: '#5ab0d8', put: [['lm-bigtree-spring', 22, 46], ['pine0', 52, 30], ['pine0', 62, 36], ['pavilion0', 96, 34], ['peach0', 120, 40], ['flowers0', 74, 42], ['rock0', 40, 44]] },
+    village: { ground: 'tile-bamboo', water: '#4a9a90', put: [['bigbamboo0', 10, 46], ['bigbamboo0', 26, 50], ['lm-temple', 74, 44], ['stupa0', 112, 38], ['bigbamboo0', 124, 48], ['fern0', 46, 44], ['lantern0', 104, 46]] },
+    volcano: { ground: 'tile-volcano', put: [['lm-crater', 40, 40], ['spire0', 86, 30], ['spire0', 96, 38], ['lava0', 112, 44], ['basalt0', 70, 46], ['crystal0', 124, 30], ['bones0', 16, 44]], tint: '#ff6a2a' },
+  };
+  for (const [id, S] of Object.entries(scenes)) {
+    const c = canvas(W, H, (px, ctx) => {
+      const g = src(S.ground);
+      if (g) ctx.drawImage(g, 20, 30, W, H, 0, 0, W, H);
+      if (S.water) for (let x = 0; x < W; x++) { const y = 22 + Math.round(Math.sin(x / 13) * 5); px('#ffffff55', x, y - 1, 1, 1); px(S.water, x, y, 1, 4); }
+      for (const [k, x, y] of S.put) {
+        const im = src(k);
+        if (!im) continue;
+        const iw = (im as HTMLCanvasElement).width, ih = (im as HTMLCanvasElement).height, sc = ih > 40 ? 40 / ih : 1;
+        ctx.drawImage(im, Math.round(x - (iw * sc) / 2), Math.round(y - ih * sc), Math.round(iw * sc), Math.round(ih * sc));
+      }
+      if (S.tint) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ff6a2a18'; ctx.fillRect(0, 0, W, H); }
+    });
+    document.documentElement.style.setProperty(`--thumb-${id}`, `url(${c.toDataURL()})`);
+  }
 }
 
 // ---------------------------------------------------------------- 浮空仙岛, seen from far above

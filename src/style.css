@@ -362,3 +362,15 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
 #ov-level.on .card img { animation: iconBob 2.4s ease-in-out infinite; }
 @keyframes iconBob { 50% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { #ov-level.on .card, #ov-level.on .card::after, #ov-level.on .card img { animation: none; } }
+
+/* map cards carry a pixel vignette of their scenery (painted at boot) */
+.mp[data-mp="qingyun"] { --thumb: var(--thumb-qingyun); }
+.mp[data-mp="village"] { --thumb: var(--thumb-village); }
+.mp[data-mp="volcano"] { --thumb: var(--thumb-volcano); }
+.mp { padding-top: 52px; background: var(--thumb, none) 0 0 / 100% 44px no-repeat, linear-gradient(transparent 44px, var(--line) 44px 46px, var(--paper) 46px); image-rendering: pixelated; }
+.mp::before { height: 44px; background: linear-gradient(#ffffff30 0 2px, transparent 2px 36px, #0000002a); }
+.mp b, .mp small { image-rendering: auto; }
+@media (max-width: 520px) {
+  .mp { padding: 8px 10px 8px 76px; background: var(--thumb, none) 0 50% / 66px 100% no-repeat, linear-gradient(90deg, transparent 66px, var(--line) 66px 68px, var(--paper) 68px); }
+  .mp::before { width: 66px; height: 100%; background: linear-gradient(90deg, #ffffff30 0 2px, transparent 2px); }
+}
