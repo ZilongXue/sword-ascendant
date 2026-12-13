@@ -1,5 +1,6 @@
 // Pixel art defined as text rows. Each character maps to a colour in `pal`; '.' is transparent.
 // Kept free of DOM/Phaser imports so build scripts (icon generation) can reuse it.
+import { HERO_FRAMES, MONSTER_SPRITES } from './monsters.ts';
 
 export interface Sprite {
   rows: string[];
@@ -27,117 +28,7 @@ export function paint(ctx: PixelTarget, s: Sprite, ox = 0, oy = 0, scale = 1): v
 }
 
 // ---------- characters ----------
-const HERO_PAL = { a: '#0a0a14', b: '#1c1c2c', c: '#f2c9a0', d: '#222233', e: '#e8eef5', f: '#4fd6e0', g: '#bcd0e0' };
-const heroTop = [
-  '....aa.......',
-  '...abba......',
-  '..abbbba.....',
-  '..abbbbba....',
-  '..accccca....',
-  '..acdccda....',
-  '..accccca....',
-  '...aaccaa....',
-  '..aeeeeeea...',
-  '.aeegffgeea..',
-  'aceeeffeeeca.',
-  '.aeeeffeeea..',
-  '.aeeeffeeea..',
-  '.aeeeeeeeea..',
-];
-export const HERO: Sprite[] = [
-  { rows: [...heroTop, '..ae....ea...', '..aa....aa...'], pal: HERO_PAL },
-  { rows: [...heroTop, '...ae..ea....', '...aa..aa....'], pal: HERO_PAL },
-];
-
-const WOLF_PAL = { a: '#24202c', b: '#5f5a70', c: '#8a86a0', d: '#c4c0d4', e: '#ff3048', f: '#f0eef6' };
-const wolfTop = [
-  '...........a.a..',
-  '..........acaca.',
-  'a........acccca.',
-  'ca......acccecca',
-  '.ca.aaaacccccdda',
-  '.abcccccccccfaa.',
-  '.abbccdcccccca..',
-  '..abbbbbbbbbba..',
-];
-const WOLF: Sprite[] = [
-  { rows: [...wolfTop, '..ab.ab..ab.ab..', '..aa.aa..aa.aa..'], pal: WOLF_PAL },
-  { rows: [...wolfTop, '...ab.ab.ab..ab.', '...aa.aa.aa..aa.'], pal: WOLF_PAL },
-];
-
-const BEE_PAL = { a: '#1a1208', b: '#f0c040', c: '#cfe8ff', d: '#ff4d5e', e: '#2a1a08' };
-const BEE: Sprite[] = [
-  { rows: ['.aa...aa.', 'acca.acca', '.aaabaaa.', '..abdba..', '.abebeba.', '..abeba..', '...aaa...'], pal: BEE_PAL },
-  { rows: ['.........', '..a...a..', '.acaaaca.', '..abdba..', '.abebeba.', '..abeba..', '...aaa...'], pal: BEE_PAL },
-];
-
-const GHOST_PAL = { a: '#123a8a', b: '#3fa0ff', c: '#c8ecff', d: '#0a1a40' };
-const GHOST: Sprite[] = [
-  { rows: ['...a...', '..aba..', '.abba..', '.abcba.', 'abdcdba', 'abccca.', 'abcccba', '.abbba.', '..aaa..'], pal: GHOST_PAL },
-  { rows: ['..a....', '..aba..', '..abba.', '.abcba.', 'abdcdba', '.accba.', 'abcccba', '.abbba.', '..aaa..'], pal: GHOST_PAL },
-];
-
-const GOLEM_PAL = { a: '#26262e', b: '#6e7280', c: '#9aa0ae', d: '#c8ccd6', e: '#4fd6e0', f: '#6aa860' };
-const golemTop = [
-  '....aaaaaa....',
-  '...affcccda...',
-  '...acecceca...',
-  '...abccccba...',
-  '.aaaabbbbaaaa.',
-  'abddabcccbaddba',
-  'abcca.aeea.accba',
-  'abcba.acca.abcba',
-  '.aaa.abccba.aaa.',
-  '.....abbbba.....',
-];
-const GOLEM: Sprite[] = [
-  { rows: [...golemTop, '....abba.abba...', '....aaaa.aaaa...'], pal: GOLEM_PAL },
-  { rows: [...golemTop, '...abba...abba..', '...aaaa...aaaa..'], pal: GOLEM_PAL },
-];
-
-const DEMON_PAL = { a: '#1a0a20', b: '#3a1a50', c: '#6a2a8a', d: '#c070e0', e: '#ff3050', f: '#140818' };
-const demonTop = [
-  '....aaaa....',
-  '...abbbba...',
-  '..abccccba..',
-  '..abffffba..',
-  '..afefefea..',
-  '..abffffba..',
-  '.abccddccba.',
-  'abcccddcccba',
-  'adccdddccdda',
-  '.abcccdcccba',
-  '.abcccdcccba',
-  '.abbcccccbba',
-  '..abbbbbbba.',
-];
-const DEMON: Sprite[] = [
-  { rows: [...demonTop, '..ab.aa.ba..', '..aa....aa..'], pal: DEMON_PAL },
-  { rows: [...demonTop, '...ab..ab...', '...aa..aa...'], pal: DEMON_PAL },
-];
-
-const BOSS_PAL = { a: '#12060a', b: '#8a1e2e', c: '#ffd24a', d: '#ff2020', e: '#2a0810', f: '#f3ead7' };
-const bossTop = [
-  '..a..............a..',
-  '.aba............aba.',
-  '.abba..aaaaaa..abba.',
-  '..abbaabbbbbbaabba..',
-  '...abbbbbbbbbbbba...',
-  '..abbbbbbbbbbbbbba..',
-  '.abbbccbbbbbbccbbba.',
-  '.abbbcdcbbbbcdcbbba.',
-  '.abbbbccbbbbccbbbba.',
-  'abbbbbbbbbbbbbbbbbba',
-  'abbbbbeeeeeeeebbbbba',
-  'abbbbbefefefefebbbba',
-  '.abbbbbeeeeeeeebbba.',
-  '..abbbbbbbbbbbbbba..',
-  '...abbbbbbbbbbbba...',
-];
-const BOSS: Sprite[] = [
-  { rows: [...bossTop, '..abba.abbbba.abba..', '.abba...abba...abba.', '.aaa....aaaa....aaa.'], pal: BOSS_PAL },
-  { rows: [...bossTop, '..abba.abbbba.abba..', '..abba..abba..abba..', '..aaa...aaaa...aaa..'], pal: BOSS_PAL },
-];
+export const HERO: Sprite[] = HERO_FRAMES;
 
 // ---------- projectiles & pickups ----------
 const SWORD: Sprite = {
@@ -159,7 +50,7 @@ const CHEST: Sprite = {
 };
 const PILL: Sprite = { rows: ['.aaa.', 'abbca', 'abbba', 'abbba', '.aaa.'], pal: { a: '#6a1a10', b: '#e04a2a', c: '#ffd0a0' } };
 const ORB: Sprite = { rows: ['.aaa.', 'abbca', 'abbba', 'abbba', '.aaa.'], pal: { a: '#2a4a8a', b: '#9ad8ff', c: '#ffffff' } };
-const SHADOW: Sprite = { rows: ['.aaaaaa.', 'aaaaaaaa', '.aaaaaa.'], pal: { a: 'rgba(20,40,30,0.28)' } };
+
 
 // ---------- icons (8x8) ----------
 const ic = (rows: string[], a: string, b: string, c = '#ffffff', d = '#8a5a2a'): Sprite => ({ rows, pal: { a, b, c, d } });
@@ -192,60 +83,6 @@ export const ICONS: Record<string, Sprite> = {
   insight: ic(['...a....', '..aba...', '.abcba..', 'abcccba.', '.abcba..', '..aba...', '...a....', '........'], '#c0a0ff', '#f0e8ff', '#ffffff'),
 };
 
-
-// ---------- 荒村鬼市 / 赤焰火山 enemies ----------
-const JS_PAL = { a: '#1a1a24', b: '#3a2a6a', c: '#5a48a0', d: '#a8d0a0', e: '#20202a', f: '#f3e08a', g: '#d02030', h: '#c09030' };
-const jsRows = [
-  '...aaaaa....',
-  '..aeeeeea...',
-  '.aeeheeeea..',
-  '..afffffa...',
-  '..afgfgfa...',
-  '..adffdda...',
-  '..adddda....',
-  '.aabbbbaaaaa',
-  'abcccccdddda',
-  'abccccbaaaa.',
-  'abchhcba....',
-  'abccccba....',
-  'abcbbcba....',
-  'abccccba....',
-  '.abccba.....',
-  '.abaaba.....',
-  '.aa..aa.....',
-];
-const JIANGSHI: Sprite[] = [
-  { rows: ['............', ...jsRows], pal: JS_PAL },
-  { rows: [...jsRows, '............'], pal: JS_PAL },
-];
-const PAPER_PAL = { a: '#3a3a3a', b: '#f4f0e6', c: '#d8d0c0', d: '#e04050', e: '#20202a' };
-const paperTop = ['..aaaaa..', '.aeeeeea.', '.abbbbba.', '.abebeba.', '.adbbbda.', '..abbba..'];
-const PAPER: Sprite[] = [
-  { rows: [...paperTop, 'aabdddbaa', 'abbdbdbba', '.abbbbba.', '.abcbcba.', '..abbba..', '..ab.ba..', '..aa.aa..'], pal: PAPER_PAL },
-  { rows: [...paperTop, 'a.bdddb.a', 'aabdbdbaa', '.abbbbba.', '.abcbcba.', '..abbba..', '.ab...ba.', '.aa...aa.'], pal: PAPER_PAL },
-];
-const IMP_PAL = { a: '#2a0a08', b: '#a02010', c: '#e04a20', d: '#ffb050', e: '#fff0a0' };
-const impTop = ['.a......a.', '.da....ad.', '..abbbba..', '.abccccba.', '.acecceca.', '.abccccba.', '..abddba..', '.abcddcba.', 'abccddccba', '.abccccba.'];
-const IMP: Sprite[] = [
-  { rows: [...impTop, '..ab..ba..', '..aa..aa..'], pal: IMP_PAL },
-  { rows: [...impTop, '.ab....ba.', '.aa....aa.'], pal: IMP_PAL },
-];
-const MAGMA_PAL = { a: '#1a0c0a', b: '#3a2420', c: '#5a3a30', d: '#ff6a2a', e: '#ffd060', f: '#fff0a0' };
-const magmaTop = [
-  '.....aaaaaa.....',
-  '...aabcbcbbaa...',
-  '..abccdbccbcba..',
-  '.abcbdecbbdcbba.',
-  '.abbdccbcdecbba.',
-  'abcbcbdbbcbcbcba',
-  'abdecbbcbbdbcbfa',
-  'abbbbbbbbbbbbbba',
-  '.aaaaaaaaaaaaaa.',
-];
-const MAGMA: Sprite[] = [
-  { rows: [...magmaTop, '..ad.ad..ad.ad..'], pal: MAGMA_PAL },
-  { rows: [...magmaTop, '...ad.ad.ad..ad.'], pal: MAGMA_PAL },
-];
 
 // ---------- 荒村鬼市 scenery ----------
 const DEADTREE: Sprite = {
@@ -423,6 +260,11 @@ const LAVA: Sprite = {
   }),
   pal: { a: '#2a0a08', b: '#a02010', c: '#ff6a2a', d: '#ffd060', e: '#ff8a3a' },
 };
+// soft 2-tone ellipse so big boss shadows stay round when scaled
+const SHADOW: Sprite = {
+  rows: ellipseRows(24, 7, (_dx, _dy, d) => (d < 0.7 ? 'a' : 'b')),
+  pal: { a: 'rgba(20,40,30,0.3)', b: 'rgba(20,40,30,0.18)' },
+};
 const CLOUD: Sprite = {
   rows: (() => {
     const W = 56, H = 18, blobs = [[14, 11, 9], [26, 8, 10], [38, 10, 9], [47, 12, 6], [8, 13, 5]];
@@ -445,91 +287,8 @@ const FLOWERS: Sprite = {
 };
 
 
-// ---------- bosses ----------
-const FOX_PAL = { a: '#5a2a10', b: '#f0a040', c: '#ffe0a0', d: '#fff6e8', e: '#ff2050', f: '#8ad8ff' };
-const foxTop = [
-  'f..f..f..........a..a..',
-  'ba.ba.ba........aba.aba',
-  'bba.bba.ba......abbbbba',
-  '.bba.bbabba....abbbebba',
-  '..bbbbbbbba...abbbbbbdda',
-  '...abbbbbbbaaabbbbbbbaa.',
-  '....abbbbbbbbbbbbcbba...',
-  '.....abbbbbbbbbbccba....',
-  '.....abbbbbbbbbcccba....',
-  '......abbbbbbbbbcba.....',
-];
-const FOX: Sprite[] = [
-  { rows: [...foxTop, '......abba.abba.aba.....', '......aba...aba..ba.....', '......aa....aa...aa.....'], pal: FOX_PAL },
-  { rows: [...foxTop, '.......abba.abba.aba....', '.......aba..aba..ba.....', '.......aa...aa...aa.....'], pal: FOX_PAL },
-];
-const ROC_PAL = { a: '#1a2a4a', b: '#3a6ab0', c: '#6aa0e0', d: '#ffd24a', e: '#ffffff', f: '#b0e0ff' };
-const ROC: Sprite[] = [
-  {
-    rows: [
-      'f..........aa..........f',
-      'ba........abba........ab',
-      'cba......abeeba......abc',
-      'ccba....abbddbba....abcc',
-      'cccba..abbbddbbba..abccc',
-      '.cccbaabbbbbbbbbbaabccc.',
-      '..cccbbbbbccccbbbbbccc..',
-      '...ccbbbbccccccbbbbcc...',
-      '....aabbbbccccbbbbaa....',
-      '......abbbbccbbbba......',
-      '.......abbabbabba.......',
-      '.......ad.ad.ad.a.......',
-    ],
-    pal: ROC_PAL,
-  },
-  {
-    rows: [
-      '...........aa...........',
-      '..........abba..........',
-      '.........abeeba.........',
-      '........abbddbba........',
-      'aa.....abbbddbbba.....aa',
-      'cbaaaaabbbbbbbbbbaaaaabc',
-      'fccccbbbbbccccbbbbbccccf',
-      '.ccccbbbbccccccbbbbcccc.',
-      '..ccaabbbbccccbbbbaacc..',
-      '......abbbbccbbbba......',
-      '.......abbabbabba.......',
-      '.......ad.ad.ad.a.......',
-    ],
-    pal: ROC_PAL,
-  },
-];
-const GEN_PAL = { a: '#22242c', b: '#5c6270', c: '#8a92a2', d: '#c0c8d6', e: '#ff7030', f: '#c0392b', g: '#f0c060' };
-const genTop = [
-  '.......ff.........',
-  '......ffg.........',
-  '.....aaaaaa.......',
-  '....abddddba......',
-  '....abaeeaba......',
-  '....abccccba......',
-  '..aaaagggaaaa.....',
-  '.abddbcccbbddba.aa',
-  'abcccbcgcbbcccbaga',
-  'abcbbbcgcbbbcbbaga',
-  'abca.bcgcbb.acbaga',
-  '.aa..bcccbb..aa.ga',
-  '.....abbbba.....ga',
-  '.....abaaba.....a.',
-];
-const GENERAL: Sprite[] = [
-  { rows: [...genTop, '....abba.abba.....', '....aaaa.aaaa.....'], pal: GEN_PAL },
-  { rows: [...genTop, '...abba...abba....', '...aaaa...aaaa....'], pal: GEN_PAL },
-];
-const EBOLT: Sprite = { rows: ['.aaa.', 'abbba', 'abcba', 'abbba', '.aaa.'], pal: { a: '#5a1a7a', b: '#c050f0', c: '#ffffff' } };
-const FOXFIRE: Sprite = { rows: ['..a..', '.aba.', 'abcba', 'abcba', '.aaa.'], pal: { a: '#2a6ad0', b: '#8ad8ff', c: '#ffffff' } };
-
 export const SPRITES: Record<string, Sprite[]> = {
-  fox: FOX,
-  roc: ROC,
-  general: GENERAL,
-  ebolt: [EBOLT],
-  foxfire: [FOXFIRE],
+  ...MONSTER_SPRITES,
   pine: [PINE],
   peach: [PEACH],
   rock: [ROCK],
@@ -539,10 +298,6 @@ export const SPRITES: Record<string, Sprite[]> = {
   pond: [POND],
   cloud: [CLOUD],
   flowers: [FLOWERS],
-  jiangshi: JIANGSHI,
-  paper: PAPER,
-  imp: IMP,
-  magma: MAGMA,
   deadtree: [DEADTREE],
   grave: [GRAVE],
   hut: [HUT],
@@ -553,12 +308,6 @@ export const SPRITES: Record<string, Sprite[]> = {
   bones: [BONES],
   lava: [LAVA],
   hero: HERO,
-  wolf: WOLF,
-  bee: BEE,
-  ghost: GHOST,
-  golem: GOLEM,
-  demon: DEMON,
-  boss: BOSS,
   sword: [SWORD],
   qi: [QI],
   fireball: [FIREBALL],

@@ -109,16 +109,16 @@ export interface EnemyDef {
 }
 
 export const ENEMIES: Record<string, EnemyDef> = {
-  wolf: { name: '小妖狼', sprite: 'wolf', hp: 10, spd: 22, dmg: 5, xp: 1, r: 5, color: '#a4a2b8', from: 0, weight: 10 },
-  bee: { name: '毒蜂', sprite: 'bee', hp: 6, spd: 32, dmg: 5, xp: 1, r: 4, color: '#f0c040', from: 30, weight: 8, wobble: true },
-  ghost: { name: '鬼火', sprite: 'ghost', hp: 9, spd: 28, dmg: 6, xp: 1, r: 4, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
-  golem: { name: '石傀儡', sprite: 'golem', hp: 42, spd: 14, dmg: 11, xp: 3, r: 6, color: '#8a8076', from: 110, weight: 4 },
-  demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 24, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 150, weight: 5, ranged: true },
-  jiangshi: { name: '僵尸', sprite: 'jiangshi', hp: 18, spd: 18, dmg: 7, xp: 1, r: 5, color: '#5a48a0', from: 1e9, weight: 0 },
-  paper: { name: '纸人', sprite: 'paper', hp: 6, spd: 34, dmg: 5, xp: 1, r: 4, color: '#f4f0e6', from: 1e9, weight: 0, wobble: true },
-  imp: { name: '火鬼', sprite: 'imp', hp: 12, spd: 30, dmg: 7, xp: 1, r: 4, color: '#e04a20', from: 1e9, weight: 0 },
-  magma: { name: '熔岩兽', sprite: 'magma', hp: 60, spd: 13, dmg: 14, xp: 3, r: 7, color: '#ff6a2a', from: 1e9, weight: 0 },
-  boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
+  wolf: { name: '小妖狼', sprite: 'wolf', hp: 10, spd: 22, dmg: 5, xp: 1, r: 6, color: '#a4a2b8', from: 0, weight: 10 },
+  bee: { name: '毒蜂', sprite: 'bee', hp: 6, spd: 32, dmg: 5, xp: 1, r: 5, color: '#f0c040', from: 30, weight: 8, wobble: true },
+  ghost: { name: '鬼火', sprite: 'ghost', hp: 9, spd: 28, dmg: 6, xp: 1, r: 5, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
+  golem: { name: '石傀儡', sprite: 'golem', hp: 42, spd: 14, dmg: 11, xp: 3, r: 7, color: '#8a8076', from: 110, weight: 4 },
+  demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 24, dmg: 9, xp: 2, r: 6, color: '#8a4ac0', from: 150, weight: 5, ranged: true },
+  jiangshi: { name: '僵尸', sprite: 'jiangshi', hp: 18, spd: 18, dmg: 7, xp: 1, r: 6, color: '#5a48a0', from: 1e9, weight: 0 },
+  paper: { name: '纸人', sprite: 'paper', hp: 6, spd: 34, dmg: 5, xp: 1, r: 5, color: '#f4f0e6', from: 1e9, weight: 0, wobble: true },
+  imp: { name: '火鬼', sprite: 'imp', hp: 12, spd: 30, dmg: 7, xp: 1, r: 5, color: '#e04a20', from: 1e9, weight: 0 },
+  magma: { name: '熔岩兽', sprite: 'magma', hp: 60, spd: 13, dmg: 14, xp: 3, r: 8, color: '#ff6a2a', from: 1e9, weight: 0 },
+  boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 16, color: '#ff2020', from: 1e9, weight: 0 },
 };
 
 export const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫'];
@@ -152,10 +152,10 @@ export interface BossDef {
 
 // One every 3 minutes, in this order, then repeating stronger.
 export const BOSSES: BossDef[] = [
-  { id: 'bloodDemon', name: '血魔老祖', sprite: 'boss', hp: 1300, spd: 20, dmg: 22, r: 10, color: '#ff2020', resist: { fire: 0.5, thunder: 1.5 }, tip: '会蓄力冲撞，冲过的地方留下血池' },
-  { id: 'fox', name: '九尾妖狐', sprite: 'fox', hp: 1100, spd: 30, dmg: 18, r: 9, color: '#f0a040', resist: { thunder: 0.5, sword: 1.5 }, tip: '放出环形狐火弹幕，半血时分出分身' },
-  { id: 'roc', name: '雷翼鹏王', sprite: 'roc', hp: 1200, spd: 36, dmg: 20, r: 10, color: '#6aa0e0', resist: { thunder: 0.3, fire: 1.5 }, tip: '召唤落雷，看到地上的红圈快躲开' },
-  { id: 'stoneGeneral', name: '石魔将', sprite: 'general', hp: 1700, spd: 16, dmg: 28, r: 10, color: '#9aa0ae', resist: { sword: 0.5, body: 0.7, thunder: 1.5 }, tip: '重甲只吃两成伤害，砸地之后破甲 4 秒，抓紧输出' },
+  { id: 'bloodDemon', name: '血魔老祖', sprite: 'boss', hp: 1300, spd: 20, dmg: 22, r: 16, color: '#ff2020', resist: { fire: 0.5, thunder: 1.5 }, tip: '会蓄力冲撞，冲过的地方留下血池' },
+  { id: 'fox', name: '九尾妖狐', sprite: 'fox', hp: 1100, spd: 30, dmg: 18, r: 13, color: '#f0a040', resist: { thunder: 0.5, sword: 1.5 }, tip: '放出环形狐火弹幕，半血时分出分身' },
+  { id: 'roc', name: '雷翼鹏王', sprite: 'roc', hp: 1200, spd: 36, dmg: 20, r: 14, color: '#6aa0e0', resist: { thunder: 0.3, fire: 1.5 }, tip: '召唤落雷，看到地上的红圈快躲开' },
+  { id: 'stoneGeneral', name: '石魔将', sprite: 'general', hp: 1700, spd: 16, dmg: 28, r: 16, color: '#9aa0ae', resist: { sword: 0.5, body: 0.7, thunder: 1.5 }, tip: '重甲只吃两成伤害，砸地之后破甲 4 秒，抓紧输出' },
 ];
 
 export interface AffixDef { name: string; color: string }
