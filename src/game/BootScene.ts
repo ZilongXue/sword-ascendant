@@ -30,6 +30,9 @@ export class BootScene extends Phaser.Scene {
     this.makeTile();
     makeStageTextures(this);
     this.makeFont();
+    // the texture table co-op snapshots index into: only what every client builds at boot, never
+    // textures made later (terrain chunks survive a scene restart and would shift the indexes)
+    this.registry.set('texKeys', this.textures.getTextureKeys().sort());
     this.scene.start('game');
   }
 
