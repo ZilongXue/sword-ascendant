@@ -220,11 +220,11 @@ export const MAPS: MapDef[] = [
     cloud: [0xffffff, 0.55], motes: [0xffffff, 0xfff0a0],
   },
   {
-    id: 'village', name: '荒村鬼市', desc: '阴气森森，僵尸纸人成群。怪更硬，灵石 ×1.3。', bg: '#6a7462', tier: 1.45, need: 'qingyun',
+    id: 'village', name: '竹海古寺', desc: '翠竹连天，古寺荒废，僵尸纸人藏在雾里。怪更硬，灵石 ×1.3。', bg: '#78a862', tier: 1.45, need: 'qingyun',
     roster: { jiangshi: [0, 10], paper: [20, 9], ghost: [45, 8], wolf: [90, 5], demon: [130, 6], golem: [200, 3] },
     bosses: ['bloodDemon', 'stoneGeneral', 'fox', 'roc'],
-    props: [['deadtree', 0.06], ['grave', 0.07], ['hut', 0.012], ['redlantern', 0.03], ['rock', 0.03], ['weeds', 0.1]],
-    cloud: [0xb8c4cc, 0.4], motes: [0x8ad8ff, 0x4fa0ff],
+    props: [['bigbamboo', 0.17], ['bamboo', 0.06], ['fern', 0.1], ['mossrock', 0.04], ['lantern', 0.02], ['stupa', 0.02], ['stele', 0.015], ['pond', 0.012]],
+    cloud: [0xf0f6f0, 0.45], motes: [0xd8ffb0, 0x8ad8ff],
   },
   {
     id: 'volcano', name: '赤焰火山', desc: '熔岩遍地，踩进岩浆会掉血。怪最硬，灵石 ×1.6。', bg: '#4a302a', tier: 2.1, need: 'village', hazard: 'lava',

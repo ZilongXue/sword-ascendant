@@ -147,7 +147,91 @@ export function makeStageTextures(scene: Phaser.Scene): void {
   swap(scene, 'spire-obsidian', 'spire', { b: '#2a1a40', c: '#5a3a8a', d: '#c070ff' });
   swap(scene, 'basalt-obsidian', 'basalt', { b: '#2a1a3a', c: '#4a3068', d: '#7a50a8', f: '#c070ff' });
 
+  bambooSea(scene);
   landmarks(scene);
+}
+
+// ---------------------------------------------------------------- 竹海古寺 scenery
+function bambooSea(scene: Phaser.Scene): void {
+  const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, c);
+  ground(scene, 'tile-bamboo', 808, {
+    base: '#78a862', speck: ['#82b06c', '#6c9c58'], patch: ['#8ab874', '#5e9050'], tuft: ['#4a8040', '#5a9048'],
+    pebble: ['#a0a49a', '#80847a'], dots: ['#c8e8a0', '#ffffff', '#5a9048'], stem: '#3f7a40', dotN: 40, tuftN: 120,
+  });
+  ground(scene, 'tile-bamboo-autumn', 909, {
+    base: '#b4aa6a', speck: ['#bcb276', '#a89e5e'], patch: ['#c4ba80', '#a09658'], tuft: ['#8a8040', '#9a904a'],
+    pebble: ['#a0a49a', '#80847a'], dots: ['#f0c040', '#d8a030', '#e05030'], stem: '#7a7038', dotN: 60, tuftN: 80,
+  });
+
+  // a dense clump of tall bamboo
+  const clump = (P: { a: string; b: string; c: string; l: string; m: string }) => canvas(26, 56, (px) => {
+    const stalks: [number, number][] = [[4, 40], [8, 52], [12, 46], [16, 54], [20, 42]];
+    for (const [x, h] of stalks) {
+      for (let y = 56 - h; y < 56; y++) {
+        const node = (56 - y) % 7 === 0;
+        px(node ? P.a : P.b, x, y); px(node ? P.a : P.c, x + 1, y);
+      }
+      for (let y = 56 - h + 3; y < 44; y += 7) {
+        const d = (x + y) % 2 ? 1 : -1;
+        px(P.l, x + 1 + d * 2, y); px(P.l, x + 1 + d * 3, y - 1); px(P.m, x + 1 + d * 4, y - 1); px(P.l, x + 1 + d, y + 1);
+      }
+    }
+    for (const [x, y, r] of [[5, 16, 5], [12, 6, 6], [19, 10, 5], [9, 26, 4], [18, 24, 4]])
+      ell(px, x, y, r, r * 0.55, (dx, dy) => ((dx * 7 + dy * 5) % 0.5 > 0.25 ? null : dy < -0.2 ? P.m : P.l));
+  });
+  add('bigbamboo0', clump({ a: '#2f6a30', b: '#5aa050', c: '#8ad070', l: '#3f8a40', m: '#7cc070' }));
+  add('bigbamboo-autumn0', clump({ a: '#6a6a20', b: '#a8a040', c: '#d0c860', l: '#a89040', m: '#e0c860' }));
+
+  sprite(scene, 'fern0', { rows: ['..a...a.....', '.aba.aba.a..', 'ab.babab.aba', '.a.bbbbbab..', '..bcbcbcb...', '...ccccc....'], pal: { a: '#5aa050', b: '#3f8a40', c: '#2f6a30' } });
+  sprite(scene, 'fern-autumn0', { rows: ['..a...a.....', '.aba.aba.a..', 'ab.babab.aba', '.a.bbbbbab..', '..bcbcbcb...', '...ccccc....'], pal: { a: '#d8b048', b: '#b08a30', c: '#7a6020' } });
+  swap(scene, 'mossrock', 'rock', { b: '#6a7a6a', c: '#8a9a88', d: '#a8b8a0', f: '#4a8a40' });
+  sprite(scene, 'stupa0', {
+    rows: ['.....g.....', '....aga....', '.....a.....', '...abbba...', '....aca....', '..abbbbba..', '...accca...', '.abbbbbbba.', '..acccccca.', '..acdddca..', '..acdddca..', '..acccccca.', '.abbbbbbba.', 'aaaaaaaaaaa', 'aeeeeeeeeea'],
+    pal: { a: '#3a4038', b: '#8a9488', c: '#a8b0a4', d: '#5a6058', e: '#4a8a40', g: '#c8a040' },
+  });
+  sprite(scene, 'stele0', {
+    rows: ['..aaaaaa..', '.abbbbbba.', '.abccccba.', '.abcddcba.', '.abccccba.', '.abcddcba.', '.abccccba.', '.abcddcba.', '.abccccbae', '.abccccbee', 'aaaaaaaaaa', 'affaaffaaa'],
+    pal: { a: '#3a4038', b: '#7a8478', c: '#a0a89c', d: '#5a6258', e: '#5aa050', f: '#4a8a40' },
+  });
+
+  // 古寺: a weathered hall on a stone terrace
+  add('lm-temple', canvas(96, 66, (px) => {
+    px('#3a3a34', 4, 52, 88, 14); px('#9a9a8c', 5, 52, 86, 4); px('#7a7a6c', 5, 56, 86, 9);
+    for (let i = 0; i < 4; i++) { px('#5a5a50', 36 - i * 2, 58 + i * 2, 24 + i * 4, 1); px('#b0b0a2', 36 - i * 2, 56 + i * 2, 24 + i * 4, 2); }
+    px('#2a2020', 10, 28, 76, 24); px('#8a6a4a', 11, 29, 74, 23);
+    for (const x of [12, 26, 44, 50, 68, 82]) { px('#5a1810', x - 1, 29, 4, 23); px('#9a3020', x, 29, 2, 23); }
+    px('#2a1810', 38, 34, 20, 18); px('#6a2418', 39, 35, 18, 17); px('#4a1810', 47, 35, 1, 17);
+    for (const x of [16, 72]) { px('#2a2020', x, 34, 8, 10); px('#c8b888', x + 1, 35, 6, 8); px('#8a7a58', x + 4, 35, 1, 8); px('#8a7a58', x + 1, 39, 6, 1); }
+    px('#c8a040', 40, 30, 16, 4); px('#2a2020', 42, 31, 12, 2);
+    for (let y = 0; y < 22; y++) {
+      const w = 96 - Math.abs(y - 16) * 3 - (y < 8 ? (8 - y) * 3.5 : 0);
+      px(y > 18 ? '#22242a' : y % 3 ? '#3a4048' : '#56606a', 48 - w / 2, y + 7, w, 1);
+    }
+    px('#56606a', 0, 20, 4, 2); px('#56606a', 92, 20, 4, 2); px('#3a4048', 2, 18, 2, 2); px('#3a4048', 92, 18, 2, 2);
+    px('#c8a040', 26, 7, 44, 2); px('#c8a040', 20, 4, 4, 4); px('#c8a040', 72, 4, 4, 4);
+    for (const [x, y, w] of [[30, 12, 6], [62, 15, 5], [50, 10, 3]]) px('#1a1a1e', x, y, w, 2);
+    for (let i = 0; i < 26; i++) px(i % 3 ? '#4a8a40' : '#6aa858', 6 + ((i * 41) % 84), 10 + ((i * 17) % 50) * (i % 4 === 0 ? 1 : 0) + (i % 4 ? 48 : 0));
+    for (let y = 29; y < 46; y++) if (y % 3) px('#3f7a40', 11 + (y % 2), y);
+  }));
+
+  // 舍利塔: a five-tier pagoda
+  add('lm-pagoda', canvas(40, 84, (px) => {
+    px('#3a3a34', 4, 76, 32, 8); px('#9a9a8c', 5, 76, 30, 3);
+    let y = 76;
+    for (let t = 0; t < 5; t++) {
+      const w = 22 - t * 3, h = 9 - Math.floor(t / 2), x = 20 - w / 2;
+      y -= h;
+      px('#3a3430', x - 1, y, w + 2, h); px('#c8bca4', x, y, w, h); px('#a89c84', x + w - 3, y, 3, h);
+      px('#5a1810', 19, y + 2, 3, h - 2);
+      const ew = w + 10;
+      y -= 3;
+      px('#22242a', 20 - ew / 2, y + 2, ew, 1); px('#3a4048', 20 - ew / 2 + 1, y + 1, ew - 2, 1); px('#56606a', 20 - ew / 2 + 3, y, ew - 6, 1);
+      px('#c8a040', 20 - ew / 2, y + 3, 1, 2); px('#c8a040', 20 + ew / 2 - 1, y + 3, 1, 2);
+    }
+    for (let i = 0; i < 10; i++) px(i % 3 ? '#c8a040' : '#f0d070', 19, y - 1 - i, 2, 1);
+    px('#f0d070', 18, y - 4, 4, 1); px('#f0d070', 18, y - 7, 4, 1);
+    for (let i = 0; i < 12; i++) px('#4a8a40', 8 + ((i * 13) % 24), 70 + (i % 5));
+  }));
 }
 
 interface GroundPal { base: string; speck: string[]; patch: string[]; tuft: string[]; pebble: string[]; dots: string[]; stem: string; dotN: number; tuftN: number }

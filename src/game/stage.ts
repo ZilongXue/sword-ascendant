@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { MapDef } from './data';
+import { Ground, TERRAIN, Terrain } from './terrain';
 
 // The living stage: every run rolls a "局况" (season / sky) for its map, scatters seeded landmarks,
 // groups props into groves and clearings, and runs a day–night cycle with drifting weather,
@@ -17,41 +18,45 @@ interface Variant {
   night: number; nightCol: number;
   tree?: string; bird: Bird; fly?: Bird | 'crane'; butterflies?: boolean; fireflies?: boolean;
   fall?: number[]; wisp?: number; ember?: number; lm: string[];
+  /** ground palette (terrain.ts) and how often this look is rolled */
+  ter: string; w?: number;
 }
 
 const QY_LM = ['swordtomb', 'spring', 'bigtree'];
-const VG_LM = ['paifang', 'well', 'shrine'];
+const VG_LM = ['temple', 'pagoda', 'well', 'shrine'];
 const VO_LM = ['crater', 'altar', 'dragon'];
 const VARIANTS: Record<string, Variant[]> = {
   qingyun: [
     { id: 'spring', name: '春 · 桃花纷飞', ground: 'tile-qingyun', tint: 0xffffff, swap: {}, base: ['petals'], pool: ['petals', 'sunbeams', 'clear', 'rain'],
-      night: 0.42, nightCol: 0x6a78c0, tree: 'spring', bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0xf2a6c0, 0xffe0ec, 0xffffff], lm: QY_LM },
+      night: 0.42, nightCol: 0x6a78c0, tree: 'spring', bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0xf2a6c0, 0xffe0ec, 0xffffff], lm: QY_LM, ter: 'spring' },
     { id: 'summer', name: '夏 · 烟雨青山', ground: 'tile-qingyun-summer', tint: 0xffffff, swap: { peach: 'peach-summer', flowers: 'flowers-summer' }, base: [], pool: ['rain', 'sunbeams', 'fog', 'clear'],
-      night: 0.45, nightCol: 0x5a70b8, tree: 'summer', bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0x8ad070, 0xb8e890], lm: QY_LM },
+      night: 0.45, nightCol: 0x5a70b8, tree: 'summer', bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0x8ad070, 0xb8e890], lm: QY_LM, ter: 'summer' },
     { id: 'autumn', name: '秋 · 红枫满山', ground: 'tile-qingyun-autumn', tint: 0xfff6ea,
       swap: { peach: 'peach-autumn', flowers: 'flowers-autumn', bamboo: 'bamboo-autumn', rock: 'rock-autumn' }, base: ['leaves'], pool: ['leaves', 'sunbeams', 'clear', 'fog'],
-      night: 0.42, nightCol: 0x7a70b0, tree: 'autumn', bird: 'sparrow', fly: 'crane', butterflies: false, fireflies: true, fall: [0xe0602a, 0xf0a040, 0xc04028, 0xf8c050], lm: QY_LM },
+      night: 0.42, nightCol: 0x7a70b0, tree: 'autumn', bird: 'sparrow', fly: 'crane', butterflies: false, fireflies: true, fall: [0xe0602a, 0xf0a040, 0xc04028, 0xf8c050], lm: QY_LM, ter: 'autumn' },
     { id: 'winter', name: '冬 · 瑞雪丰年', ground: 'tile-qingyun-winter', tint: 0xf4f8ff,
       swap: { pine: 'pine-winter', peach: 'peach-winter', flowers: 'flowers-winter', bamboo: 'bamboo-winter', rock: 'rock-winter', pond: 'pond-winter', pavilion: 'pavilion-winter' },
-      base: ['snow'], pool: ['snow', 'fog', 'clear', 'sunbeams'], night: 0.38, nightCol: 0x7080c8, tree: 'winter', bird: 'sparrow', fly: 'crane', fall: [0xd84050, 0xffe8ec], lm: QY_LM },
+      base: ['snow'], pool: ['snow', 'fog', 'clear', 'sunbeams'], night: 0.38, nightCol: 0x7080c8, tree: 'winter', bird: 'sparrow', fly: 'crane', fall: [0xd84050, 0xffe8ec], lm: QY_LM, ter: 'winter', w: 2 },
   ],
+  // 竹海古寺 (the map keeps its old id so saves and unlocks carry over)
   village: [
-    { id: 'moon', name: '月夜 · 鬼火游荡', ground: 'tile-village', tint: 0xdfe5ff, swap: {}, base: ['wisps'], pool: ['fog', 'wisps', 'clear'],
-      night: 0.55, nightCol: 0x4a58a0, bird: 'crow', fly: 'crow', fireflies: true, wisp: 0x6ab0ff, lm: VG_LM },
-    { id: 'fog', name: '浓雾 · 阴风惨惨', ground: 'tile-village', groundTint: 0xe8ece8, tint: 0xf2f2f2, swap: {}, base: ['fog'], pool: ['fog', 'wisps', 'rain'],
-      night: 0.5, nightCol: 0x5a6890, bird: 'crow', fly: 'crow', wisp: 0x9adcff, lm: VG_LM },
-    { id: 'rain', name: '冥雨 · 纸钱纷飞', ground: 'tile-village', groundTint: 0xdce2ea, tint: 0xe4e8f0, swap: {}, base: ['rain'], pool: ['rain', 'fog', 'clear', 'leaves'],
-      night: 0.5, nightCol: 0x4a5890, bird: 'crow', fly: 'crow', fall: [0xf0e8c8, 0xe8d8a0], wisp: 0x6ab0ff, lm: VG_LM },
-    { id: 'blood', name: '血月 · 百鬼夜行', ground: 'tile-village', groundTint: 0xf0dcd8, tint: 0xffe0dc, swap: {}, base: ['wisps'], pool: ['fog', 'wisps', 'clear'],
-      night: 0.55, nightCol: 0x803848, bird: 'crow', fly: 'crow', wisp: 0xff5a5a, lm: VG_LM },
+    { id: 'mist', name: '晨雾 · 竹影婆娑', ground: 'tile-bamboo', tint: 0xffffff, swap: {}, base: ['fog'], pool: ['fog', 'sunbeams', 'leaves', 'clear'],
+      night: 0.45, nightCol: 0x4a6a98, bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0x8ad070, 0x5aa050, 0xb8e890], lm: VG_LM, ter: 'bamboo' },
+    { id: 'rain', name: '夜雨 · 古寺钟声', ground: 'tile-bamboo', groundTint: 0xe4eeea, tint: 0xe8f0f0, swap: {}, base: ['rain'], pool: ['rain', 'fog', 'clear'],
+      night: 0.5, nightCol: 0x3a5088, bird: 'crow', fly: 'crow', fireflies: true, fall: [0x5aa050], lm: VG_LM, ter: 'bamboo' },
+    { id: 'moon', name: '月下 · 萤火竹林', ground: 'tile-bamboo', tint: 0xeef2ff, swap: {}, base: ['wisps'], pool: ['fog', 'clear', 'leaves'],
+      night: 0.55, nightCol: 0x3a4a90, bird: 'sparrow', fly: 'crane', fireflies: true, wisp: 0xc8ff90, fall: [0x8ad070, 0x5aa050], lm: VG_LM, ter: 'bamboo' },
+    { id: 'autumn', name: '秋 · 黄竹禅意', ground: 'tile-bamboo-autumn', tint: 0xfff6ea, swap: { bigbamboo: 'bigbamboo-autumn', bamboo: 'bamboo-autumn', fern: 'fern-autumn' },
+      base: ['leaves'], pool: ['leaves', 'sunbeams', 'clear', 'fog'], night: 0.45, nightCol: 0x6a6098, bird: 'sparrow', fly: 'crane', fireflies: true,
+      fall: [0xf0c040, 0xd8a030, 0xe8d060], lm: VG_LM, ter: 'bambooAutumn' },
   ],
   volcano: [
     { id: 'ash', name: '灰烬 · 天昏地暗', ground: 'tile-volcano', groundTint: 0xe8e0dc, tint: 0xf4ece8, swap: {}, base: ['ash', 'embers'], pool: ['ash', 'embers', 'meteors'],
-      night: 0.35, nightCol: 0x803030, bird: 'firecrow', fly: 'firecrow', ember: 0xff8a3a, lm: VO_LM },
+      night: 0.35, nightCol: 0x803030, bird: 'firecrow', fly: 'firecrow', ember: 0xff8a3a, lm: VO_LM, ter: 'volcano' },
     { id: 'meteor', name: '流火 · 天降火雨', ground: 'tile-volcano', tint: 0xffffff, swap: {}, base: ['embers'], pool: ['meteors', 'embers', 'ash'],
-      night: 0.4, nightCol: 0x702838, bird: 'firecrow', fly: 'firecrow', ember: 0xffb050, lm: VO_LM },
+      night: 0.4, nightCol: 0x702838, bird: 'firecrow', fly: 'firecrow', ember: 0xffb050, lm: VO_LM, ter: 'volcano' },
     { id: 'obsidian', name: '黑曜 · 紫焰幽光', ground: 'tile-volcano', groundTint: 0xe0d8f0, tint: 0xf0e8ff, swap: { spire: 'spire-obsidian', basalt: 'basalt-obsidian' },
-      base: ['embers'], pool: ['embers', 'meteors', 'ash'], night: 0.4, nightCol: 0x502870, bird: 'firecrow', fly: 'firecrow', ember: 0xc070ff, lm: VO_LM },
+      base: ['embers'], pool: ['embers', 'meteors', 'ash'], night: 0.4, nightCol: 0x502870, bird: 'firecrow', fly: 'firecrow', ember: 0xc070ff, lm: VO_LM, ter: 'volcano' },
   ],
 };
 
@@ -64,8 +69,9 @@ const LANDMARKS: Record<string, LmDef> = {
   swordtomb: { name: '剑冢', tex: 'lm-swordtomb', r: 46, beam: 0x8ad8ff, spark: 0xbfefff },
   spring: { name: '灵泉', tex: 'lm-spring', r: 44, beam: 0xfff0a0, spark: 0xffffff, glow: [0, -16, 0x8ad8ff, 2.2], ripple: true },
   bigtree: { name: '千年古树', tex: 'lm-bigtree', r: 42, fall: true },
-  paifang: { name: '荒村牌坊', tex: 'lm-paifang', r: 42, wisp: 1 },
-  well: { name: '锁魂古井', tex: 'lm-well', r: 30, wisp: 1, glow: [0, -14, 0x4a80ff, 1.4] },
+  temple: { name: '古寺', tex: 'lm-temple', r: 56, smoke: true, glow: [0, -14, 0xffc060, 1.6] },
+  pagoda: { name: '舍利塔', tex: 'lm-pagoda', r: 30, beam: 0xffe8a0, spark: 0xfff0c0 },
+  well: { name: '古井', tex: 'lm-well', r: 30, wisp: 1, glow: [0, -14, 0x4ac0a0, 1.4] },
   shrine: { name: '山神祠', tex: 'lm-shrine', r: 40, smoke: true, glow: [0, -24, 0xff6a50, 1.2] },
   crater: { name: '火山口', tex: 'lm-crater', r: 46, lava: true, smoke: true, glow: [0, -24, 0xff6a2a, 2.4] },
   altar: { name: '熔岩祭坛', tex: 'lm-altar', r: 36, beam: 0xff7030, spark: 0xffd060, glow: [0, -26, 0xff8a3a, 1.6] },
@@ -81,7 +87,7 @@ const GLOW_PROPS: Record<string, [number, number, number, boolean]> = {
   pavilion: [-14, 0xffd070, 1.2, false],
   hut: [-6, 0xffb060, 0.6, false],
 };
-const TREES = new Set(['pine', 'peach', 'bamboo', 'deadtree', 'spire', 'basalt']);
+const TREES = new Set(['pine', 'peach', 'bamboo', 'bigbamboo', 'deadtree', 'spire', 'basalt']);
 const FIXED = new Set(['lava']); // hazards keep their density so runs stay fair
 
 const ADD = Phaser.BlendModes.ADD;
@@ -139,8 +145,10 @@ export class Stage {
   private wind = 1;
   private texts: { t: Phaser.GameObjects.Text; life: number }[] = [];
   light = 1;
+  private terrain: Terrain;
 
   constructor(private scene: Phaser.Scene) {
+    this.terrain = new Terrain(scene);
     this.tint = scene.add.rectangle(0, 0, 4, 4, 0xffffff).setOrigin(0).setDepth(D_TINT).setBlendMode(Phaser.BlendModes.MULTIPLY).setVisible(false);
     this.flashR = scene.add.rectangle(0, 0, 4, 4, 0xffffff).setOrigin(0).setDepth(D_FLASH).setAlpha(0).setVisible(false);
     for (let i = 0; i < 8; i++) this.fog.push(scene.add.image(0, 0, 'st-fog').setDepth(D_FX + 1).setScale(4, 3).setAlpha(0).setVisible(false));
@@ -158,7 +166,9 @@ export class Stage {
     const vs = VARIANTS[map.id] ?? VARIANTS.qingyun;
     // ?stage=<id> forces a look, for testing
     const force = new URLSearchParams(location.search).get('stage');
-    this.v = vs.find((x) => x.id === force) ?? vs[Math.floor(this.h(91, 17) * vs.length)];
+    let r = this.h(91, 17) * vs.reduce((a, x) => a + (x.w ?? 1), 0);
+    this.v = vs.find((x) => x.id === force) ?? vs.find((x) => (r -= x.w ?? 1) < 0) ?? vs[0];
+    this.terrain.reset(TERRAIN[this.v.ter], this.seed);
     this.name = this.v.name;
     this.ground = this.v.ground;
     this.groundTint = this.v.groundTint ?? 0xffffff;
@@ -196,6 +206,7 @@ export class Stage {
   /** which prop (if any) grows in a 64-unit cell */
   pick(cx: number, cy: number, C: number): string {
     if (this.nearLm((cx + 0.5) * C, (cy + 0.5) * C, 34)) return '';
+    if (this.terrain.at((cx + 0.5) * C, (cy + 0.5) * C) !== Ground.Grass) return '';
     const zone = this.noise(cx, cy, 6, 3);
     const lead = this.noise(cx, cy, 9, 7);
     const trees = this.map.props.filter(([k]) => TREES.has(k));
@@ -253,6 +264,7 @@ export class Stage {
     if (!this.v) return;
     this.adapt();
     const cam = this.scene.cameras.main, v = cam.worldView;
+    this.terrain.update(v);
     const t = c.t;
 
     // day–night: a 6-minute day that starts in the morning
@@ -591,6 +603,16 @@ export class Stage {
   // ---------------------------------------------------------------- critters
   private life(dt: number, v: Phaser.Geom.Rectangle, heroes: { x: number; y: number }[], night: number): void {
     const bird = this.v.bird;
+    // glints on running water, splashes where a hero wades
+    if (!TERRAIN[this.v.ter].ice)
+      for (let i = 0; i < 3; i++)
+        if (R() < dt * 10 * this.q) {
+          const x = v.x + R() * v.width, y = v.y + R() * v.height;
+          if (this.terrain.at(x, y) === Ground.Water) this.add('fx', 'px', 'rise', x, y, 0, this.wind * 4, 0, 1, 0xffffff, 0.5);
+        }
+    for (const h of heroes)
+      if (R() < dt * 6 && this.terrain.at(h.x, h.y + 4) === Ground.Water)
+        for (let i = 0; i < 3; i++) this.add('fx', 'px', 'drop', h.x + (R() - 0.5) * 8, h.y + 4, 0.1, (R() - 0.5) * 30, 0, 30 + R() * 20, 0xd8f0ff, 0.5);
     // a flock pecking on the ground, scattering when a hero comes close
     this.flockT -= dt;
     const flocks = this.critters.filter((c) => c.kind === 'bird' && c.st === 0).length;
