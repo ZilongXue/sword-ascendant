@@ -141,7 +141,7 @@ export class GameScene extends Phaser.Scene {
     this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
     this.under = this.add.graphics().setDepth(-1e5);
     this.over = this.add.graphics().setDepth(1e6);
-    this.pShadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4);
+    this.pShadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4).setScale(0.5);
     this.pImg = this.add.image(0, 0, 'hero0');
     this.props = new Map();
     this.clouds = [];
@@ -325,9 +325,9 @@ export class GameScene extends Phaser.Scene {
     }
     p.inv -= dt;
     p.hp = Math.min(p.mhp, p.hp + this.S.regen * dt);
-    this.pImg.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
+    this.pImg.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim / 1.4) % SPRITES.hero.length)).setDepth(p.y + 8);
     this.pImg.setAlpha(p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
-    this.pShadow.setPosition(Math.round(p.x), Math.round(p.y) + 8);
+    this.pShadow.setPosition(Math.round(p.x), Math.round(p.y) + 10);
 
     this.spawner(dt);
     this.buildGrid();
@@ -389,11 +389,11 @@ export class GameScene extends Phaser.Scene {
     const elite = kind === 1, boss = kind === 2;
     if (boss) this.bosses++;
     const hm = this.hpMul() * hpScale * (elite ? 14 : boss ? 1 + Math.floor((this.bosses - 1) / BOSSES.length) * 1.5 : 1);
-    const scale = elite ? 1.7 : 1;
+    const scale = elite ? 1.4 : 1;
     const img = this.pool.get(d.sprite + '0').setScale(scale);
     if (elite) img.setTint(0xffe0a0);
     const sz = size(SPRITES[d.sprite][0]);
-    const shadow = this.pool.get('shadow0').setDepth(-5000).setScale(scale * (boss ? 2.4 : d.r / 4));
+    const shadow = this.pool.get('shadow0').setDepth(-5000).setScale((scale * sz.w * (boss ? 0.55 : 0.6)) / 24);
     const e: Enemy = {
       def: d, img, x: at ? at.x : this.p.x + Math.cos(ang) * dist, y: at ? at.y : this.p.y + Math.sin(ang) * dist,
       hp: d.hp * hm, mhp: d.hp * hm, spd: d.spd * (1 + Math.min(0.35, this.t / 1500)) * (0.9 + R() * 0.2) * (elite ? 0.9 : 1),
@@ -500,7 +500,7 @@ export class GameScene extends Phaser.Scene {
       e.ky *= dec;
       e.flash -= dt;
       e.orbitCd -= dt;
-      e.an += dt * (e.spd / 10);
+      e.an += dt * (e.spd / 5);
       if (l > far && !e.boss) {
         e.x = p.x + (dx / l) * far * 0.9;
         e.y = p.y + (dy / l) * far * 0.9;
@@ -512,7 +512,7 @@ export class GameScene extends Phaser.Scene {
       if (flash) { e.img.setTintFill(0xffffff); e.tinted = true; }
       else if (e.elite || armored || e.berserk) { e.img.setTint(e.berserk ? 0xff9090 : armored ? 0xb0c0d8 : 0xffe0a0); e.tinted = true; }
       else if (e.tinted) { e.img.clearTint(); e.tinted = false; }
-      e.img.setTexture(e.def.sprite + (Math.floor(e.an) % 2)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.y);
+      e.img.setTexture(e.def.sprite + (Math.floor(e.an) % SPRITES[e.def.sprite].length)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.y);
       e.shadow.setPosition(Math.round(e.x), Math.round(e.y + e.hh - 1));
       e.label?.setPosition(Math.round(e.x), Math.round(e.y - e.hh - 2));
     }
@@ -578,8 +578,9 @@ export class GameScene extends Phaser.Scene {
           for (let i = 0; i < 2; i++) {
             const c = this.spawn('wolf', 1, 0, { x: e.x + (i ? 20 : -20), y: e.y }, 0.4);
             c.def = { ...e.def, name: '狐妖分身' };
-            c.img.setTexture('fox0').setScale(1);
-            c.hh = e.hh;
+            c.img.setTexture('fox0').setScale(0.5).setAlpha(0.85);
+            c.shadow.setScale(c.shadow.scaleX * 0.5);
+            c.hh = e.hh * 0.5;
             c.r = 7;
           }
           hud.toast('九尾妖狐分出了分身');
