@@ -192,11 +192,11 @@ export class Terrain {
           const px = x + (k & 3), py = y + (k >> 2), r = this.hash(ox + px, oy + py);
           if (sh < 0.3 && r < (0.3 - sh) * 1.6) put(px, py, P.dark, 60);
           else if (sh > 0.72 && r < (sh - 0.72) * 1.4) put(px, py, P.light, 70);
-          if (fl > 0.64 && r > 1 - (fl - 0.64) * 0.9 * P.dotK) {
+          if (fl > 0.66 && r > 1 - (fl - 0.66) * 0.7 * P.dotK) {
             put(px, py, P.dots[Math.floor(this.hash(ox + px + 7, oy + py) * P.dots.length)]);
             if (!flat) put(px, py + 1, P.grass[0]);
           }
-          if (gr > 0.66 && r < (gr - 0.66) * 0.7) {
+          if (gr > 0.69 && r < (gr - 0.69) * 0.6) {
             const c = r < (gr - 0.64) * 0.5 ? P.grass[1] : P.grass[0];
             put(px, py, c); put(px, py - 1, c);
             if (r < 0.05) put(px, py - 2, P.grass[1]);
