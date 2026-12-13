@@ -1,6 +1,7 @@
 import { ICONS, paint, size } from '../game/art';
 import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
 import { sceneryURL } from './scenery';
+import { CAST, END, FLOW, MAX_FUSED, fusedDesc, fusedId, fusedName, fusedSources, fusedTags, skillIcon, validFusion, type Fused } from '../game/fusion';
 import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -10,7 +11,7 @@ const iconCache = new Map<string, string>();
 export function iconURL(id: string): string {
   let u = iconCache.get(id);
   if (u) return u;
-  const s = ICONS[id] ?? ICONS.insight;
+  const s = ICONS[skillIcon(id)] ?? ICONS.insight;
   const { w, h } = size(s);
   const c = document.createElement('canvas');
   c.width = w * 6;
@@ -30,6 +31,21 @@ export interface CardOption {
   desc: string;
   hint?: { text: string; strong: boolean };
 }
+
+/** 突破时的自创功法：可拆的功法 [id, 等级]、已有的自创功法 id、满了会被替换的那门 */
+export interface FuseOffer {
+  title: string;
+  skills: [string, number][];
+  owned: string[];
+  replace: string | null;
+}
+
+type Seg = 'cast' | 'flow' | 'end';
+const SEGS: { k: Seg; name: string; tbl: typeof CAST | typeof FLOW | typeof END; hint: string }[] = [
+  { k: 'cast', name: '起手', tbl: CAST, hint: '怎么发出' },
+  { k: 'flow', name: '行气', tbl: FLOW, hint: '命中时怎么传开' },
+  { k: 'end', name: '收势', tbl: END, hint: '命中处留下什么' },
+];
 
 export interface BuildItem {
   id: string;
@@ -202,6 +218,49 @@ class Hud {
       if (e.key.toLowerCase() === 'r' && rerolls > 0) { removeEventListener('keydown', keyPick); onReroll(); }
     };
     addEventListener('keydown', keyPick);
+  }
+
+  /** 功法拼接：三行各点一门功法的那一段，下方实时显示拼出来的功法 */
+  showFusion(offer: FuseOffer, onDone: (f: Fused | null) => void) {
+    const ids = offer.skills.map(([id]) => id);
+    const lvOf = (id: string) => offer.skills.find(([x]) => x === id)?.[1] ?? 1;
+    // 默认：起手取等级最高的，行气和收势取第二门
+    const byLv = [...ids].sort((a, b) => lvOf(b) - lvOf(a));
+    const sel: Fused = { cast: byLv[0], flow: byLv[1] ?? byLv[0], end: byLv[1] ?? byLv[0] };
+    $('fz-title').textContent = offer.title;
+    const rows = $('fz-rows');
+    rows.innerHTML = SEGS.map((g) => `<div class="fz-row"><div class="fz-seg"><b>${g.name}</b><small>${g.hint}</small></div><div class="fz-opts">${ids
+      .map((id) => `<button class="fz-opt" data-seg="${g.k}" data-id="${id}"><img alt="" src="${iconURL(id)}"><span><b>${esc(g.tbl[id].label)}</b><small>${esc(SKILLS[id].name)}</small></span></button>`)
+      .join('')}</div></div>`).join('');
+    const ok = $<HTMLButtonElement>('btn-fz-ok');
+    const render = () => {
+      for (const b of rows.querySelectorAll<HTMLButtonElement>('.fz-opt')) b.classList.toggle('on', sel[b.dataset.seg as Seg] === b.dataset.id);
+      const valid = validFusion(sel);
+      const dup = offer.owned.includes(fusedId(sel));
+      const src = fusedSources(sel);
+      const notes: string[] = [];
+      if (!valid) notes.push('至少要用到两门不同的功法');
+      else if (dup) notes.push('这门功法已经领悟过了');
+      else {
+        notes.push(`代价：${src.map((id) => `${SKILLS[id].name} Lv${lvOf(id)}→${Math.max(1, lvOf(id) - 1)}`).join('、')}`);
+        notes.push(`新功法 Lv${Math.max(1, Math.floor(src.reduce((a, id) => a + lvOf(id), 0) / src.length))}，之后升级卡里可以继续提升`);
+        if (offer.replace) notes.push(`自创功法最多 ${MAX_FUSED} 门，将替换「${offer.replace}」`);
+      }
+      $('fz-preview').innerHTML = `<img alt="" src="${iconURL(sel.cast)}">
+        <div class="nm">${valid ? esc(fusedName(sel)) : '？？？'}</div>
+        <div class="lv new">自创功法</div>
+        <div class="tags">${valid ? tagHTML(fusedTags(sel)) : ''}</div>
+        <div class="ds">${valid ? esc(fusedDesc(sel)) : '三段都来自同一门功法，那就是它本身。'}</div>
+        <div class="hint ${valid && !dup ? '' : 'strong'}">${notes.map(esc).join('<br>')}</div>`;
+      ok.disabled = !valid || dup;
+    };
+    for (const b of rows.querySelectorAll<HTMLButtonElement>('.fz-opt')) {
+      b.onclick = () => { sel[b.dataset.seg as Seg] = b.dataset.id!; render(); };
+    }
+    render();
+    ok.onclick = () => { if (!ok.disabled) { this.overlay(null); onDone({ ...sel }); } };
+    $('btn-fz-skip').onclick = () => { this.overlay(null); onDone(null); };
+    this.overlay('ov-fuse');
   }
 
   showPause(skills: BuildItem[], passives: BuildItem[], counts: Record<School, number>, duals: string[], onResume: () => void, onQuit: () => void) {

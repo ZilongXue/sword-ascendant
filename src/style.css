@@ -291,3 +291,43 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
 @media (orientation: landscape) and (max-height: 360px) {
   #ov-start .st-hero .sub { display: none; }
 }
+
+/* ------------------------------------------------------------------ 功法拼接 */
+#ov-fuse .sub { margin-bottom: 10px; }
+#fz-rows { display: grid; gap: 8px; text-align: left; }
+.fz-row { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: center; background: var(--paper2); border: 2px solid var(--line); clip-path: var(--cut2); padding: 6px 8px; }
+.fz-seg b { display: block; font: 900 17px/1.1 var(--serif); color: var(--red-d); }
+.fz-seg small { display: block; font-size: 11px; line-height: 1.3; color: var(--ink2); }
+.fz-opts { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.fz-opt { display: flex; align-items: center; gap: 6px; text-align: left; flex: 0 0 auto; padding: 4px 10px 6px 4px; font-weight: 400; }
+.fz-opt img { width: 32px; height: 32px; image-rendering: pixelated; }
+.fz-opt b { display: block; font: 900 14px/1.2 var(--serif); }
+.fz-opt small { display: block; font-size: 11px; color: var(--ink2); }
+.fz-opt.on { background: #fff3c8; box-shadow: inset 0 0 0 3px var(--gold), inset 0 -4px 0 var(--paper3); }
+#fz-preview { margin-top: 10px; cursor: default; }
+#fz-preview:active { transform: none; }
+@media (max-height: 460px) {
+  #ov-fuse .sub { display: none; }
+  .fz-row { padding: 4px 6px; }
+  .fz-opt img { width: 24px; height: 24px; }
+  .fz-opt small { display: none; }
+}
+.fz-opts { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  #ov-fuse .sub { display: none; }
+  .fz-row { grid-template-columns: 1fr; gap: 4px; }
+  .fz-seg { display: flex; align-items: baseline; gap: 8px; }
+  .fz-opt { padding: 3px 8px 5px 3px; }
+  .fz-opt img { width: 24px; height: 24px; }
+  .fz-opt small { display: none; }
+}
+@media (max-height: 460px) {
+  #ov-fuse h2 { margin-bottom: 6px; }
+  #fz-rows { gap: 4px; }
+  .fz-row { grid-template-columns: 56px 1fr; }
+  .fz-seg small { display: none; }
+  .fz-opt { min-height: 38px; padding: 2px 8px 4px 3px; }
+  #fz-preview { margin-top: 6px; grid-template-columns: 1fr; }
+  #fz-preview img, #fz-preview .tags, #fz-preview .lv { display: none; }
+  #fz-preview .ds { font-size: 12px; }
+}
