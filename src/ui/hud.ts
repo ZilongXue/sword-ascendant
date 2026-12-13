@@ -142,8 +142,18 @@ class Hud {
     }
   }
 
+  /** Running event objective, shown under the status plate; null hides it. */
+  tracker(text: string | null, ratio = 0) {
+    const el = $('evt');
+    el.hidden = !text;
+    if (!text) return;
+    this.set('evtt', 'text', text);
+    this.set('evtf', 'width', `${Math.max(0, Math.min(1, ratio)) * 100}%`);
+  }
+
   boss(show: boolean, ratio = 1, name = '') {
     $('boss').hidden = !show;
+    document.body.classList.toggle('boss-on', show);
     if (show) {
       this.set('bossn', 'text', name);
       this.set('bossf', 'width', `${Math.max(0, ratio * 100).toFixed(1)}%`);

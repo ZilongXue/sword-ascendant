@@ -38,7 +38,7 @@ svg { display: block; fill: currentColor; }
   background: repeating-linear-gradient(90deg, transparent 0 14px, #ffffff55 14px 16px), linear-gradient(#b8fff0 0 2px, var(--jade) 2px 70%, var(--jade-d) 70%); }
 #top { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right));
   display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-.col { display: grid; gap: 6px; }
+.col { display: grid; gap: 6px; justify-items: start; }
 .col.right { justify-items: end; }
 
 /* status plate: realm + HP */
@@ -434,4 +434,21 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
   .over .row { grid-column: 1 / -1; grid-row: 3; }
   .otiles { grid-template-columns: repeat(2, 1fr); }
   .box.over h2 { font-size: 24px; margin-top: 8px; }
+}
+
+/* ------------------------------------------------------------------ event tracker + keeping the middle clear */
+#evt { display: grid; gap: 3px; max-width: min(260px, 42vw); padding: 4px 8px 5px; font: 700 12px/1.3 var(--sans); color: #fff; text-shadow: var(--outline);
+  background: #2e2620b8; border: 2px solid var(--line); clip-path: var(--cut2); box-shadow: inset 3px 0 0 var(--gold); animation: evtIn .3s cubic-bezier(.2, 1.4, .5, 1); }
+#evt[hidden] { display: none; }
+#evt > i { display: block; height: 4px; background: #0008; }
+#evtf { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold-d), var(--gold)); transition: width .25s linear; }
+@keyframes evtIn { from { transform: translateX(-12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #evt { animation: none; } }
+@media (orientation: landscape) and (max-height: 560px) {
+  /* boss bar rides the very top; the clock steps down under it */
+  #boss { top: calc(14px + env(safe-area-inset-top)); width: min(400px, 44vw); }
+  #top .mid { position: absolute; left: 50%; transform: translateX(-50%); transition: top .25s; top: 0; }
+  body.boss-on #top .mid { top: 44px; }
+  #banner { top: 27%; font-size: clamp(22px, 4.6vw, 38px); }
+  #toast { bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 56vw; font-size: 13px; padding: 5px 12px 6px 16px; }
 }

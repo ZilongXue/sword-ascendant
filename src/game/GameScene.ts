@@ -527,6 +527,15 @@ export class GameScene extends Phaser.Scene {
     this.ev(['o', text, ms], h);
   }
 
+  /** Live objective line for the running event, kept beside the status plate instead of over the hero. */
+  private trLast: [string | null, number] = [null, 0];
+  private tracker(text: string | null, ratio = 0): void {
+    if (text === this.trLast[0] && Math.abs(ratio - this.trLast[1]) < 0.02) return;
+    this.trLast = [text, ratio];
+    hud.tracker(text, ratio);
+    this.ev(['tr', text, ratio]);
+  }
+
   private snd(name: Sfx, h?: Hero): void {
     if (this.mine(h)) sfx(name);
     if (!this.sfxSent.has(name)) { this.sfxSent.add(name); this.ev(['s', name], h); }
@@ -912,6 +921,7 @@ export class GameScene extends Phaser.Scene {
     switch (a[0]) {
       case 'b': hud.banner(a[1], a[2], a[3]); break;
       case 'o': hud.toast(a[1], a[2]); break;
+      case 'tr': hud.tracker(a[1], a[2]); break;
       case 's': sfx(a[1]); break;
       case 'k': if (shakeOn()) this.cameras.main.shake(a[1], a[2]); break;
       case 'l': this.cameras.main.flash(a[1], a[2], a[3], a[4]); break;
@@ -1306,24 +1316,24 @@ export class GameScene extends Phaser.Scene {
           this.hazards.push({ kind: 'strike', x: h.x, y: h.y, r: 16, delay: 1.0, life: 0, dmg, tick: 0 });
           for (let i = 0; i < 2; i++) { const a = R() * TAU; this.hazards.push({ kind: 'strike', x: h.x + Math.cos(a) * 30, y: h.y + Math.sin(a) * 30, r: 16, delay: 1.2, life: 0, dmg, tick: 0 }); }
         }
-        this.toast(`天雷劫 · 剩 ${left} 秒 · 被劈 ${ev.hits} 次（≤2 次有赏）`, 1500);
       }
+      this.tracker(`天雷劫 · 剩 ${left} 秒 · 被劈 ${ev.hits} 次（≤2 次有赏）`, 1 - ev.t / ev.dur);
       if (ev.t >= ev.dur) this.endEvent(ev.hits <= 2, '渡过天雷劫');
     } else if (ev.kind === 'tide') {
       const rest = this.enemies.filter((e) => e.tide && !e.dead).length;
-      if (ev.tick <= 0) { ev.tick = 1; this.toast(`妖潮 · 剩 ${rest} 只 · ${left} 秒`, 1500); }
+      if (ev.tick <= 0) { ev.tick = 0.25; this.tracker(`妖潮 · 剩 ${rest} 只 · ${left} 秒`, 1 - ev.t / ev.dur); }
       if (rest === 0 && ev.t > 3) this.endEvent(true, '击退妖潮');
       else if (ev.t >= ev.dur) { for (const e of this.enemies) e.tide = false; this.endEvent(false, '妖潮'); }
     } else if (ev.kind === 'array') {
       const z = ev.zone!;
       if (alive.some((h) => (h.x - z.x) ** 2 + ((h.y - z.y) * 1.25) ** 2 < z.r * z.r)) ev.prog += dt;
       z.d0 = ev.prog / 12;
-      if (ev.tick <= 0) { ev.tick = 1; this.toast(`守阵 · 站进金色法阵 ${Math.floor(ev.prog)}/12 秒 · 剩 ${left} 秒`, 1500); }
+      if (ev.tick <= 0) { ev.tick = 0.25; this.tracker(`守阵 · 站进金色法阵 ${Math.floor(ev.prog)}/12 秒 · 剩 ${left} 秒`, ev.prog / 12); }
       if (ev.prog >= 12) this.endEvent(true, '法阵已成');
       else if (ev.t >= ev.dur) this.endEvent(false, '守阵');
     } else {
       const r = ev.rat!;
-      if (ev.tick <= 0) { ev.tick = 1; this.toast(`寻宝灵鼠 · 追上它 · 剩 ${left} 秒`, 1500); }
+      if (ev.tick <= 0) { ev.tick = 0.25; this.tracker(`寻宝灵鼠 · 追上它 · 剩 ${left} 秒`, 1 - ev.t / ev.dur); }
       if (ev.done) this.endEvent(true, '');
       else if (ev.t >= ev.dur) {
         if (!r.dead) { r.dead = true; r.hp = 0; r.label?.destroy(); r.label = undefined; this.burst(r.x, r.y, 0xf0c060, 20, 80); }
@@ -1370,6 +1380,7 @@ export class GameScene extends Phaser.Scene {
     const ev = this.event!;
     this.event = null;
     this.eventT = 110;
+    this.tracker(null);
     if (ev.zone) this.hazards = this.hazards.filter((z) => z !== ev.zone);
     if (!ok) { if (what) this.toast(`${what}失败`, 2200); return; }
     const h = this.alive()[0] ?? this.me;
@@ -3654,6 +3665,7 @@ export class GameScene extends Phaser.Scene {
 
   private restart(): void {
     this.clearRun();
+    hud.tracker(null);
     hud.boss(false);
     this.registry.set('autostart', true);
     this.scene.restart();
