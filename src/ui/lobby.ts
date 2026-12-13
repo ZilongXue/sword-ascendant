@@ -32,7 +32,7 @@ function ensureDom(): void {
   document.body.appendChild(ov);
   const st = document.createElement('style');
   st.textContent = `#coop-code{font:700 40px var(--serif, serif);letter-spacing:10px;color:var(--gold,#f0c060);margin:6px 0}
-    #coop-in{font:700 24px monospace;letter-spacing:8px;text-transform:uppercase;width:7.5em;text-align:center;min-height:44px;background:#0008;color:inherit;border:2px solid var(--line,#456)}
+    #coop-in{font:700 24px monospace;letter-spacing:8px;text-transform:uppercase;width:7.5em;text-align:center;min-height:44px;background:var(--paper,#0008);color:var(--ink,inherit);border:2px solid var(--line,#456)}
     #coop-body .sub{margin:6px 0}`;
   document.head.appendChild(st);
 }
