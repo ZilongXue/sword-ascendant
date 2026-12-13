@@ -48,7 +48,7 @@ interface RunSave {
 
 type Img = Phaser.GameObjects.Image;
 const HIST_KEY = 'sword-ascendant-history';
-const FLAT = new Set(['pond', 'flowers', 'lava', 'weeds', 'bones']);
+const FLAT = new Set(['pond', 'flowers', 'lava', 'weeds', 'bones', 'fern']);
 type Tiers = Record<School, number>;
 type Opt = { kind: 'skill' | 'passive' | 'insight' | 'awaken' | 'heal' | 'stone' | 'curse' | 'seize'; id: string };
 
