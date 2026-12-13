@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { COOP_SERVER } from './net';
 
 // Player settings that trade looks for speed, plus a small always-on performance monitor:
 // frame times split into logic / stage / drawing / rendering, object counts, co-op round-trip
@@ -32,6 +33,13 @@ function load(): Settings {
 }
 
 export const settings: Settings = load();
+
+/** random ids for the performance reports: one per device (kept), one per page load */
+const rid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+export const DEVICE_ID = (() => {
+  try { let d = localStorage.getItem('sa-dev'); if (!d || !/^[a-z0-9]{6,24}$/.test(d)) { d = rid(); localStorage.setItem('sa-dev', d); } return d; } catch { return rid(); }
+})();
+const SESSION_ID = rid();
 const subs: (() => void)[] = [];
 export function onSettings(fn: () => void): void { subs.push(fn); }
 export function setSetting<K extends keyof Settings>(k: K, v: Settings[K]): void {
@@ -82,6 +90,13 @@ class Monitor {
   roleOf: () => string = () => 'solo';
   hist: Second[] = [];
   events: string[] = [];
+  /** how many seconds / events were ever recorded, and how many went out in reports */
+  private histN = 0;
+  private evN = 0;
+  private sentHist = 0;
+  private sentEv = 0;
+  private seq = 0;
+  private upT = 0;
   private secT = 0;
   private sec = { frames: 0, iv: 0, step: 0, rnd: 0, worst: 0 };
   private lowWin = 0;
@@ -108,7 +123,7 @@ class Monitor {
     game.events.on(E.PRE_RENDER, () => { this.r0 = performance.now(); });
     game.events.on(E.POST_RENDER, () => this.frame(performance.now()));
     game.events.on(E.CONTEXT_LOST, () => this.log('WebGL 上下文丢失'));
-    document.addEventListener('visibilitychange', () => { this.calm = 3000; if (document.hidden) this.log('切到后台'); });
+    document.addEventListener('visibilitychange', () => { this.calm = 3000; if (document.hidden) { this.log('切到后台'); if (settings.diag) this.upload(true); } });
     apply();
   }
 
@@ -123,6 +138,7 @@ class Monitor {
   log(msg: string): void {
     const t = ((performance.now() - this.started) / 1000).toFixed(1);
     this.events.push(`[${t}s] ${msg}`);
+    this.evN++;
     if (this.events.length > 60) this.events.shift();
   }
 
@@ -171,7 +187,10 @@ class Monitor {
       c: this.counter(), rtt: Math.round(this.rtt[this.rtt.length - 1] ?? 0),
       gap: gl.length ? Math.round(gl.reduce((x, y) => x + y, 0) / gl.length) : 0, gapMax: gl.length ? Math.round(Math.max(...gl)) : 0, kbs: +(this.bytes / 1024).toFixed(1),
     });
+    this.histN++;
     if (this.hist.length > 180) this.hist.shift();
+    // 性能诊断 on: send a report to the server every 30 s
+    if (settings.diag && ++this.upT >= 30) { this.upT = 0; this.upload(); }
     this.sec = { frames: 0, iv: 0, step: 0, rnd: 0, worst: 0 };
     this.segAcc = { sim: 0, stg: 0, drw: 0, n: 0 };
     this.bytes = 0;
@@ -241,7 +260,7 @@ class Monitor {
       `FPS ${(1000 / Math.max(1, iv)).toFixed(0)}  低 ${(1000 / Math.max(1, lo)).toFixed(0)}  帧 ${iv.toFixed(1)}ms`,
       `逻辑 ${sg.sim.toFixed(1)} 场景 ${sg.stg.toFixed(1)} 绘制 ${sg.drw.toFixed(1)} 渲染 ${this.mean(this.rd).toFixed(1)}`,
       Object.entries(c).map(([k, v]) => `${k}${v}`).join(' '),
-      `特效 ${['全开', '降级', '简约'][fxLevel()]} · ${this.verdict()}`,
+      `特效 ${['全开', '降级', '简约'][fxLevel()]} · ${this.verdict()} · 编号 ${DEVICE_ID}`,
     ];
     const role = this.roleOf();
     if (role !== 'solo') {
@@ -251,6 +270,49 @@ class Monitor {
         (role === 'guest' ? ` 操作 ${Math.round(this.inputRtt)}ms 快照 ${avg.toFixed(0)}±${sd.toFixed(0)}ms` : ''));
     }
     panel.textContent = rows.join('\n');
+  }
+
+  /** a compact report for the server: device, settings, frame stats and the seconds since the last one */
+  private payload(): Record<string, unknown> {
+    const nav = navigator as Navigator & { deviceMemory?: number; connection?: { effectiveType?: string; rtt?: number; downlink?: number } };
+    const navT = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const g = this.game;
+    const fresh = Math.min(this.histN - this.sentHist, this.hist.length, 60);
+    const rows = this.hist.slice(this.hist.length - fresh);
+    const evs = this.events.slice(-Math.min(this.evN - this.sentEv, this.events.length, 30));
+    const avg = (k: 'fps' | 'step' | 'rnd') => (rows.length ? +(rows.reduce((a, r) => a + r[k], 0) / rows.length).toFixed(1) : 0);
+    const sorted = (a: number[]) => [...a].sort((x, y) => x - y);
+    const q = (a: number[], p: number) => (a.length ? Math.round(a[Math.min(a.length - 1, Math.floor(a.length * p))]) : null);
+    const rtt = sorted(this.rtt), gaps = sorted(this.gaps);
+    this.sentHist = this.histN;
+    this.sentEv = this.evN;
+    return {
+      v: 1, dev: DEVICE_ID, sid: SESSION_ID, seq: ++this.seq, t: Math.round((performance.now() - this.started) / 1000),
+      ua: navigator.userAgent.slice(0, 300), gpu: this.renderer().slice(0, 200),
+      scr: [screen.width, screen.height, devicePixelRatio], cv: [g?.canvas.width, g?.canvas.height], cores: navigator.hardwareConcurrency ?? null, mem: nav.deviceMemory ?? null,
+      net: nav.connection ? [nav.connection.effectiveType, nav.connection.rtt, nav.connection.downlink] : null,
+      load: this.seq === 1 && navT ? [Math.round(navT.responseStart), Math.round(navT.domContentLoadedEventEnd), Math.round(navT.loadEventEnd), Math.round(this.bootMs)] : null,
+      set: settings, lvl: this.level, verdict: this.verdict(),
+      fps: avg('fps'), step: avg('step'), rnd: avg('rnd'),
+      role: this.roleOf(), rtt: [q(rtt, 0.5), q(rtt, 0.9), q(rtt, 1)], gap: [q(gaps, 0.5), q(gaps, 0.9), q(gaps, 1)], inRtt: Math.round(this.inputRtt),
+      chunk: this.chunkMs.slice(-10).map((x) => Math.round(x)), ex: this.extra(),
+      ck: Object.keys(rows[rows.length - 1]?.c ?? {}),
+      rows: rows.map((h) => [h.t, h.fps, h.lo, h.sim, h.stg, h.drw, h.rnd, ...Object.values(h.c), h.rtt, h.gap, h.gapMax, h.kbs]),
+      ev: evs,
+    };
+  }
+
+  /** send a report now; beacon: the page is going away */
+  upload(beacon = false): void {
+    if (this.histN === this.sentHist && this.seq) return;
+    let body: string;
+    try { body = JSON.stringify(this.payload()); } catch { return; }
+    if (body.length > 20000) return;
+    const url = COOP_SERVER.replace(/^ws/, 'http') + '/telemetry';
+    try {
+      if (beacon && navigator.sendBeacon) navigator.sendBeacon(url, body);
+      else void fetch(url, { method: 'POST', body, keepalive: true, headers: { 'content-type': 'text/plain' } }).catch(() => {});
+    } catch { /* offline */ }
   }
 
   /** the text a player copies and sends back */
@@ -265,6 +327,7 @@ class Monitor {
     const q = (a: number[], p: number) => (a.length ? Math.round(a[Math.min(a.length - 1, Math.floor(a.length * p))]) : '-');
     const lines = [
       '== Sword Ascendant 性能日志 ==',
+      `诊断编号 ${DEVICE_ID} / ${SESSION_ID}`,
       `时间 ${new Date().toISOString()}  版本 ${document.querySelector('script[type=module]')?.getAttribute('src') ?? ''}`,
       `UA ${navigator.userAgent}`,
       `屏幕 ${screen.width}x${screen.height} DPR ${devicePixelRatio} 画布 ${g?.canvas.width}x${g?.canvas.height} 核心 ${navigator.hardwareConcurrency ?? '?'} 内存 ${nav.deviceMemory ?? '?'}GB`,

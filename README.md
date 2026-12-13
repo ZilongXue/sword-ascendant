@@ -68,3 +68,25 @@ npm run icons      # 从像素图重新生成 PWA 图标
 ## 版权
 
 版权所有，详见 [LICENSE](LICENSE)。
+
+### 性能诊断与上报
+
+设置里打开「性能诊断」后，左上角会显示帧率和耗时。打开期间每 30 秒还会把一份性能报告 POST 到 `coop.hizilo.com/telemetry`，切到后台时也会补发一次。报告里有 FPS、各段耗时、物体数量、机型 UA、显卡、特效设置、降级档位、联机 RTT 和快照间隔，每份约 3KB。报告里没有 IP，也没有账号，只带一个随机的设备编号（设置里能看到，复制日志时也会带上）和一个随机的会话编号。服务端用 Durable Object 的 SQLite 存储，每个设备最多 10 秒一份、10 分钟 40 份，单份不超过 24KB，保留 30 天。
+
+查看数据需要先设置一次读取密钥：
+
+```bash
+cd server && npx wrangler secret put TELEMETRY_KEY   # 输入一个随机长字符串
+```
+
+然后：
+
+```bash
+K=你的密钥
+# 最近上报过的设备：编号、报告数、UA、显卡、平均 FPS
+curl -s -H "authorization: Bearer $K" https://coop.hizilo.com/telemetry/devices | jq
+# 某台设备最近 20 份报告（rows 每行：t fps 最低 逻辑 场景 绘制 渲染 [ck 里的计数] rtt 快照 最大 KB/s）
+curl -s -H "authorization: Bearer $K" "https://coop.hizilo.com/telemetry?dev=设备编号&limit=20" | jq
+```
+
+参数：`dev`、`sid`（会话）、`since`（毫秒时间戳）、`limit`（最多 500）。

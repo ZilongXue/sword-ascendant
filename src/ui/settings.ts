@@ -1,5 +1,5 @@
 import './settings.css';
-import { perf, setSetting, settings } from '../game/perf';
+import { DEVICE_ID, perf, setSetting, settings } from '../game/perf';
 
 // 设置面板：伤害飘字、简约模式、自动降级、震屏、性能诊断，以及复制诊断日志。
 
@@ -11,7 +11,7 @@ const ROWS: Row[] = [
   { key: 'lite', name: '简约模式', hint: '关掉天气、雾、光晕、小动物、震屏，粒子大幅减少。手机卡顿时建议打开。', opts: [['关', false], ['开', true]] },
   { key: 'auto', name: '自动降级', hint: '帧率持续偏低时自动减少特效。', opts: [['关', false], ['开', true]] },
   { key: 'shake', name: '震屏', hint: '受击、Boss 技能时的镜头抖动。', opts: [['关', false], ['开', true]] },
-  { key: 'diag', name: '性能诊断', hint: '左上角显示帧率、各部分耗时、物体数量和联机延迟。', opts: [['关', false], ['开', true]] },
+  { key: 'diag', name: '性能诊断', hint: `左上角显示帧率、各部分耗时、物体数量和联机延迟；打开期间每 30 秒把这些性能数据（不含个人信息）自动上报给开发者。诊断编号 ${DEVICE_ID}`, opts: [['关', false], ['开', true]] },
 ];
 
 function render(): void {
@@ -50,11 +50,12 @@ export function setupSettings(): void {
   $('btn-set-close').onclick = () => $('ov-settings').classList.remove('on');
   $('btn-set-copy').onclick = async () => {
     const text = perf.report();
+    if (settings.diag) perf.upload();
     const ok = await copy(text);
     const ta = $('set-log') as HTMLTextAreaElement;
     ta.hidden = false;
     ta.value = text;
-    $('set-note').textContent = ok ? '日志已复制，粘贴到微信发给开发者即可。' : '复制失败：请长按下面的文本框全选复制。';
+    $('set-note').textContent = ok ? `日志已复制，粘贴到微信发给开发者即可（诊断编号 ${DEVICE_ID}）。` : '复制失败：请长按下面的文本框全选复制。';
   };
 }
 
