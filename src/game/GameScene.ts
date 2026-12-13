@@ -4,7 +4,7 @@ import {
   AFFIXES, BOSSES, DUALS, ENEMIES, MAPS, mapById, type MapDef, resistText, type BossDef, type Resist, PASSIVES, SCHOOLS, SCHOOL_ORDER, SKILLS, STAT_LABEL, TIER_AT,
   majorRealm, realmName, awakenOf, SKILL_MAX, PASSIVE_MAX, type EnemyDef, type School, type StatKey, type Stats,
 } from './data';
-import { hud, type BuildItem, type CardOption } from '../ui/hud';
+import { hud, type BuildItem, type CardOption, type FuseOffer } from '../ui/hud';
 import { lobby } from '../ui/lobby';
 import { sfx, type Sfx } from './sfx';
 import { duckMusic, playMusic } from './music';
@@ -19,6 +19,7 @@ import {
 } from './karma';
 import { karmaHud, resetKarmaHud } from '../ui/karmaHud';
 import { drawMed, medHit, medRow, medStand, newMed, sitting, tickMed, MED, type MedState } from './meditate';
+import { CAST, END, FLOW, MAX_FUSED, canFuseFrom, fusedId, fusedName, fusedSources, isFused, parseFused, skillDef, skillIcon, validFusion, type Fused } from './fusion';
 
 const TAU = Math.PI * 2;
 const R = Math.random;
@@ -59,6 +60,8 @@ interface Hero {
   skills: SkillRt[]; passives: Map<string, number>; S: HeroStats; counts: Record<School, number>; tier: Tiers; duals: Set<string>;
   insight: number; ult: number; ultUses: number; rerolls: number; revives: number; swordStormT: number; lavaT: number;
   pending: number; opts: Opt[] | null; down: boolean; reviveT: number;
+  /** 功法拼接：大境界突破攒下的自创机会 */
+  fuse: number; fuseOpen: boolean;
   inp: { x: number; y: number }; seq: number; vw: number; vh: number;
   shieldN: number; shieldT: number; stealT: number; stealAcc: number;
   /** 打坐顿悟 */
@@ -83,15 +86,19 @@ const HZ = ['strike', 'pool', 'slam', 'beam', 'zone'] as const;
 interface GameEvent { kind: 'thunder' | 'tide' | 'array' | 'rat'; t: number; dur: number; tick: number; hits: number; prog: number; zone?: Hazard; rat?: Enemy; done?: boolean }
 interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number; tex: string }
 interface Proj {
-  kind: 'qi' | 'fire'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
+  kind: 'qi' | 'fire' | 'fz'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
   pierce: number; hit: Set<Enemy>; tags: School[]; tx: number; ty: number; r: number; noProc?: boolean; by: Hero;
+  /** 自创功法投射物：属于哪门功法；lob 表示飞到目标点才发动 */
+  rt?: SkillRt; lob?: boolean;
 }
 interface Gem { img: Img; x: number; y: number; v: number; pull: boolean; sp: number; dead?: boolean }
 interface Item { kind: 'chest' | 'pill' | 'orb'; img: Img; x: number; y: number; big: boolean; dead?: boolean }
 interface Part { img: Img; x: number; y: number; vx: number; vy: number; life: number; ml: number }
 interface Num { t: Phaser.GameObjects.BitmapText; x: number; y: number; life: number }
 interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
-interface SkillRt { id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number; evo?: boolean }
+interface SkillRt { id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number; evo?: boolean; fz?: Fused; ext?: number }
+/** 自创功法「留下火莲」的地面火焰 */
+interface Patch { by: Hero; x: number; y: number; r: number; life: number; tick: number; dmg: number }
 
 /** What the host tells the guest every snapshot, besides the sprites. */
 interface SnapHead {
@@ -189,6 +196,7 @@ export class GameScene extends Phaser.Scene {
 
   private enemies: Enemy[] = [];
   private projs: Proj[] = [];
+  private patches: Patch[] = [];
   private gems: Gem[] = [];
   private items: Item[] = [];
   private parts: Part[] = [];
@@ -320,7 +328,7 @@ export class GameScene extends Phaser.Scene {
     return {
       idx, remote, meta, x: idx * 24, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, img, shadow,
       skills: [], passives: new Map(), S: baseStats(), counts: zeroSchools(), tier: zeroSchools(), duals: new Set(),
-      insight: 0, ult: 0, ultUses: 0, rerolls: 3, revives: 0, swordStormT: 6, lavaT: 0, pending: 0, opts: null, down: false, reviveT: 0,
+      insight: 0, ult: 0, ultUses: 0, rerolls: 3, revives: 0, swordStormT: 6, lavaT: 0, pending: 0, opts: null, down: false, reviveT: 0, fuse: 0, fuseOpen: false,
       shieldN: 0, shieldT: 0, stealT: 0, stealAcc: 0, med: newMed(),
       dmgSchool: {}, dmgTotal: 0, win: [], winCur: 0, peakDps: 0, karma: newKarma(),
       inp: { x: 0, y: 0 }, seq: 0, vw: 400, vh: 220,
@@ -339,7 +347,7 @@ export class GameScene extends Phaser.Scene {
     this.meta = loadMeta();
     this.eliteT = 50;
     this.bossT = 180;
-    this.enemies = []; this.hazards = []; this.bullets = []; this.projs = []; this.gems = []; this.items = []; this.parts = []; this.nums = []; this.fx = [];
+    this.enemies = []; this.hazards = []; this.bullets = []; this.projs = []; this.patches = []; this.gems = []; this.items = []; this.parts = []; this.nums = []; this.fx = [];
     this.numPool = [];
     this.evq = []; this.ents = new Map(); this.labels = new Map(); this.gHead = null; this.gSent = []; this.gPred = { x: 0, y: 0, ok: false };
     this.gLotus = []; this.gTele = []; this.bossName = ''; this.mateTag = null;
@@ -463,7 +471,7 @@ export class GameScene extends Phaser.Scene {
         this.snapT = 0;
         if (g) { const items = [...this.buildLists(g).skills, ...this.buildLists(g).passives]; this.ev(['i', items], g); }
         if (this.state === 'pause' && g) this.link?.send({ t: 'pause', build: { ...this.buildLists(g), counts: g.counts, duals: [...g.duals].map((id) => DUALS.find((d) => d.id === id)!.name) } });
-        if (g?.opts && this.state === 'menu') this.offerPick(g);
+        if ((g?.opts || g?.fuseOpen) && this.state === 'menu') this.offerPick(g!);
         break;
       case 'view':
         if (g) { g.vw = Math.min(1200, Number(m.vw) || 400); g.vh = Math.min(1200, Number(m.vh) || 220); }
@@ -474,6 +482,12 @@ export class GameScene extends Phaser.Scene {
       case 'pick':
         if (g?.opts) this.pick(g, Number(m.i));
         break;
+      case 'fuse': {
+        if (!g?.fuseOpen) break;
+        const pr = Array.isArray(m.parts) ? (m.parts as unknown[]).map(String) : null;
+        this.doFuse(g, pr && pr.length === 3 ? { cast: pr[0], flow: pr[1], end: pr[2] } : null);
+        break;
+      }
       case 'reroll':
         if (g?.opts && g.rerolls > 0) { g.rerolls--; this.offerPick(g, true); }
         break;
@@ -495,6 +509,7 @@ export class GameScene extends Phaser.Scene {
     g.inp.x = g.inp.y = 0;
     if (this.state === 'ready' || this.state === 'over') return;
     // never leave the host waiting on a menu the guest can't answer
+    if (g.fuse > 0) { g.fuseOpen = true; this.doFuse(g, null); }
     while (g.pending > 0) { g.opts ??= this.rollOptions(g, 3); this.pick(g, 0); }
     hud.toast('队友掉线了，可以等 Ta 用同一房间码回来', 4000);
     if (this.state === 'play') this.togglePause();
@@ -539,8 +554,8 @@ export class GameScene extends Phaser.Scene {
       hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd, g.down ? 1 : 0, g.idx, Math.round(g.karma.v), g.karma.path],
       boss: boss ? [boss.hp / boss.mhp, this.bossName] : null,
       heroes: this.heroes.map((h) => {
-        const lotus = h.skills.find((s) => s.id === 'fireLotus');
-        return [Math.round(h.x), Math.round(h.y), lotus ? this.skillStats('fireLotus', lotus.l, lotus.evo).r! * h.S.area * h.S.fireArea : 0, lotus?.a ?? 0, h.down ? h.reviveT / REVIVE_TIME : -1, ...medRow(h.med)];
+        const [lr, la] = this.lotusOf(h);
+        return [Math.round(h.x), Math.round(h.y), lr, la, h.down ? h.reviveT / REVIVE_TIME : -1, ...medRow(h.med)];
       }),
       hz: this.hazards.filter((z) => z.kind === 'beam' || this.seenBy(g, z.x, z.y)).map((z) => [HZ.indexOf(z.kind), Math.round(z.x), Math.round(z.y), z.r, +z.delay.toFixed(2), +(z.d0 ?? 1).toFixed(2), +z.life.toFixed(2), +(z.ang ?? 0).toFixed(3), z.len ?? 0]),
       tl: this.enemies.filter((e) => e.boss && e.st === 1 && e.tgt).map((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.tgt!.x), Math.round(e.tgt!.y)]),
@@ -611,6 +626,10 @@ export class GameScene extends Phaser.Scene {
         hud.showLevelUp(String(m.title), m.opts as CardOption[], Number(m.rerolls), m.counts as Record<School, number>, m.duals as string[],
           (i) => { sfx('click'); this.link?.send({ t: 'pick', i }); },
           () => { sfx('click'); this.link?.send({ t: 'reroll' }); });
+        break;
+      case 'fuse':
+        clearInput();
+        hud.showFusion(m.offer as FuseOffer, (f) => { sfx('click'); this.link?.send({ t: 'fuse', parts: f ? [f.cast, f.flow, f.end] : null }); });
         break;
       case 'wait':
         hud.toast('等待队友选择功法…', 2500);
@@ -814,7 +833,7 @@ export class GameScene extends Phaser.Scene {
     Object.assign(p, { ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, revives: s.revives ?? 0, karma: { ...newKarma(), ...s.karma } });
     this.applyMap(s.map ?? 'qingyun');
     p.skills = [];
-    for (const [id, l, evo] of s.skills) if (SKILLS[id]) { this.addSkill(p, id); Object.assign(p.skills[p.skills.length - 1], { l, evo: !!evo }); }
+    for (const [id, l, evo] of s.skills) if (SKILLS[id] || parseFused(id)) { this.addSkill(p, id); Object.assign(p.skills[p.skills.length - 1], { l, evo: !!evo }); }
     p.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
     if (s.med) { p.med.prog = s.med[0]; p.med.done = s.med[1]; p.med.told = true; }
     this.team = { level: s.level, xp: s.xp, next: xpNeed(s.level) };
@@ -904,7 +923,7 @@ export class GameScene extends Phaser.Scene {
       const p = this.me;
       hud.update({ hp: p.hp, mhp: p.mhp, xp: this.team.xp, next: this.team.next, realm: realmName(this.team.level), time: this.t, kills: this.kills, ult: p.ult / this.ultNeed(p) });
       karmaHud(p.karma.v, p.karma.path, karmaLabel(p.karma));
-      if (this.heroes.some((h) => h.pending > 0) && this.state === 'play') this.openLevelUp();
+      if (this.heroes.some((h) => h.pending > 0 || h.fuse > 0) && this.state === 'play') this.openLevelUp();
     }
     this.scenery(dt);
     this.draw(this.state === 'play' && this.stop <= 0 ? dt : 0);
@@ -1771,12 +1790,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private skillStats(id: string, l: number, evo = false): Stats {
-    const s = SKILLS[id].stats(l);
-    return evo ? awakenOf(id)!.mod(s) : s;
+    const s = skillDef(id).stats(l);
+    return evo && awakenOf(id) ? awakenOf(id)!.mod(s) : s;
   }
 
   private addSkill(h: Hero, id: string): void {
-    h.skills.push({ id, l: 1, cd: 0.3, a: 0, orbs: [], tick: 0 });
+    h.skills.push({ id, l: 1, cd: 0.3, a: 0, orbs: [], tick: 0, fz: parseFused(id) ?? undefined, ext: 0 });
   }
 
   private updateSkills(p: Hero, dt: number): void {
@@ -1872,8 +1891,11 @@ export class GameScene extends Phaser.Scene {
           this.pathSkill(p, w.id, st);
           break;
         }
+        default:
+          if (w.fz) this.castFused(p, w, st, dt);
       }
     }
+    this.updatePatches(p, dt);
     if (T.sword >= 3) {
       p.swordStormT -= dt;
       if (p.swordStormT <= 0) {
@@ -1882,6 +1904,269 @@ export class GameScene extends Phaser.Scene {
         this.snd('ult');
       }
     }
+  }
+
+  // ---------------------------------------------------------------- 自创功法（功法拼接）
+  // 起手决定「从哪儿、怎么命中」，每次命中都交给 fusedImpact；行气决定命中怎么传开，收势决定命中处留下什么。
+  private fusedTags(w: SkillRt): School[] { return SKILLS[w.fz!.cast].tags; }
+
+  private castFused(p: Hero, w: SkillRt, st: Stats, dt: number): void {
+    const f = w.fz!, S = p.S, T = p.tier;
+    const fs = st as Stats & { er: number; fr: number };
+    w.ext = Math.max(0, (w.ext ?? 0) - dt);
+    switch (CAST[f.cast].kind) {
+      case 'orbit': {
+        const n = Math.min(14, (st.cnt ?? 2) + S.multi + (T.sword >= 1 ? 1 : 0));
+        while (w.orbs.length < n) w.orbs.push(this.pool.get('sword0'));
+        while (w.orbs.length > n) this.pool.put(w.orbs.pop()!);
+        w.a += dt * (st.spin ?? 3) * 0.9;
+        const r = (st.r ?? 26) * S.area * 1.1;
+        w.orbs.forEach((img, i) => {
+          const ang = w.a + (i * TAU) / n;
+          const x = p.x + Math.cos(ang) * r, y = p.y + Math.sin(ang) * r * 0.8;
+          img.setPosition(Math.round(x), Math.round(y)).setRotation(ang + Math.PI).setDepth(y).setTint(0xffd0a0);
+          this.query(x, y, 4, (e) => {
+            if (e.orbitCd > 0) return;
+            e.orbitCd = 0.3;
+            // 飞剑碰得太频繁：行气和收势每 0.35 秒最多发动一次，其余只是普通一斩
+            if (w.ext! > 0) { this.hurt(e, st.dmg!, { by: p, tags: this.fusedTags(w), x: p.x, y: p.y, kb: 1 }); return; }
+            w.ext = 0.35;
+            this.fusedImpact(p, w, fs, e, e.x, e.y, 1, Math.atan2(e.y - p.y, e.x - p.x));
+          });
+        });
+        break;
+      }
+      case 'shot': {
+        if (w.cd > 0) break;
+        const tg = this.nearest(p.x, p.y, 170);
+        if (!tg) break;
+        w.cd = st.cd! * S.cd;
+        const n = Math.min(12, st.cnt! + S.multi);
+        const a0 = Math.atan2(tg.y - p.y, tg.x - p.x);
+        for (let i = 0; i < n; i++) {
+          const ang = a0 + (i - (n - 1) / 2) * 0.16;
+          const img = this.pool.get('qi0').setRotation(ang).setTint(0xffe0a0);
+          const pierce = FLOW[f.flow].kind === 'pierce' ? 1 + st.pierce! : 1;
+          this.projs.push({ kind: 'fz', rt: w, img, x: p.x, y: p.y, vx: Math.cos(ang) * 230, vy: Math.sin(ang) * 230, life: 0.9, dmg: st.dmg!, pierce, hit: new Set(), tags: this.fusedTags(w), tx: 0, ty: 0, r: 4, by: p });
+        }
+        this.snd('qi');
+        break;
+      }
+      case 'palm': {
+        if (w.cd > 0) break;
+        const tg = this.nearest(p.x, p.y, 140);
+        if (!tg) break;
+        w.cd = st.cd! * S.cd;
+        this.addFx({ kind: 'bolt', x: p.x, y: p.y, r: 0, life: 0.14, ml: 0.14, color: 0xffd080, pts: [[p.x, p.y - 4], [tg.x, tg.y]] });
+        this.fusedImpact(p, w, fs, tg, tg.x, tg.y, 1, Math.atan2(tg.y - p.y, tg.x - p.x));
+        this.snd('zap');
+        break;
+      }
+      case 'sky': {
+        if (w.cd > 0) break;
+        w.cd = st.cd! * S.cd;
+        const n = (st.cnt ?? 1) + Math.floor(S.multi / 2);
+        for (let i = 0; i < n; i++) {
+          const tg = this.randomVisible(p);
+          if (!tg) continue;
+          this.time.delayedCall(i * 90, () => {
+            if (this.state === 'over') return;
+            const x = tg.x, y = tg.y;
+            this.addFx({ kind: 'strike', x, y, r: 6, life: 0.18, ml: 0.18, color: 0xffe0a0, pts: [[x, y - 90], [x + (R() - 0.5) * 8, y - 45], [x, y]] });
+            this.fusedImpact(p, w, fs, tg.dead ? null : tg, x, y, 1, -Math.PI / 2 + (R() - 0.5));
+          });
+        }
+        break;
+      }
+      case 'lob': {
+        if (w.cd > 0) break;
+        w.cd = st.cd! * S.cd;
+        const n = (st.cnt ?? 1) + Math.floor(S.multi / 2);
+        for (let i = 0; i < n; i++) {
+          const tg = this.randomVisible(p);
+          const tx = tg ? tg.x : p.x + (R() - 0.5) * 120, ty = tg ? tg.y : p.y + (R() - 0.5) * 80;
+          const a = Math.atan2(ty - p.y, tx - p.x);
+          const img = this.pool.get('fireball0').setTint(0xffe0a0);
+          this.projs.push({ kind: 'fz', lob: true, rt: w, img, x: p.x, y: p.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, life: 3, dmg: st.dmg!, pierce: 0, hit: new Set(), tags: this.fusedTags(w), tx, ty, r: 0, by: p });
+        }
+        break;
+      }
+      case 'aura': {
+        // 和火莲一样每 0.45 秒灼烧身边所有妖怪；每 0.9 秒挑两只发动行气与收势
+        w.tick -= dt;
+        w.a += dt;
+        if (w.tick > 0) break;
+        w.tick = 0.45;
+        const r = (st.r ?? 30) * S.area * S.fireArea;
+        const hits: Enemy[] = [];
+        this.query(p.x, p.y, r, (e) => { hits.push(e); this.hurt(e, st.dmg!, { by: p, tags: this.fusedTags(w), x: p.x, y: p.y, kb: 0.2 }); });
+        if (w.ext! > 0 || !hits.length) break;
+        w.ext = 0.9;
+        for (let i = 0; i < 2 && hits.length; i++) {
+          const e = hits.splice((R() * hits.length) | 0, 1)[0];
+          if (!e.dead) this.fusedImpact(p, w, fs, e, e.x, e.y, 2.5, Math.atan2(e.y - p.y, e.x - p.x));
+        }
+        break;
+      }
+      case 'nova': {
+        if (w.cd > 0) break;
+        const r = (st.r ?? 30) * S.area;
+        if (!this.nearest(p.x, p.y, r + 10)) break;
+        w.cd = st.cd! * S.cd;
+        this.addFx({ kind: 'ring', x: p.x, y: p.y, r, life: 0.3, ml: 0.3, color: 0xffd080 });
+        const hits: Enemy[] = [];
+        this.query(p.x, p.y, r, (e) => hits.push(e));
+        hits.sort((a, b) => (a.x - p.x) ** 2 + (a.y - p.y) ** 2 - ((b.x - p.x) ** 2 + (b.y - p.y) ** 2));
+        hits.forEach((e, i) => {
+          if (i < 3) this.fusedImpact(p, w, fs, e, e.x, e.y, 1, Math.atan2(e.y - p.y, e.x - p.x));
+          else this.hurt(e, st.dmg! * 0.6, { by: p, tags: this.fusedTags(w), x: p.x, y: p.y, kb: 2 });
+        });
+        this.shake(60, 0.003, p);
+        this.snd('boom');
+        break;
+      }
+    }
+  }
+
+  /** 一次命中：先按行气打出伤害并传开，再在命中处发动收势。e 为空表示落在空地上。 */
+  private fusedImpact(p: Hero, w: SkillRt, st: Stats & { er: number; fr: number }, e: Enemy | null, x: number, y: number, mul: number, ang: number, fromProj = false): void {
+    const f = w.fz!, tags = this.fusedTags(w), dmg = st.dmg! * mul;
+    const hitAt = (t: Enemy | null, d: number) => { if (t && !t.dead) this.hurt(t, d, { by: p, tags, x: t.x - Math.cos(ang) * 4, y: t.y - Math.sin(ang) * 4, kb: 1 }); };
+    switch (FLOW[f.flow].kind) {
+      case 'land': {
+        // 蓄势落下：红圈预警，0.35 秒后落地，伤害和收势范围更大
+        this.addFx({ kind: 'ring', x, y, r: Math.max(10, st.er * 1.4), life: 0.35, ml: 0.35, color: 0xffd080 });
+        this.time.delayedCall(350, () => {
+          if (this.state === 'over') return;
+          this.query(x, y, 12, (t) => hitAt(t, dmg * 1.35));
+          this.fusedEnd(p, w, st, e && !e.dead ? e : null, x, y, mul * 1.2, 1.4);
+        });
+        return;
+      }
+      case 'area': {
+        this.addFx({ kind: 'ring', x, y, r: st.fr, life: 0.25, ml: 0.25, color: 0xf0d080 });
+        this.query(x, y, st.fr, (t) => hitAt(t, dmg * 0.8));
+        if (!e) this.fusedEnd(p, w, st, null, x, y, mul, 1);
+        else this.fusedEnd(p, w, st, e, x, y, mul, 1);
+        return;
+      }
+      default:
+        hitAt(e, dmg);
+        this.fusedEnd(p, w, st, e, x, y, mul, 1);
+    }
+    switch (FLOW[f.flow].kind) {
+      case 'twin':
+        this.time.delayedCall(300, () => {
+          if (this.state === 'over') return;
+          this.addFx({ kind: 'ring', x, y, r: 8, life: 0.2, ml: 0.2, color: 0x4fd6e0 });
+          hitAt(e, dmg * 0.7);
+          this.fusedEnd(p, w, st, e && !e.dead ? e : null, x, y, mul * 0.7, 1);
+        });
+        break;
+      case 'pierce':
+        // 投射物自己会穿透；其他起手在命中后贯穿出一道剑气
+        if (!fromProj) this.fireQi(p, x, y, ang, dmg * 0.6, st.pierce ?? 2, true);
+        break;
+      case 'bounce': {
+        if (!e) break;
+        const hit = new Set<Enemy>([e]);
+        const pts: number[][] = [[x, y]];
+        let cur: Enemy | null = e;
+        for (let i = 0; i < (st.jumps ?? 2) && cur; i++) {
+          const nx = this.nearest(cur.x, cur.y, 60, hit);
+          if (!nx) break;
+          hit.add(nx);
+          pts.push([nx.x, nx.y]);
+          hitAt(nx, dmg * 0.7);
+          this.fusedEnd(p, w, st, nx.dead ? null : nx, nx.x, nx.y, mul * 0.5, 0.8);
+          cur = nx;
+        }
+        if (pts.length > 1) { this.addFx({ kind: 'bolt', x, y, r: 0, life: 0.16, ml: 0.16, color: 0xb48cff, pts }); this.snd('zap'); }
+        break;
+      }
+      case 'split':
+        for (let i = 0; i < 3; i++) this.fireQi(p, x, y, ang + (i - 1) * 0.7, dmg * 0.45, 1, true);
+        this.burst(x, y, 0xff8a3d, 6, 60);
+        break;
+      case 'dot':
+        if (!e) break;
+        for (let i = 1; i <= 3; i++) {
+          this.time.delayedCall(i * 500, () => {
+            if (this.state === 'over' || e.dead) return;
+            this.hurt(e, dmg * 0.3, { by: p, tags: ['fire'], x: e.x, y: e.y, noProc: true });
+            this.burst(e.x, e.y, 0xff8a3d, 3, 30);
+          });
+        }
+        break;
+    }
+  }
+
+  /** 收势。rm 是收势范围倍率（蓄势落下更大，弹跳时更小） */
+  private fusedEnd(p: Hero, w: SkillRt, st: Stats & { er: number; fr: number }, e: Enemy | null, x: number, y: number, mul: number, rm: number): void {
+    const dmg = st.dmg! * mul, r = st.er * rm * p.S.area;
+    switch (END[w.fz!.end].kind) {
+      case 'cross':
+        this.time.delayedCall(220, () => {
+          if (this.state === 'over') return;
+          const a0 = R() * TAU;
+          for (let i = 0; i < 4; i++) this.fireQi(p, x, y, a0 + (i * TAU) / 4, dmg * 0.4, 1, true);
+        });
+        break;
+      case 'execute':
+        if (!e || e.dead) break;
+        if (!e.boss && !e.elite && e.hp < e.mhp * 0.18) {
+          this.burst(e.x, e.y, 0x4fd6e0, 8, 80);
+          this.hurt(e, e.hp * 4 + 10, { by: p, tags: ['sword'], x, y, kb: 1, noProc: true });
+        } else this.hurt(e, dmg * 0.4, { by: p, tags: ['sword'], x, y, noProc: true });
+        break;
+      case 'zap': {
+        const first = this.nearest(x, y, 60, e ? new Set([e]) : undefined);
+        if (first) this.chain(p, first, x, y, 1, dmg * 0.5, true);
+        break;
+      }
+      case 'bolt':
+        this.strike(p, x, y, r, dmg * 0.8);
+        break;
+      case 'blast':
+        this.explode(p, x, y, r * p.S.fireArea, dmg * 0.8, true);
+        break;
+      case 'lotus': {
+        const mine = this.patches.filter((z) => z.by === p);
+        if (mine.length >= 10) { const old = mine[0]; old.life = 0; }
+        this.patches.push({ by: p, x, y, r: r * p.S.fireArea, life: 2.5, tick: 0, dmg: dmg * 0.35 });
+        this.addFx({ kind: 'boom', x, y, r: r * p.S.fireArea, life: 0.3, ml: 0.3, color: 0xff6a5a });
+        break;
+      }
+      case 'quake':
+        this.shockwave(p, x, y, r, dmg * 0.6, 2.6, ['body'], true);
+        break;
+    }
+  }
+
+  private updatePatches(p: Hero, dt: number): void {
+    if (!this.patches.length) return;
+    for (const z of this.patches) {
+      if (z.by !== p) continue;
+      z.life -= dt;
+      z.tick -= dt;
+      if (z.tick > 0 || z.life <= 0) continue;
+      z.tick = 0.45;
+      this.addFx({ kind: 'ring', x: z.x, y: z.y, r: z.r, life: 0.45, ml: 0.45, color: 0xff6a5a });
+      this.burst(z.x, z.y, 0xff8a3d, 3, 30);
+      this.query(z.x, z.y, z.r, (e) => this.hurt(e, z.dmg, { by: p, tags: ['fire'], x: z.x, y: z.y, kb: 0.1, noProc: true }));
+    }
+    if (this.patches.some((z) => z.life <= 0)) this.patches = this.patches.filter((z) => z.life > 0);
+  }
+
+  /** 脚下莲台的半径和转角，给画面用：原版火莲或以莲台起手的自创功法，取大的那个 */
+  private lotusOf(h: Hero): [number, number] {
+    let r = 0, a = 0;
+    for (const s of h.skills) {
+      if (s.id !== 'fireLotus' && !(s.fz && CAST[s.fz.cast].kind === 'aura')) continue;
+      const v = this.skillStats(s.id, s.l, s.evo).r! * h.S.area * h.S.fireArea;
+      if (v > r) { r = v; a = s.a; }
+    }
+    return [Math.round(r), a];
   }
 
   private updateProjs(dt: number): void {
@@ -1898,6 +2183,23 @@ export class GameScene extends Phaser.Scene {
           this.hurt(e, pr.dmg, { by: pr.by, tags: pr.tags, x: pr.x - pr.vx * 0.05, y: pr.y - pr.vy * 0.05, kb: 1, noProc: pr.noProc });
         });
         if (pr.pierce <= 0) pr.life = 0;
+      } else if (pr.kind === 'fz') {
+        const w = pr.rt!, st = this.skillStats(w.id, w.l) as Stats & { er: number; fr: number };
+        if (pr.lob) {
+          pr.img.setRotation(pr.img.rotation + dt * 10);
+          if ((pr.tx - pr.x) ** 2 + (pr.ty - pr.y) ** 2 < 25) {
+            pr.life = 0;
+            this.fusedImpact(pr.by, w, st, this.nearest(pr.tx, pr.ty, 14), pr.tx, pr.ty, 1, Math.atan2(pr.vy, pr.vx));
+          }
+        } else {
+          this.query(pr.x, pr.y, pr.r, (e) => {
+            if (pr.pierce <= 0 || pr.hit.has(e)) return;
+            pr.hit.add(e);
+            pr.pierce--;
+            this.fusedImpact(pr.by, w, st, e, e.x, e.y, 1, Math.atan2(pr.vy, pr.vx), true);
+          });
+          if (pr.pierce <= 0) pr.life = 0;
+        }
       } else {
         pr.img.setRotation(pr.img.rotation + dt * 10);
         if (R() < 0.5) this.particle(pr.x, pr.y, 0xff8a3d, (R() - 0.5) * 20, (R() - 0.5) * 20, 0.3);
@@ -2164,6 +2466,7 @@ export class GameScene extends Phaser.Scene {
   private breakthrough(): void {
     this.banner(`突破 · ${majorRealm(this.team.level)}`, '#f0c060', 2600);
     for (const h of this.heroes) if (!h.down) h.hp = h.mhp;
+    for (const h of this.heroes) if (this.fuseSources(h).length >= 2) h.fuse = 1;
     this.flash(400, 200, 240, 255);
     this.shake(300, 0.01);
     this.stop = 0.15;
@@ -2213,7 +2516,7 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- level up & build
   private rollOptions(h: Hero, n: number, ownedOnly = false): Opt[] {
     const owned = new Set<School>();
-    for (const s of h.skills) SKILLS[s.id].tags.forEach((t) => owned.add(t));
+    for (const s of h.skills) skillDef(s.id).tags.forEach((t) => owned.add(t));
     for (const id of h.passives.keys()) PASSIVES[id].tags.forEach((t) => owned.add(t));
     const syn = (tags: School[]) => (tags.some((t) => owned.has(t)) ? 1.6 : 1);
     const pool: { kind: 'skill' | 'passive' | 'awaken'; id: string; w: number }[] = [];
@@ -2225,8 +2528,9 @@ export class GameScene extends Phaser.Scene {
         const aw = awakenOf(id);
         if (!cur.evo && aw && h.passives.has(aw.passive)) pool.push({ kind: 'awaken', id, w: 8 });
       } else if (have) pool.push({ kind: 'skill', id, w: 2 });
-      else if (!ownedOnly && h.skills.length < MAX_SKILLS) pool.push({ kind: 'skill', id, w: 3 * syn(SKILLS[id].tags) });
+      else if (!ownedOnly && h.skills.filter((s) => !s.fz).length < MAX_SKILLS) pool.push({ kind: 'skill', id, w: 3 * syn(SKILLS[id].tags) });
     }
+    for (const s of h.skills) if (s.fz && s.l < SKILL_MAX) pool.push({ kind: 'skill', id: s.id, w: 2.5 });
     for (const id of Object.keys(PASSIVES)) {
       if (h.passives.has(id)) { if (h.passives.get(id)! < PASSIVE_MAX) pool.push({ kind: 'passive', id, w: 1.5 }); }
       else if (!ownedOnly && h.passives.size < MAX_PASSIVES) pool.push({ kind: 'passive', id, w: 2 * syn(PASSIVES[id].tags) });
@@ -2271,7 +2575,7 @@ export class GameScene extends Phaser.Scene {
       return { icon: o.id, name: `觉醒 · ${aw.name}`, tags: SKILLS[o.id].tags, level: `${SKILLS[o.id].name} + ${PASSIVES[aw.passive].name}`, isNew: true, desc: aw.desc, hint: { text: '技能满级后的质变，一局只有一次', strong: true } };
     }
     if (o.kind === 'skill') {
-      const def = SKILLS[o.id];
+      const def = skillDef(o.id);
       const cur = h.skills.find((s) => s.id === o.id);
       if (!cur) {
         const s = def.stats(1);
@@ -2282,7 +2586,7 @@ export class GameScene extends Phaser.Scene {
       const diffs = (Object.keys(STAT_LABEL) as StatKey[])
         .filter((k) => a[k] !== undefined && fmt(k, a[k]!) !== fmt(k, b[k]!))
         .map((k) => `${STAT_LABEL[k]} ${fmt(k, a[k]!)} → ${fmt(k, b[k]!)}`);
-      return { icon: o.id, name: def.name, tags: def.tags, level: `Lv ${cur.l} → ${cur.l + 1}`, isNew: false, desc: diffs.join('，') };
+      return { icon: skillIcon(o.id), name: def.name, tags: def.tags, level: `Lv ${cur.l} → ${cur.l + 1}`, isNew: false, desc: (isFused(o.id) ? '自创功法。' : '') + diffs.join('，') };
     }
     const def = PASSIVES[o.id];
     const l = h.passives.get(o.id) ?? 0;
@@ -2305,7 +2609,7 @@ export class GameScene extends Phaser.Scene {
       const cur = h.skills.find((s) => s.id === o.id);
       if (cur) cur.l++;
       else this.addSkill(h, o.id);
-      label = `${SKILLS[o.id].name} Lv${cur ? cur.l : 1}`;
+      label = `${skillDef(o.id).name} Lv${cur ? cur.l : 1}`;
     } else {
       const l = (h.passives.get(o.id) ?? 0) + 1;
       h.passives.set(o.id, l);
@@ -2316,14 +2620,69 @@ export class GameScene extends Phaser.Scene {
     return label;
   }
 
+  // ---------------------------------------------------------------- 功法拼接：突破时自创功法
+  /** 能拆段的原有功法（自创功法不能再拆） */
+  private fuseSources(h: Hero): SkillRt[] { return h.skills.filter((s) => !s.fz && canFuseFrom(s.id)); }
+
+  private offerFuse(h: Hero): void {
+    h.fuseOpen = true;
+    const fused = h.skills.filter((s) => s.fz);
+    const offer: FuseOffer = {
+      title: `突破 · ${majorRealm(this.team.level)} · 自创功法`,
+      skills: this.fuseSources(h).map((s) => [s.id, s.l]),
+      owned: fused.map((s) => s.id),
+      replace: fused.length >= MAX_FUSED ? skillDef(fused[0].id).name : null,
+    };
+    if (h.remote) {
+      if (this.link?.peer) this.link.send({ t: 'fuse', offer });
+      else this.doFuse(h, null);
+      return;
+    }
+    hud.showFusion(offer, (f) => { sfx('click'); this.doFuse(h, f); });
+  }
+
+  /** f 为空表示「暂不参悟」，换一次悟道 */
+  private doFuse(h: Hero, f: Fused | null): void {
+    if (!h.fuseOpen) return;
+    h.fuseOpen = false;
+    h.fuse = 0;
+    const own = (id: string) => h.skills.find((s) => s.id === id && !s.fz);
+    const ok = f && validFusion(f) && fusedSources(f).every(own) && !h.skills.some((s) => s.id === fusedId(f));
+    if (!f || !ok) {
+      h.insight++;
+      this.toast('暂不参悟，心有所得：悟道 +1', 2600, h);
+      this.recalc(h, true);
+    } else {
+      const src = fusedSources(f).map((id) => own(id)!);
+      const lvl = Math.max(1, Math.floor(src.reduce((a, s) => a + s.l, 0) / src.length));
+      for (const s of src) s.l = Math.max(1, s.l - 1);
+      const fused = h.skills.filter((s) => s.fz);
+      if (fused.length >= MAX_FUSED) {
+        const old = fused[0];
+        for (const o of old.orbs) this.pool.put(o);
+        h.skills.splice(h.skills.indexOf(old), 1);
+      }
+      const id = fusedId(f);
+      this.addSkill(h, id);
+      h.skills[h.skills.length - 1].l = lvl;
+      this.banner(`自创 · ${fusedName(f)}`, '#f0c060', 2600, h);
+      this.flash(250, 255, 230, 160);
+      this.snd('realm', h);
+      this.recalc(h);
+      this.refreshInventory(h);
+    }
+    this.afterPick(h);
+  }
+
   /** everyone picks at once; the run resumes when both players are done */
   private openLevelUp(): void {
     this.state = 'menu';
     clearInput();
-    for (const h of this.heroes) if (h.pending > 0 && !h.opts) this.offerPick(h);
+    for (const h of this.heroes) if ((h.pending > 0 && !h.opts) || (h.fuse > 0 && !h.fuseOpen)) this.offerPick(h);
   }
 
   private offerPick(h: Hero, reroll = false): void {
+    if (h.fuse > 0) { this.offerFuse(h); return; }
     if (!h.opts || reroll) h.opts = this.rollOptions(h, 3);
     const title = h.med.queued > 0 ? `打坐顿悟 · 第 ${h.med.done - h.med.queued + 1} 次` : `境界提升 · ${realmName(this.team.level - h.pending + 1 + h.med.queued)}`;
     const opts = h.opts.map((o) => this.describe(h, o));
@@ -2350,8 +2709,12 @@ export class GameScene extends Phaser.Scene {
     h.opts = null;
     h.pending--;
     if (h.med.queued > 0) h.med.queued--;
-    if (h.pending > 0) { this.offerPick(h); return; }
-    if (this.heroes.every((x) => x.pending <= 0)) {
+    this.afterPick(h);
+  }
+
+  private afterPick(h: Hero): void {
+    if (h.pending > 0 || h.fuse > 0) { this.offerPick(h); return; }
+    if (this.heroes.every((x) => x.pending <= 0 && x.fuse <= 0)) {
       if (this.state === 'menu') this.state = 'play';
       this.saveRun();
     } else if (!h.remote) hud.toast('等待队友选择功法…', 2500);
@@ -2361,7 +2724,7 @@ export class GameScene extends Phaser.Scene {
   private recalc(h: Hero, silent = false): void {
     const P = (id: string) => h.passives.get(id) ?? 0;
     const counts = zeroSchools();
-    for (const s of h.skills) for (const t of SKILLS[s.id].tags) counts[t]++;
+    for (const s of h.skills) for (const t of skillDef(s.id).tags) counts[t]++;
     for (const id of h.passives.keys()) for (const t of PASSIVES[id].tags) counts[t]++;
     const tier = {} as Tiers;
     for (const s of SCHOOL_ORDER) tier[s] = TIER_AT.filter((n) => counts[s] >= n).length;
@@ -2416,7 +2779,7 @@ export class GameScene extends Phaser.Scene {
 
   private buildLists(h: Hero): { skills: BuildItem[]; passives: BuildItem[] } {
     return {
-      skills: h.skills.map((s) => ({ id: s.id, name: SKILLS[s.id].name, level: s.l })),
+      skills: h.skills.map((s) => ({ id: s.id, name: skillDef(s.id).name, level: s.l })),
       passives: [...h.passives].map(([id, l]) => ({ id, name: PASSIVES[id].name, level: l })),
     };
   }
@@ -2495,7 +2858,7 @@ export class GameScene extends Phaser.Scene {
       ['斩杀 Boss', String(this.bossKills)],
       ...(this.jie || this.curse ? [['劫数 / 心魔', `${this.jie} 重 / ${this.curse} 誓`] as [string, string]] : []),
       ['因果', karmaSummary(h.karma)],
-      ['功法', h.skills.map((s) => (s.evo ? awakenOf(s.id)!.name : `${SKILLS[s.id].name} ${s.l}`)).join('、') || '无'],
+      ['功法', h.skills.map((s) => (s.evo ? awakenOf(s.id)!.name : `${skillDef(s.id).name} ${s.l}`)).join('、') || '无'],
       ['总伤害', fmtNum(Math.round(h.dmgTotal))],
       ['峰值 DPS', fmtNum(Math.round(h.peakDps))],
       ['伤害构成', Object.entries(h.dmgSchool).sort((a, b) => b[1] - a[1]).filter(([, v]) => v > h.dmgTotal * 0.02)
@@ -2626,8 +2989,8 @@ export class GameScene extends Phaser.Scene {
     const auras = this.role === 'guest'
       ? this.gLotus.map((a, i) => (i === this.gHead?.hud[10] ? [this.me.x, this.me.y, a[2], a[3], a[4]] : a))
       : this.heroes.map((h) => {
-        const lotus = h.skills.find((s) => s.id === 'fireLotus');
-        return [h.x, h.y, lotus ? this.skillStats('fireLotus', lotus.l, lotus.evo).r! * h.S.area * h.S.fireArea : 0, lotus?.a ?? 0, h.down ? h.reviveT / REVIVE_TIME : -1];
+        const [lr, la] = this.lotusOf(h);
+        return [h.x, h.y, lr, la, h.down ? h.reviveT / REVIVE_TIME : -1];
       });
     for (const [hx, hy, r, la, rev] of auras) {
       if (r > 0 && rev < 0) {
