@@ -39,6 +39,7 @@ type Opt = { kind: 'skill' | 'passive' | 'insight'; id: string };
 
 interface HeroStats {
   might: number; crit: number; critM: number; area: number; spd: number; mag: number; xpMul: number; cd: number; multi: number; armor: number; regen: number;
+  dr: number; shieldMax: number; shieldCd: number; steal: number;
   fireArea: number; school: Record<School, number>;
 }
 
@@ -51,6 +52,7 @@ interface Hero {
   insight: number; ult: number; ultUses: number; rerolls: number; revives: number; swordStormT: number; lavaT: number;
   pending: number; opts: Opt[] | null; down: boolean; reviveT: number;
   inp: { x: number; y: number }; seq: number; vw: number; vh: number;
+  shieldN: number; shieldT: number; stealT: number; stealAcc: number;
 }
 
 interface Src { by: Hero; tags: School[]; x: number; y: number; kb?: number; noProc?: boolean }
@@ -63,7 +65,7 @@ interface Enemy {
   armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number; guardian?: boolean; tgt?: Hero;
 }
 interface Hazard { kind: 'strike' | 'pool' | 'slam'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number; follow?: Enemy; d0?: number }
-interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number }
+interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number; tex: string }
 interface Proj {
   kind: 'qi' | 'fire'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
   pierce: number; hit: Set<Enemy>; tags: School[]; tx: number; ty: number; r: number; noProc?: boolean; by: Hero;
@@ -124,6 +126,7 @@ const hash = (x: number, y: number) => {
 };
 const baseStats = (): HeroStats => ({
   might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0,
+  dr: 0, shieldMax: 0, shieldCd: 12, steal: 0,
   fireArea: 1, school: { sword: 1, thunder: 1, fire: 1, body: 1, array: 1 },
 });
 const zeroSchools = (): Record<School, number> => ({ sword: 0, thunder: 0, fire: 0, body: 0, array: 0 });
@@ -146,6 +149,7 @@ export class GameScene extends Phaser.Scene {
   private stop = 0;
   private kills = 0;
   private bossKills = 0;
+  private pillPity = 0;
   private meta: Meta = loadMeta();
   private map: MapDef = MAPS[0];
   private cleared = false;
@@ -286,6 +290,7 @@ export class GameScene extends Phaser.Scene {
       idx, remote, meta, x: idx * 24, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, img, shadow,
       skills: [], passives: new Map(), S: baseStats(), counts: zeroSchools(), tier: zeroSchools(), duals: new Set(),
       insight: 0, ult: 0, ultUses: 0, rerolls: 3, revives: 0, swordStormT: 6, lavaT: 0, pending: 0, opts: null, down: false, reviveT: 0,
+      shieldN: 0, shieldT: 0, stealT: 0, stealAcc: 0,
       inp: { x: 0, y: 0 }, seq: 0, vw: 400, vh: 220,
     };
   }
@@ -795,6 +800,7 @@ export class GameScene extends Phaser.Scene {
         h.revives = lv(h.meta, 'revive');
         this.recalc(h, true);
         h.hp = h.mhp;
+        h.shieldN = h.S.shieldMax;
       }
     }
     if (DEBUG) {
@@ -876,6 +882,12 @@ export class GameScene extends Phaser.Scene {
         }
         p.inv -= dt;
         p.hp = Math.min(p.mhp, p.hp + p.S.regen * dt);
+        p.stealT -= dt;
+        if (p.stealT <= 0) { p.stealT = 1; p.stealAcc = 0; }
+        if (p.shieldN < p.S.shieldMax) {
+          p.shieldT -= dt;
+          if (p.shieldT <= 0) { p.shieldN++; p.shieldT = p.S.shieldCd; }
+        } else p.shieldT = p.S.shieldCd;
       }
       p.img.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
       p.img.setRotation(p.down ? -Math.PI / 2 : 0);
@@ -1072,7 +1084,10 @@ export class GameScene extends Phaser.Scene {
       if (e.boss) [vx, vy] = this.bossAI(e, p, dt, dx / l, dy / l, l, vx, vy);
       else if (e.def.ranged) {
         e.atkT -= dt;
-        if (e.atkT <= 0 && l < 130) { e.atkT = 3.5 + R(); this.shoot(e.x, e.y, Math.atan2(dy, dx), 60, e.dmg * 0.8, 'ebolt'); }
+        if (e.atkT <= 0 && l < 120) {
+          e.atkT = 4.5 + R() * 2;
+          if (this.bullets.filter((b) => b.tex === 'ebolt').length < 10) this.shoot(e.x, e.y, Math.atan2(dy, dx), 44, e.dmg * 0.6, 'ebolt');
+        }
       }
       e.x += (vx + e.kx) * dt;
       e.y += (vy + e.ky) * dt;
@@ -1150,7 +1165,7 @@ export class GameScene extends Phaser.Scene {
         if (e.stT <= 0) {
           e.stT = e.enraged ? 1.8 : 2.6;
           const n = 14, off = R() * TAU;
-          for (let i = 0; i < n; i++) this.shoot(e.x, e.y, off + (i * TAU) / n, 50, e.dmg * 0.7, 'foxfire');
+          for (let i = 3; i < n; i++) this.shoot(e.x, e.y, off + (i * TAU) / n, 46, e.dmg * 0.6, 'foxfire');
           this.snd('zap');
         }
         if (!e.cloned && e.hp < e.mhp * 0.5) {
@@ -1210,8 +1225,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shoot(x: number, y: number, ang: number, speed: number, dmg: number, tex: 'ebolt' | 'foxfire'): void {
-    const img = this.pool.get(tex + '0').setDepth(1e5 - 1);
-    this.bullets.push({ img, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, life: 5, dmg });
+    const img = this.pool.get(tex + '0').setDepth(1e5 - 1).setScale(1.4);
+    this.bullets.push({ img, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, life: 5, dmg, tex });
   }
 
   private updateHazards(dt: number): void {
@@ -1250,7 +1265,7 @@ export class GameScene extends Phaser.Scene {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.img.setPosition(Math.round(b.x), Math.round(b.y));
-      for (const p of heroes) if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 36) { this.hurtPlayer(p, b.dmg); b.life = 0; break; }
+      for (const p of heroes) if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 25) { this.hurtPlayer(p, b.dmg); b.life = 0; break; }
       if (b.life <= 0) this.pool.put(b.img);
     }
     this.bullets = this.bullets.filter((b) => b.life > 0);
@@ -1299,8 +1314,10 @@ export class GameScene extends Phaser.Scene {
     this.snd('die');
     const v = e.xp * (1 + this.t / 300);
     this.dropGem(e.x, e.y, v);
-    if (e.elite || e.boss) this.dropItem('chest', e.x, e.y, e.boss);
-    else if (R() < 0.008) this.dropItem('pill', e.x, e.y);
+    if (h.S.steal) this.heal(h, e.elite || e.boss ? 8 * h.S.steal : 0.4 * h.S.steal, 1.5 * h.S.steal);
+    this.pillPity++;
+    if (e.elite || e.boss) { this.dropItem('chest', e.x, e.y, e.boss); this.dropItem('pill', e.x + 8, e.y); }
+    else if (R() < 0.015 * (1 + 0.2 * lv(h.meta, 'pill')) || this.pillPity >= 180) { this.pillPity = 0; this.dropItem('pill', e.x, e.y); }
     else if (R() < 0.0025) this.dropItem('orb', e.x, e.y);
     if (h.tier.fire >= 3 && src.tags.includes('fire') && !src.noProc) this.explode(h, e.x, e.y, 18, 8 + 2 * this.team.level, true);
     e.label?.destroy();
@@ -1327,7 +1344,14 @@ export class GameScene extends Phaser.Scene {
 
   private hurtPlayer(p: Hero, dmg: number): void {
     if (p.inv > 0 || p.down || this.state !== 'play' || DEBUG) return;
-    const d = Math.max(1, Math.round(dmg - p.S.armor));
+    if (p.shieldN > 0) {
+      p.shieldN--;
+      p.inv = 0.5;
+      this.addFx({ kind: 'flashRing', x: p.x, y: p.y, r: 22, life: 0.3, ml: 0.3, color: 0x8ad8ff });
+      this.snd('zap', p);
+      return;
+    }
+    const d = Math.max(1, Math.round((dmg - p.S.armor) * (1 - p.S.dr)));
     p.hp -= d;
     p.inv = 0.6;
     this.stop = 0.05;
@@ -1582,7 +1606,7 @@ export class GameScene extends Phaser.Scene {
 
   private collect(p: Hero, it: Item): void {
     if (it.kind === 'pill') {
-      const h = p.mhp * 0.3;
+      const h = p.mhp * 0.3 * (1 + 0.25 * lv(p.meta, 'pill'));
       p.hp = Math.min(p.mhp, p.hp + h);
       this.number(p.x, p.y - 14, Math.round(h), 0x7fffa0, false);
       this.toast('服下回春丹，恢复生命', 2600, p);
@@ -1615,7 +1639,7 @@ export class GameScene extends Phaser.Scene {
       L.xp -= L.next;
       L.level++;
       L.next = xpNeed(L.level);
-      for (const h of this.heroes) h.pending++;
+      for (const h of this.heroes) { h.pending++; if (!h.down) h.hp = Math.min(h.mhp, h.hp + h.mhp * 0.04); }
       if (L.level % 10 === 0) this.breakthrough();
       else {
         for (const p of this.alive()) {
@@ -1629,6 +1653,7 @@ export class GameScene extends Phaser.Scene {
 
   private breakthrough(): void {
     this.banner(`突破 · ${majorRealm(this.team.level)}`, '#f0c060', 2600);
+    for (const h of this.heroes) if (!h.down) h.hp = h.mhp;
     this.flash(400, 200, 240, 255);
     this.shake(300, 0.01);
     this.stop = 0.15;
@@ -1838,7 +1863,11 @@ export class GameScene extends Phaser.Scene {
     S.mag *= 1 + 0.2 * M('mag');
     S.xpMul *= 1 + 0.08 * M('xp');
     S.armor += M('armor');
-    S.regen += 0.25 * M('regen');
+    S.regen += 0.4 * M('regen') + 0.3 * P('turtle') + (tier.body >= 1 ? 0.5 : 0);
+    S.dr = Math.min(0.3, 0.06 * P('turtle'));
+    S.steal = P('bloodRiver');
+    S.shieldMax = Math.ceil(P('gangQi') / 2) + M('guard');
+    S.shieldCd = P('gangQi') ? Math.max(4, 10 - 1.2 * P('gangQi')) : 12;
     const mhp = Math.round((100 + 25 * P('immortalBody')) * (tier.body >= 1 ? 1.2 : 1) * (1 + 0.1 * M('body')));
     h.hp += Math.max(0, mhp - h.mhp);
     h.mhp = mhp;
@@ -1957,6 +1986,13 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private heal(p: Hero, v: number, capPerSec: number): void {
+    const h = Math.min(v, Math.max(0, capPerSec - p.stealAcc), p.mhp - p.hp);
+    if (h <= 0 || p.down) return;
+    p.stealAcc += h;
+    p.hp += h;
+  }
+
   private number(x: number, y: number, n: number, color: number, big: boolean): void {
     if (this.role === 'host') this.ev(['n', Math.round(x), Math.round(y), n, color, big], { x, y });
     if (this.nums.length > 110 && !big) return;
@@ -2024,6 +2060,13 @@ export class GameScene extends Phaser.Scene {
     o.clear();
     const p = this.me;
 
+    // 护体罡气
+    if (this.role !== 'guest')
+      for (const h of this.heroes)
+        for (let i = 0; i < h.shieldN; i++) {
+          const r = 11 + i * 3, a = 0.45 + 0.15 * Math.sin(this.time.now / 200 + i);
+          o.lineStyle(1, 0x8ad8ff, a).strokeEllipse(h.x, h.y - 2, r * 2, r * 2.2);
+        }
     // fire lotus auras: [x, y, radius, angle, reviveProgress]
     const auras = this.role === 'guest'
       ? this.gLotus.map((a, i) => (i === this.gHead?.hud[10] ? [this.me.x, this.me.y, a[2], a[3], a[4]] : a))
