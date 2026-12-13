@@ -13,10 +13,11 @@ addEventListener('pointerdown', unlock, { capture: true });
 addEventListener('keydown', unlock, { capture: true });
 
 const muteBtn = document.getElementById('btn-mute')!;
+muteBtn.classList.toggle('muted', isMuted());
 muteBtn.onpointerdown = (e) => {
   e.preventDefault();
   setMuted(!isMuted());
-  muteBtn.textContent = isMuted() ? '静' : '音';
+  muteBtn.classList.toggle('muted', isMuted());
 };
 
 new Phaser.Game({

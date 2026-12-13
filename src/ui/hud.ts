@@ -1,5 +1,6 @@
 import { ICONS, paint, size } from '../game/art';
 import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
+import { sceneryURL } from './scenery';
 import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -37,15 +38,14 @@ export interface BuildItem {
 }
 
 const tagHTML = (tags: School[]) =>
-  tags.map((t) => `<span class="tag" style="color:${SCHOOLS[t].color}">${SCHOOLS[t].name}</span>`).join('');
+  tags.map((t) => `<span class="tag" style="--tc:${SCHOOLS[t].color}">${SCHOOLS[t].name}</span>`).join('');
 
 function chipsHTML(counts: Record<School, number>): string {
   return SCHOOL_ORDER.map((s) => {
     const n = counts[s] || 0;
     const reached = TIER_AT.filter((t) => n >= t).length;
     const pips = TIER_AT.map((_, i) => (i < reached ? '●' : '○')).join('');
-    const style = reached ? `background:${SCHOOLS[s].color};border-color:${SCHOOLS[s].color}` : `color:${SCHOOLS[s].color}`;
-    return `<button class="chip ${reached ? 'on' : ''}" data-s="${s}" style="${style}">${SCHOOLS[s].name} ×${n} <i>${pips}</i></button>`;
+    return `<button class="chip ${reached ? 'on' : ''}" data-s="${s}" style="--sc:${SCHOOLS[s].color}">${SCHOOLS[s].name} ×${n} <i>${pips}</i></button>`;
   }).join('');
 }
 
@@ -60,7 +60,7 @@ function detailHTML(s: School, counts: Record<School, number>, duals: string[]):
     const ok = duals.includes(d.name);
     rows.push(`<li class="${ok ? 'ok' : ''}"><b>双修·${esc(d.name)}</b>${ok ? '已激活' : `本流派和${other}各凑 2 个`}：${esc(d.desc)}</li>`);
   }
-  return `<div class="dh" style="color:${SCHOOLS[s].color}">${SCHOOLS[s].name}：现有 ${n} 个标签</div><ul>${rows.join('')}</ul>`;
+  return `<div class="dh" style="color:color-mix(in srgb, ${SCHOOLS[s].color} 50%, #2e2620)">${SCHOOLS[s].name}：现有 ${n} 个标签</div><ul>${rows.join('')}</ul>`;
 }
 
 function renderResonance(root: HTMLElement, counts: Record<School, number>, duals: string[]): void {
@@ -81,6 +81,10 @@ function renderResonance(root: HTMLElement, counts: Record<School, number>, dual
 }
 
 class Hud {
+  constructor() {
+    document.documentElement.style.setProperty('--scenery', `url(${sceneryURL()})`);
+  }
+
   private bannerT = 0;
   private toastT = 0;
   private last: Record<string, string> = {};
