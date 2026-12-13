@@ -100,6 +100,43 @@ async function onInstall(): Promise<void> {
     <p class="ins-tip">没有这个选项的话，用 <b>Chrome</b> 或 <b>Edge</b> 打开本页，就能一键安装。</p>`);
 }
 
+/** Android: go fullscreen on the first tap of 开始/继续 when not already an installed fullscreen app.
+ *  This also hides the black title bar Chrome draws over an old out-of-scope home-screen icon. */
+function fullscreenOnStart(): void {
+  if (!android || !document.documentElement.requestFullscreen) return;
+  const go = () => {
+    if (document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return;
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refused: keep playing windowed */ });
+  };
+  for (const id of ['btn-start', 'btn-continue']) $(id)?.addEventListener('pointerup', go);
+}
+
+/** opened from an icon installed at the old github.io address: explain the title bar and how to fix it */
+function oldAppNotice(): void {
+  const q = new URLSearchParams(location.search);
+  if (!q.has('oldapp')) return;
+  q.delete('oldapp');
+  const qs = q.toString();
+  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+  if (installed) return;
+  // the start screen closes every other overlay when it opens, so wait for it
+  const start = $('ov-start');
+  if (start && !start.classList.contains('on')) {
+    const mo = new MutationObserver(() => { if (start.classList.contains('on')) { mo.disconnect(); setTimeout(showOldAppGuide, 0); } });
+    mo.observe(start, { attributes: true, attributeFilter: ['class'] });
+  } else showOldAppGuide();
+}
+
+function showOldAppGuide(): void {
+  guide(`<p>你打开的是<b>旧地址</b>装的桌面图标，所以顶部会多一条黑色标题栏。换成新版就是全屏：</p><ol class="ins-steps">
+    ${step(1, '长按桌面上的旧图标，<b>卸载 / 移除</b>')}
+    ${step(2, '回到这里点 <b>安装到手机</b>，装好新图标')}
+    ${step(3, '以后从新图标打开，存档会保留')}</ol>
+    <div class="row"><button id="btn-ins-now" class="sect-btn ins-btn">现在安装</button></div>`);
+  const now = $('btn-ins-now');
+  if (now) now.onclick = () => { close(); void onInstall(); };
+}
+
 /** add the 安装到手机 button to the start screen (next to 宗门 / 设置) */
 export function setupInstall(): void {
   if ($('btn-install')) return;
@@ -112,4 +149,6 @@ export function setupInstall(): void {
   b.onclick = (e) => { e.stopPropagation(); void onInstall(); };
   row.appendChild(b);
   refresh();
+  fullscreenOnStart();
+  oldAppNotice();
 }

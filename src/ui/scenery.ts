@@ -56,7 +56,7 @@ function paint(ctx: CanvasRenderingContext2D): void {
     }
   };
   cloud(36, 44, 40, '#ffffff', '#dcecf4');
-  cloud(128, 34, 30, '#ffffff', '#dcecf4');
+  cloud(166, 60, 26, '#ffffff', '#dcecf4');
   cloud(214, 56, 36, '#ffffff', '#dcecf4');
 
   // mountain ridges, far to near
