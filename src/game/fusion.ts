@@ -11,9 +11,9 @@
 
 import { SKILLS, type School, type SkillDef, type Stats } from './data';
 
-export type CastKind = 'orbit' | 'shot' | 'palm' | 'sky' | 'lob' | 'aura' | 'nova';
-export type FlowKind = 'twin' | 'pierce' | 'bounce' | 'land' | 'split' | 'dot' | 'area';
-export type EndKind = 'cross' | 'execute' | 'zap' | 'bolt' | 'blast' | 'lotus' | 'quake';
+export type CastKind = 'orbit' | 'shot' | 'palm' | 'sky' | 'lob' | 'aura' | 'nova' | 'rain' | 'drift' | 'trail';
+export type FlowKind = 'twin' | 'pierce' | 'bounce' | 'land' | 'split' | 'dot' | 'area' | 'scatter' | 'magnet' | 'fork';
+export type EndKind = 'cross' | 'execute' | 'zap' | 'bolt' | 'blast' | 'lotus' | 'quake' | 'pin' | 'shock' | 'mend';
 
 export interface PartDef<K extends string> {
   kind: K;
@@ -33,6 +33,9 @@ export const CAST: Record<string, PartDef<CastKind>> = {
   samadhiFire: { kind: 'lob', word: '火', label: '抛掷火球', desc: '掷向随机妖怪，落地发动' },
   fireLotus: { kind: 'aura', word: '莲', label: '脚下莲台', desc: '持续灼烧身边妖怪，并不时发动' },
   vajraFist: { kind: 'nova', word: '拳', label: '震地出拳', desc: '妖怪近身时震出冲击波' },
+  swordRain: { kind: 'rain', word: '雨', label: '万剑天落', desc: '数柄飞剑从天而降，落进妖群里' },
+  thunderOrb: { kind: 'drift', word: '珠', label: '雷珠缓行', desc: '放出一颗缓缓飘向妖怪的雷珠，不时对身边妖怪发动' },
+  shadowStep: { kind: 'trail', word: '影', label: '步步留影', desc: '移动时沿路留下残影，片刻后发动' },
 };
 
 export const FLOW: Record<string, PartDef<FlowKind>> = {
@@ -43,6 +46,9 @@ export const FLOW: Record<string, PartDef<FlowKind>> = {
   samadhiFire: { kind: 'split', word: '流星', label: '分裂', desc: '命中后迸成三道火星四散' },
   fireLotus: { kind: 'dot', word: '焚心', label: '灼烧', desc: '命中的妖怪持续灼烧 1.5 秒' },
   vajraFist: { kind: 'area', word: '震岳', label: '化为范围', desc: '命中变成一圈范围伤害' },
+  swordRain: { kind: 'scatter', word: '飞花', label: '余剑追落', desc: '再落下两柄小剑，落在附近的妖怪身上（五成威力）' },
+  thunderOrb: { kind: 'magnet', word: '摄灵', label: '摄引', desc: '把周围的妖怪吸向命中处' },
+  shadowStep: { kind: 'fork', word: '分影', label: '分影', desc: '向两侧各分出一道残影，同样发动（五成威力）' },
 };
 
 export const END: Record<string, PartDef<EndKind>> = {
@@ -53,6 +59,9 @@ export const END: Record<string, PartDef<EndKind>> = {
   samadhiFire: { kind: 'blast', word: '爆炎', label: '爆炸', desc: '火焰爆炸，炸飞周围妖怪' },
   fireLotus: { kind: 'lotus', word: '焚莲', label: '留下火莲', desc: '地上开出一朵火莲，灼烧 2 秒' },
   vajraFist: { kind: 'quake', word: '撼山', label: '震退', desc: '冲击波震退周围妖怪' },
+  swordRain: { kind: 'pin', word: '钉魂', label: '钉住', desc: '把命中的妖怪钉在原地 0.8 秒' },
+  thunderOrb: { kind: 'shock', word: '麻痹', label: '麻痹', desc: '命中处一圈妖怪麻痹 2 秒：变慢，受到伤害 +25%' },
+  shadowStep: { kind: 'mend', word: '回元', label: '回元', desc: '每次发动为施法者回复少量气血（每秒有上限）' },
 };
 
 export const FUSE_PREFIX = 'fz:';
@@ -110,11 +119,13 @@ export function fusedStats(f: Fused, l: number): Stats & { er: number; fr: numbe
   if (c.cd !== undefined) s.cd = c.cd;
   if (c.spin !== undefined) s.spin = c.spin;
   if (c.r !== undefined) s.r = c.r;
+  if (c.dur !== undefined) s.dur = c.dur;
   if (CAST[f.cast].kind === 'palm') s.cd = c.cd;
   switch (FLOW[f.flow].kind) {
     case 'pierce': s.pierce = fl.pierce ?? 2; break;
     case 'bounce': s.jumps = Math.min(8, fl.jumps ?? 2); break;
     case 'area': s.fr = Math.min(48, (fl.r ?? 30) * 0.5); break;
+    case 'magnet': s.fr = Math.min(56, (fl.r ?? 40) * 1.1); break;
     default: break;
   }
   const endR: Record<EndKind, number> = {
@@ -123,6 +134,8 @@ export function fusedStats(f: Fused, l: number): Stats & { er: number; fr: numbe
     blast: (en.r ?? 20) * 0.8,
     lotus: Math.min(40, (en.r ?? 24) * 0.6),
     quake: Math.min(54, (en.r ?? 30) * 0.6),
+    pin: 0, mend: 0,
+    shock: Math.min(36, (en.r ?? 30) * 0.6),
   };
   s.er = endR[END[f.end].kind];
   return s;

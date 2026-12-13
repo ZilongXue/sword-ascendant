@@ -4,7 +4,7 @@
 import { ICONS, SPRITES, type Sprite } from './art';
 import { AFFIXES, type School } from './data';
 
-export type MoveId = 'bloodDemon' | 'fox' | 'roc' | 'stoneGeneral';
+export type MoveId = 'bloodDemon' | 'fox' | 'roc' | 'stoneGeneral' | 'taotie' | 'zhulong' | 'painter';
 
 export const MOVE_SLOTS = 2;
 export const SOUL_SLOTS = 2;
@@ -31,6 +31,18 @@ export const MOVES: Record<MoveId, MoveDef> = {
   stoneGeneral: {
     name: '山崩地裂', boss: '石魔将', tags: ['body'], cd: (l) => Math.max(5, 8.5 - 0.6 * (l - 1)),
     desc: (l) => `震出 ${l >= 3 ? 8 : 4} 道地裂，裂缝上的妖怪定身 ${(1 + 0.2 * l).toFixed(1)} 秒`,
+  },
+  taotie: {
+    name: '饕餮吞天', boss: '饕餮', tags: ['array'], cd: (l) => Math.max(5, 9 - 0.6 * (l - 1)),
+    desc: (l) => `在妖群中张开巨口，把 ${80 + 10 * l} 范围内的妖怪吸到一处，随后一口嚼碎`,
+  },
+  zhulong: {
+    name: '烛照九幽', boss: '烛龙', tags: ['fire'], cd: (l) => Math.max(4, 7.5 - 0.5 * (l - 1)),
+    desc: (l) => `睁眼吐出一道烛火，绕身横扫一周${l >= 3 ? '两次' : ''}，烧穿沿途妖怪`,
+  },
+  painter: {
+    name: '泼墨山河', boss: '画中仙', tags: ['array'], cd: (l) => Math.max(4, 7 - 0.5 * (l - 1)),
+    desc: (l) => `泼出 ${2 + l} 团浓墨落进妖群，墨里的妖怪定身 ${(1.2 + 0.2 * l).toFixed(1)} 秒`,
   },
 };
 
@@ -148,6 +160,11 @@ export interface SeizeCtx<H extends SeizeHolder, E extends Foe> {
   shake(ms: number, k: number, h: H): void;
   sound(name: 'zap' | 'boom' | 'strike' | 'ult' | 'dash', h: H): void;
   later(ms: number, fn: () => void): void;
+  /** drag every enemy near (x, y) toward it; k is the share of the distance closed */
+  pull(x: number, y: number, r: number, k: number): void;
+  blast(by: H, x: number, y: number, r: number, dmg: number, tags: School[]): void;
+  fx(kind: 'vortex' | 'ink' | 'pillar', x: number, y: number, r: number, color: number, life: number): void;
+  random(h: H): E | null;
 }
 
 const TAU = Math.PI * 2;
@@ -226,6 +243,48 @@ export class SeizeSystem<H extends SeizeHolder, E extends Foe> {
         });
         break;
       }
+      case 'taotie': {
+        const tg = c.random(h) ?? c.nearest(h.x, h.y, 150);
+        if (!tg) break;
+        const x = tg.x, y = tg.y, r = 80 + 10 * l, d = this.dmg(l, 2.2);
+        c.fx('vortex', x, y, r, 0x9a6ad0, 1.1);
+        for (let i = 0; i < 5; i++) c.later(i * 180, () => { if (c.live()) c.pull(x, y, r, 0.35); });
+        c.later(1000, () => {
+          if (!c.live()) return;
+          c.blast(h, x, y, 34 + 3 * l, d, ['array']);
+          c.burst(x, y, 0xc8a0ff, 18, 90);
+          c.shake(160, 0.006, h);
+          c.sound('boom', h);
+        });
+        c.sound('dash', h);
+        break;
+      }
+      case 'zhulong': {
+        const n = 16, len = 120 + 12 * l, d = this.dmg(l, 0.7), turns = l >= 3 ? 2 : 1;
+        const tg = c.nearest(h.x, h.y, 150), a0 = tg ? Math.atan2(tg.y - h.y, tg.x - h.x) : R() * TAU;
+        c.fx('pillar', h.x, h.y, 14, 0xffa040, 0.4);
+        for (let i = 0; i < n * turns; i++)
+          c.later(i * 55, () => {
+            if (!c.live()) return;
+            this.beam(h, h.x, h.y, a0 + (i * TAU) / n, len, 8, d, ['fire'], 0xff7a30);
+            if (i % 4 === 0) c.sound('zap', h);
+          });
+        break;
+      }
+      case 'painter': {
+        const n = 2 + l, d = this.dmg(l, 1.3), stun = 1.2 + 0.2 * l;
+        for (let i = 0; i < n; i++)
+          c.later(i * 140, () => {
+            if (!c.live()) return;
+            const tg = c.random(h);
+            if (!tg) return;
+            const x = tg.x, y = tg.y;
+            c.fx('ink', x, y, 30, 0x1a1a28, 0.9);
+            c.query(x, y, 30, (e) => { c.hurt(e, d, h, ['array'], x, y, 0); e.cc = Math.max(e.cc ?? 0, stun); e.ccK = 0; });
+          });
+        c.sound('dash', h);
+        break;
+      }
     }
   }
 
@@ -258,6 +317,9 @@ Object.assign(ICONS, {
   [moveIcon('bloodDemon')]: mv(['a..a..a.', '.a.a.a..', '..bbb...', 'aabcbaa.', '..bbb...', '.a.a.a..', 'a..a..a.', '........'], { a: '#d0203a', b: '#ff6070', c: '#ffe0e6' }),
   [moveIcon('fox')]: mv(['..a.a...', '.a...a..', 'a..b..a.', '..bcb...', 'a..b..a.', '.a...a..', '..a.a...', '........'], { a: '#ff8a3d', b: '#ffb0e0', c: '#ffffff' }),
   [moveIcon('roc')]: mv(['a.a.a.a.', '.b.b.b..', 'a.a.a.a.', '.b.c.b..', 'a.a.a.a.', '.b.b.b..', 'a.a.a.a.', '........'], { a: '#5ab8ff', b: '#2a4a8a', c: '#ffe14a' }),
+  [moveIcon('taotie')]: mv(['.aaaaaa.', 'abbbbbba', 'ab.cc.ba', 'abcddcba', 'abcddcba', 'ab.cc.ba', 'abbbbbba', '.aaaaaa.'], { a: '#3a2a5a', b: '#9a6ad0', c: '#e0c8ff', d: '#ffffff' }),
+  [moveIcon('zhulong')]: mv(['...a....', '..aba...', '.abcba..', 'abcdcba.', '.abcba..', '..aba...', '...a....', '........'], { a: '#c03a1a', b: '#ff7a30', c: '#ffd060', d: '#ffffff' }),
+  [moveIcon('painter')]: mv(['......a.', '.....ab.', '....ab..', '...ab...', '.aaa....', 'acca....', 'acca....', '.aa.....'], { a: '#1a1a28', b: '#c8a070', c: '#4a4a60' }),
   [moveIcon('stoneGeneral')]: mv(['...a....', '...a....', '...a....', 'aaabaaa.', '...a....', '...a....', '...a....', '........'], { a: '#8a6a3a', b: '#ffd070' }),
 });
 const soulRows = ['...a....', '..aba...', '..abba..', '.abccba.', '.abccba.', '..abba..', '...aa...', '........'];

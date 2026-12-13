@@ -182,6 +182,12 @@ export const ICONS: Record<string, Sprite> = {
   fireLotus: ic(['...aa...', '..abba..', 'a.abba.a', 'aaabbaaa', '.abbbba.', '..aaaa..', '...cc...', '........'], FI[0], FI[1], AR[0]),
   formationFlag: ic(['.a......', '.abbbb..', '.abccbb.', '.abbbb..', '.a......', '.a......', '.a......', 'aaa.....'], '#6a4a2a', AR[1], AR[2]),
   vajraFist: ic(['........', '.aaaaa..', 'abbbbba.', 'abababa.', 'abbbbbba', 'abbbbbba', '.abbbba.', '..aaaa..'], BO[0], BO[1]),
+  swordRain: ic(['.a..a..a', '.b..b..b', '.b..b..b', '.b..b..b', 'ccc.....', '.d.ccc..', '....d.cc', '.......d'], SW[0], SW[1], SW[2]),
+  thunderOrb: ic(['..a.a...', '.abbba..', 'abcccba.', '.bcccb..', 'abcccba.', '.abbba..', '..a.a...', '........'], TH[0], TH[1], '#ffffff'),
+  shadowStep: ic(['......aa', '.....abb', '..c..abb', '.ccc..a.', '..c..aa.', '.c.c.a.a', 'c...ca.a', '..d.d...'], BO[0], BO[1], '#c8a8ff', '#c8a8ff'),
+  heavenEye: ic(['........', '..aaaa..', '.abbbba.', 'abbccbba', 'abcddcba', 'abbccbba', '.abbbba.', '..aaaa..'], TH[0], TH[1], TH[2], '#ffffff'),
+  phoenixBlood: ic(['a..a..a.', '.a.a.a..', '..aba...', '.abcba..', 'abcccba.', 'abcccba.', '.abcba..', '..aaa...'], FI[0], FI[1], FI[2]),
+  mirageStep: ic(['..a..c..', '.aba.cc.', '.aba.cc.', '..a..c..', '.aaa.ccc', 'a.a.c.c.', '..a..c..', '.a.a.c.c'], BO[0], BO[1], '#c8a8ff'),
   swordHeart: ic(['...aa...', '..abba..', '.abccba.', 'abccccba', '.abccba.', '..abba..', '...aa...', '........'], SW[0], SW[1], '#ffffff'),
   thunderRoot: ic(['........', '..aaaa..', '.abbbba.', 'abbccbba', 'abbccbba', '.abbbba.', '..aaaa..', '........'], TH[0], TH[1], TH[2]),
   fireHeart: ic(['.aa..aa.', 'abbaabba', 'abcbbbba', 'abbbbbba', '.abbbba.', '..abba..', '...aa...', '........'], FI[0], FI[1], FI[2]),
@@ -539,6 +545,77 @@ const FLAG: Sprite = {
   ],
   pal: { a: '#5a3a1a', b: '#2aa080', c: '#a0f0d8', d: '#ffe14a' },
 };
+// 饕餮：巨口獠牙，铜角紫身
+const TAOTIE_PAL = { a: '#1e1430', b: '#7a5ab0', c: '#a888d8', d: '#e0c890', e: '#ffe14a', f: '#ffffff', g: '#5a1020' };
+const taotieTop = [
+  '..dd..............dd..',
+  '..dda............add..',
+  '...dda..aaaaaa..add...',
+  '....dabbbbbbbbbbad....',
+  '....abbbbbbbbbbbba....',
+  '...abbeebbbbbbeebba...',
+  '...abbeeabbbbaeebba...',
+  '..abbbbbbbbbbbbbbbba..',
+  '.abccbbbbbbbbbbbbccba.',
+  '.abcbaaaaaaaaaaaabcba.',
+  'abcbagfgfgfgfgfgfabcba',
+  'abbbaggggggggggggabbba',
+  'abbbagfgfgfgfgfgfabbba',
+  '.abbbaaaaaaaaaaaabbba.',
+  '..abbbbbbbbbbbbbbbba..',
+  '...abbbbbbbbbbbbbba...',
+];
+const TAOTIE: Sprite[] = [
+  { rows: [...taotieTop, '..abba.abba.abba.abba.', '..aaaa.aaaa.aaaa.aaaa.'], pal: TAOTIE_PAL },
+  { rows: [...taotieTop, '.abba.abba..abba.abba..', '.aaaa.aaaa..aaaa.aaaa..'], pal: TAOTIE_PAL },
+];
+// 烛龙：人面蛇身，额上一盏烛火
+const ZHULONG_PAL = { a: '#3a0e08', b: '#d0402a', c: '#ff8a50', d: '#ffd060', e: '#ffffff', f: '#7a1a10', g: '#fff4c0' };
+const zlHead = [
+  '..........d.............',
+  '.........dgd............',
+  '.........dgd............',
+  '......f.aadaa.f.........',
+  '......fabbbbbaf.........',
+  '......abbeebbba.........',
+  '......abbeabbba.........',
+  '......abbbbbbbaa........',
+  '.......abccbbbba........',
+  '........aabbbbbba.......',
+  '..........abfbfbba......',
+];
+const ZHULONG: Sprite[] = [
+  { rows: [...zlHead, '...aaa.....abbbbba......', '..abbba....abfbfba......', '.abbcbba..abbbbba.......', '.abcccbbaabfbfba........', '..abccbbbbbbbba.........', '...abbbbbbbbaa..........', '....aaaaaaaa............'], pal: ZHULONG_PAL },
+  { rows: [...zlHead.map((r, i) => (i < 3 ? r.replace(/g/g, 'e') : r)), '...........abbbbba......', '.aaa.......abfbfba......', 'abcba.....abbbbba.......', 'abccbaaa.abfbfba........', '.abccbbbbbbbbba.........', '..abbbbbbbbbaa..........', '...aaaaaaaaa............'], pal: ZHULONG_PAL },
+];
+// 画中仙：白衣执巨笔
+const PAINTER_PAL = { a: '#1a1a28', b: '#f4f0e6', c: '#c8c0b0', d: '#f2c9a0', e: '#2a2a3a', f: '#c8a070', g: '#d04040' };
+const painterTop = [
+  '.....aaaa......aa.',
+  '....aeeeea....aaf.',
+  '...aeeeeeea...ff..',
+  '...aeddddea..ff...',
+  '...adaddada.ff....',
+  '...addddda.ff.....',
+  '....aadaa.ff......',
+  '..aabbbbbaf.......',
+  '.abbbbbbbbfa......',
+  'abbcbbbbbdda......',
+  'abcbbbgbbba.......',
+  '.abbbbbbbba.......',
+  '.abcbbbbcba.......',
+  '.abbbbbbbba.......',
+  'abbcbbbbcbba......',
+];
+const PAINTER: Sprite[] = [
+  { rows: [...painterTop, 'abbbbbbbbbba......', '.aaaaaaaaaa.......'], pal: PAINTER_PAL },
+  { rows: [...painterTop, '.abbbbbbbbbba.....', '..aaaaaaaaaa......'], pal: PAINTER_PAL },
+];
+// 紫霄雷珠
+const TORB: Sprite[] = [
+  { rows: ['..a.a..', '.abbba.', 'abcccba', '.bcdcb.', 'abcccba', '.abbba.', '..a.a..'], pal: { a: '#8a5cff', b: '#b48cff', c: '#e0d0ff', d: '#ffffff' } },
+  { rows: ['.a...a.', '..bbb..', '.bcccb.', 'abcdcba', '.bcccb.', '..bbb..', '.a...a.'], pal: { a: '#8a5cff', b: '#b48cff', c: '#e0d0ff', d: '#ffffff' } },
+];
 const EBOLT: Sprite = { rows: ['.aaa.', 'abbba', 'abcba', 'abbba', '.aaa.'], pal: { a: '#5a1a7a', b: '#c050f0', c: '#ffffff' } };
 const FOXFIRE: Sprite = { rows: ['..a..', '.aba.', 'abcba', 'abcba', '.aaa.'], pal: { a: '#2a6ad0', b: '#8ad8ff', c: '#ffffff' } };
 
@@ -546,6 +623,10 @@ export const SPRITES: Record<string, Sprite[]> = {
   fox: FOX,
   roc: ROC,
   general: GENERAL,
+  taotie: TAOTIE,
+  zhulong: ZHULONG,
+  painter: PAINTER,
+  torb: TORB,
   ebolt: [EBOLT],
   foxfire: [FOXFIRE],
   flag: [FLAG],
