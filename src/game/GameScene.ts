@@ -12,6 +12,7 @@ import { loadMeta, lv, saveMeta, settle, type Meta } from './meta';
 import { onKey, readInput, clearInput } from './input';
 import { getLink, setLink, type Link } from './net';
 import { decodeSnap, SnapWriter, type Rec } from './snap';
+import { Stage } from './stage';
 import {
   SeizeSystem, applySeize, applySouls, describeSeize, seizeActions, soulMight, soulSpeed, MOVES, SOULS, SOUL_DROP, SKIP_STONES,
   type MoveId, type SeizeAction, type SeizeCtx, type SeizeOffer, type SeizeSlot,
@@ -40,7 +41,7 @@ const SNAP_MS = 66;
 
 interface RunSave {
   t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
-  revives?: number; bossKills?: number; med?: [number, number]; map?: string; cleared?: boolean; jie?: number; curse?: number; karma?: KarmaState;
+  revives?: number; bossKills?: number; med?: [number, number]; map?: string; cleared?: boolean; jie?: number; curse?: number; karma?: KarmaState; seed?: number;
   hp: number; level: number; xp: number; skills: [string, number, number?][]; passives: [string, number][];
   seized?: [string, number][]; souls?: [string, number][];
 }
@@ -218,6 +219,10 @@ export class GameScene extends Phaser.Scene {
   private bullets: Bullet[] = [];
   private props = new Map<number, Img>();
   private clouds: { img: Img; x: number; y: number; v: number }[] = [];
+  /** weather, landmarks, day–night: the run's living backdrop */
+  private stage!: Stage;
+  /** rolls this run's season, groves and landmarks; shared with a co-op guest */
+  private seed = 1;
 
   // ---- co-op
   private role: 'solo' | 'host' | 'guest' = 'solo';
@@ -266,6 +271,8 @@ export class GameScene extends Phaser.Scene {
     this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
     this.under = this.add.graphics().setDepth(-1e5);
     this.over = this.add.graphics().setDepth(1e6);
+    this.stage = new Stage(this);
+    this.seed = (R() * 4294967296) >>> 0;
     this.props = new Map();
     this.clouds = [];
     for (let i = 0; i < 4; i++) {
@@ -282,6 +289,7 @@ export class GameScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       this.scale.off('resize', this.fitCamera, this);
       this.link?.on({});
+      this.stage.destroy();
     });
 
     onKey('pause', () => this.togglePause());
@@ -298,7 +306,7 @@ export class GameScene extends Phaser.Scene {
     this.recalc(this.me, true);
 
     const link = getLink();
-    const guestInit = this.registry.get('guestInit') as { map: string } | undefined;
+    const guestInit = this.registry.get('guestInit') as { map: string; seed?: number } | undefined;
     this.registry.remove('guestInit');
     if (link?.role === 'guest' && guestInit) { this.startGuest(link, guestInit); return; }
     const toLobby = this.registry.get('guestLobby');
@@ -578,7 +586,7 @@ export class GameScene extends Phaser.Scene {
   /** (re)start the guest's screen; snapshots resume once it says it is ready */
   private sendInit(): void {
     this.guestReady = false;
-    this.link?.send({ t: 'init', map: this.map.id });
+    this.link?.send({ t: 'init', map: this.map.id, seed: this.seed });
   }
 
   private sendSnap(): void {
@@ -615,10 +623,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- co-op: guest side
-  private startGuest(link: Link, init: { map: string }): void {
+  private startGuest(link: Link, init: { map: string; seed?: number }): void {
     this.role = 'guest';
     this.link = link;
-    this.applyMap(init.map);
+    this.applyMap(init.map, init.seed);
     this.me.img.setVisible(false);
     this.me.shadow.setVisible(false);
     this.pool.live.clear();
@@ -859,7 +867,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.me;
     const save: RunSave = {
       t: this.t, kills: this.kills, ult: p.ult, ultUses: p.ultUses, rerolls: p.rerolls, insight: p.insight,
-      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, jie: this.jie, curse: this.curse, karma: p.karma, hp: p.hp,
+      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, jie: this.jie, curse: this.curse, karma: p.karma, seed: this.seed, hp: p.hp,
       level: this.team.level, xp: this.team.xp, skills: p.skills.map((s) => [s.id, s.l, s.evo ? 1 : 0]), passives: [...p.passives],
       seized: p.seized.map((s) => [s.id, s.l]), souls: [...p.souls],
       med: [p.med.prog, p.med.done],
@@ -882,7 +890,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.me;
     Object.assign(this, { t: s.t, kills: s.kills, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false, jie: s.jie ?? 0, curse: s.curse ?? 0 });
     Object.assign(p, { ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, revives: s.revives ?? 0, karma: { ...newKarma(), ...s.karma } });
-    this.applyMap(s.map ?? 'qingyun');
+    this.applyMap(s.map ?? 'qingyun', s.seed);
     p.skills = [];
     for (const [id, l, evo] of s.skills) if (SKILLS[id] || parseFused(id)) { this.addSkill(p, id); Object.assign(p.skills[p.skills.length - 1], { l, evo: !!evo }); }
     p.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
@@ -894,13 +902,15 @@ export class GameScene extends Phaser.Scene {
     p.hp = Math.min(p.mhp, Math.max(1, s.hp));
   }
 
-  private applyMap(id: string): void {
+  private applyMap(id: string, seed = this.seed): void {
     const m = mapById(id);
     this.map = m;
-    this.bg.setTexture('tile-' + m.id);
+    this.seed = seed;
+    this.stage.setMap(m, seed);
+    this.bg.setTexture(this.stage.ground).setTint(this.stage.groundTint);
     this.cameras.main.setBackgroundColor(m.bg);
     for (const c of this.clouds) c.img.setTint(m.cloud[0]).setAlpha(m.cloud[1]);
-    for (const img of this.props.values()) if (img) this.pool.put(img.setOrigin(0.5));
+    for (const [k, img] of this.props) if (img) { this.pool.put(img.setOrigin(0.5)); this.stage.offProp(k); }
     this.props.clear();
   }
 
@@ -933,6 +943,7 @@ export class GameScene extends Phaser.Scene {
     hud.boss(false);
     resetKarmaHud();
     for (const h of this.heroes) this.refreshInventory(h);
+    if (fresh) hud.toast(`本局天象 · ${this.stage.name}`, 2600);
   }
 
   private fitCamera(): void {
@@ -3059,17 +3070,17 @@ export class GameScene extends Phaser.Scene {
         const k = this.key(cx, cy);
         seen.add(k);
         if (this.props.has(k)) continue;
-        const h = hash(cx, cy);
         if (Math.abs(cx) <= 1 && Math.abs(cy) <= 1) { this.props.set(k, null as unknown as Img); continue; }
-        let kind = '', acc = 0;
-        for (const [k, w] of this.map.props) { acc += w; if (h < acc) { kind = k; break; } }
+        // groves, clearings and landmarks come from the run's seed, so every run's ground differs
+        const kind = this.stage.pick(cx, cy, C);
         if (!kind) { this.props.set(k, null as unknown as Img); continue; }
-        const ox = hash(cy, cx + 7) * (C - 16) + 8, oy = hash(cx + 3, cy - 5) * (C - 16) + 8;
-        const img = this.pool.get(kind + '0', true).setOrigin(0.5, 1).setPosition(cx * C + ox, cy * C + oy);
+        const ox = this.stage.h(cy, cx + 7) * (C - 16) + 8, oy = this.stage.h(cx + 3, cy - 5) * (C - 16) + 8;
+        const img = this.pool.get(this.stage.tex(kind) + '0', true).setOrigin(0.5, 1).setPosition(cx * C + ox, cy * C + oy);
         img.setDepth(FLAT.has(kind) ? -3000 : cy * C + oy).setFlipX(hash(cx * 3, cy) < 0.5);
         this.props.set(k, img);
+        this.stage.onProp(k, kind, img);
       }
-    for (const [k, img] of this.props) if (!seen.has(k)) { if (img) this.pool.put(img.setOrigin(0.5)); this.props.delete(k); }
+    for (const [k, img] of this.props) if (!seen.has(k)) { if (img) this.pool.put(img.setOrigin(0.5)); this.stage.offProp(k); this.props.delete(k); }
 
     for (const c of this.clouds) {
       c.x += c.v * dt;
@@ -3080,11 +3091,14 @@ export class GameScene extends Phaser.Scene {
       if (c.y > v.bottom + 60) c.y = v.y - 30;
       c.img.setPosition(Math.round(c.x), Math.round(c.y));
     }
-    // drifting spirit motes / ghost fire / embers
-    const mc = this.map.motes, hot = this.map.id === 'volcano';
-    if (dt > 0 && R() < dt * (hot ? 10 : 6)) {
-      this.particle(v.x + R() * v.width, v.y + R() * v.height, mc[R() < 0.5 ? 0 : 1], (R() - 0.5) * 6, (hot ? -18 : -8) - R() * 8, 1.6);
-    }
+    const g = this.role === 'guest' ? this.gHead : null;
+    this.stage.update(dt, {
+      t: this.t,
+      heroes: g ? g.heroes.filter((h) => h[4] < 0).map((h) => ({ x: h[0], y: h[1] })) : this.alive(),
+      level: g ? g.hud[4] : this.team.level,
+      boss: g ? !!g.boss : this.enemies.some((e) => e.boss && !e.dead),
+      play: this.state === 'play',
+    });
     // lava burns
     if (this.map.hazard === 'lava' && this.state === 'play' && this.role !== 'guest') {
       for (const p of this.alive()) {
