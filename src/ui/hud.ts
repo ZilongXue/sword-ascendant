@@ -148,8 +148,14 @@ class Hud {
     for (const o of document.querySelectorAll('.ov')) o.classList.toggle('on', o.id === id);
   }
 
-  showStart(best: string, onStart: () => void) {
+  showStart(best: string, onStart: () => void, cont?: { info: string; onContinue: () => void }) {
     $('best').textContent = best;
+    const cb = $('btn-continue');
+    cb.hidden = !cont;
+    $('cont-info').textContent = cont ? `上次的修行：${cont.info}` : '';
+    $('btn-start').textContent = cont ? '新的修行' : '开始修行';
+    $('btn-start').classList.toggle('big', !cont);
+    if (cont) cb.onclick = () => { this.overlay(null); cont.onContinue(); };
     this.overlay('ov-start');
     $('btn-start').onclick = () => { this.overlay(null); onStart(); };
   }

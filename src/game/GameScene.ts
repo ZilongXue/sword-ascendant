@@ -14,6 +14,12 @@ const MAX_ENEMIES = 420;
 const MAX_SKILLS = 6;
 const MAX_PASSIVES = 6;
 const BEST_KEY = 'sword-ascendant-best';
+const RUN_KEY = 'sword-ascendant-run-v1';
+
+interface RunSave {
+  t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
+  hp: number; level: number; xp: number; skills: [string, number][]; passives: [string, number][];
+}
 
 type Img = Phaser.GameObjects.Image;
 type Tiers = Record<School, number>;
@@ -23,7 +29,7 @@ interface Src { tags: School[]; x: number; y: number; kb?: number; noProc?: bool
 interface Enemy {
   def: EnemyDef; img: Img; x: number; y: number; hp: number; mhp: number; spd: number; dmg: number; xp: number;
   r: number; hh: number; kx: number; ky: number; flash: number; tinted: boolean; dead: boolean; elite: boolean; boss: boolean;
-  ph: number; an: number; orbitCd: number; st: number; stT: number; cdx: number; cdy: number; scale: number;
+  ph: number; an: number; orbitCd: number; st: number; stT: number; cdx: number; cdy: number; scale: number; shadow: Img;
 }
 interface Proj {
   kind: 'qi' | 'fire'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
@@ -54,6 +60,12 @@ const xpNeed = (l: number) => Math.floor(3 + l * 2.5 + l ** 1.5);
 const DEBUG = new URLSearchParams(location.search).has('debug');
 const fmtNum = (n: number) => (n < 10000 ? String(n) : n < 1e6 ? (n / 1e3).toFixed(n < 1e5 ? 1 : 0) + 'K' : (n / 1e6).toFixed(1) + 'M');
 const hex = (c: string) => parseInt(c.slice(1), 16);
+const hash = (x: number, y: number) => {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+};
 
 export class GameScene extends Phaser.Scene {
   private state: 'ready' | 'play' | 'menu' | 'pause' | 'over' = 'ready';
@@ -90,6 +102,8 @@ export class GameScene extends Phaser.Scene {
   private skills: SkillRt[] = [];
   private passives = new Map<string, number>();
   private grid = new Map<number, Enemy[]>();
+  private props = new Map<number, Img>();
+  private clouds: { img: Img; x: number; y: number; v: number }[] = [];
 
   private S = {
     might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0,
@@ -112,6 +126,12 @@ export class GameScene extends Phaser.Scene {
     this.over = this.add.graphics().setDepth(1e6);
     this.pShadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4);
     this.pImg = this.add.image(0, 0, 'hero0');
+    this.props = new Map();
+    this.clouds = [];
+    for (let i = 0; i < 4; i++) {
+      const img = this.add.image(0, 0, 'cloud0').setDepth(5e5).setAlpha(0.55).setScale(2);
+      this.clouds.push({ img, x: (R() - 0.5) * 500, y: (R() - 0.5) * 300, v: 5 + R() * 6 });
+    }
     this.cameras.main.startFollow(this.pImg, true, 1, 1);
     this.fitCamera();
     this.scale.on('resize', this.fitCamera, this);
@@ -119,15 +139,27 @@ export class GameScene extends Phaser.Scene {
 
     onKey('pause', () => this.togglePause());
     onKey('ult', () => this.castUlt());
-    document.getElementById('btn-pause')!.onclick = () => this.togglePause();
-    document.getElementById('ult')!.onclick = () => this.castUlt();
-    document.onvisibilitychange = () => { if (document.hidden && this.state === 'play') this.togglePause(); };
+    // pointerdown, not click: browsers drop click events while another finger holds the joystick
+    const tap = (id: string, fn: () => void) => {
+      document.getElementById(id)!.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
+    };
+    tap('btn-pause', () => this.togglePause());
+    tap('ult', () => this.castUlt());
+    document.onvisibilitychange = () => { if (document.hidden) { if (this.state === 'play') this.togglePause(); else this.saveRun(); } };
 
     this.addSkill('swordQi');
     this.recalc(true);
 
     if (this.registry.get('autostart')) this.begin();
-    else hud.showStart(this.bestText(), () => this.begin());
+    else {
+      const save = this.loadRun();
+      hud.showStart(
+        this.bestText(),
+        () => { this.clearRun(); this.begin(); },
+        save ? { info: `${this.fmtTime(save.t)}，${realmName(save.level)}，斩妖 ${save.kills}`, onContinue: () => { this.restoreRun(save); this.begin(); } } : undefined,
+      );
+    }
+    this.time.addEvent({ delay: 5000, loop: true, callback: () => { if (this.state === 'play') this.saveRun(); } });
   }
 
   private resetState(): void {
@@ -140,6 +172,41 @@ export class GameScene extends Phaser.Scene {
     this.swordStormT = 6;
     this.enemies = []; this.projs = []; this.gems = []; this.items = []; this.parts = []; this.nums = []; this.fx = [];
     this.skills = []; this.passives = new Map(); this.numPool = []; this.duals = new Set();
+  }
+
+  // ---------------------------------------------------------------- run save (local)
+  private saveRun(): void {
+    if (this.state === 'over' || this.state === 'ready') return;
+    const p = this.p;
+    const save: RunSave = {
+      t: this.t, kills: this.kills, ult: this.ult, ultUses: this.ultUses, rerolls: this.rerolls, insight: this.insight,
+      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, hp: p.hp, level: p.level, xp: p.xp,
+      skills: this.skills.map((s) => [s.id, s.l]), passives: [...this.passives],
+    };
+    try { localStorage.setItem(RUN_KEY, JSON.stringify(save)); } catch { /* storage unavailable */ }
+  }
+
+  private loadRun(): RunSave | null {
+    try {
+      const s = JSON.parse(localStorage.getItem(RUN_KEY) || 'null') as RunSave | null;
+      return s && Array.isArray(s.skills) && s.skills.length ? s : null;
+    } catch { return null; }
+  }
+
+  private clearRun(): void {
+    try { localStorage.removeItem(RUN_KEY); } catch { /* storage unavailable */ }
+  }
+
+  private restoreRun(s: RunSave): void {
+    Object.assign(this, { t: s.t, kills: s.kills, ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses });
+    this.skills = [];
+    for (const [id, l] of s.skills) if (SKILLS[id]) { this.addSkill(id); this.skills[this.skills.length - 1].l = l; }
+    this.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
+    this.p.level = s.level;
+    this.p.next = xpNeed(s.level);
+    this.p.xp = s.xp;
+    this.recalc(true);
+    this.p.hp = Math.min(this.p.mhp, Math.max(1, s.hp));
   }
 
   private begin(): void {
@@ -189,6 +256,7 @@ export class GameScene extends Phaser.Scene {
       hud.update({ hp: this.p.hp, mhp: this.p.mhp, xp: this.p.xp, next: this.p.next, realm: realmName(this.p.level), time: this.t, kills: this.kills, ult: this.ult / this.ultNeed() });
       if (this.pending > 0 && this.state === 'play') this.openLevelUp();
     }
+    this.scenery(dt);
     this.draw(this.state === 'play' && this.stop <= 0 ? dt : 0);
   }
 
@@ -206,7 +274,7 @@ export class GameScene extends Phaser.Scene {
     }
     p.inv -= dt;
     p.hp = Math.min(p.mhp, p.hp + this.S.regen * dt);
-    this.pImg.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y);
+    this.pImg.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
     this.pImg.setAlpha(p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
     this.pShadow.setPosition(Math.round(p.x), Math.round(p.y) + 8);
 
@@ -266,12 +334,13 @@ export class GameScene extends Phaser.Scene {
     const img = this.pool.get(d.sprite + '0').setScale(scale);
     if (elite) img.setTint(0xffe0a0);
     const sz = size(SPRITES[d.sprite][0]);
+    const shadow = this.pool.get('shadow0').setDepth(-5000).setScale(scale * (boss ? 2.4 : d.r / 4));
     const e: Enemy = {
       def: d, img, x: this.p.x + Math.cos(ang) * dist, y: this.p.y + Math.sin(ang) * dist,
       hp: d.hp * hm, mhp: d.hp * hm, spd: d.spd * (1 + Math.min(0.35, this.t / 1500)) * (0.9 + R() * 0.2) * (elite ? 0.9 : 1),
       dmg: d.dmg * (1 + this.t / 240) * (elite ? 1.8 : 1), xp: d.xp * (elite ? 12 : 1), r: d.r * scale, hh: (sz.h * scale) / 2,
       kx: 0, ky: 0, flash: 0, tinted: elite, dead: false, elite, boss, ph: R() * TAU, an: R() * 2, orbitCd: 0,
-      st: 0, stT: 3, cdx: 0, cdy: 0, scale,
+      st: 0, stT: 3, cdx: 0, cdy: 0, scale, shadow,
     };
     this.enemies.push(e);
     return e;
@@ -368,6 +437,7 @@ export class GameScene extends Phaser.Scene {
       if (flash) { e.img.setTintFill(0xffffff); e.tinted = true; }
       else if (e.tinted) { if (e.elite) e.img.setTint(0xffe0a0); else e.img.clearTint(); e.tinted = e.elite; }
       e.img.setTexture(e.def.sprite + (Math.floor(e.an) % 2)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.y);
+      e.shadow.setPosition(Math.round(e.x), Math.round(e.y + e.hh - 1));
     }
     // separation inside each grid cell
     for (const a of this.grid.values()) {
@@ -863,6 +933,7 @@ export class GameScene extends Phaser.Scene {
           this.applyOption(opts[i]);
           this.pending--;
           this.state = 'play';
+          this.saveRun();
         },
         () => {
           if (this.rerolls <= 0) return;
@@ -928,6 +999,7 @@ export class GameScene extends Phaser.Scene {
 
   private togglePause(): void {
     if (this.state === 'play') {
+      this.saveRun();
       this.state = 'pause';
       clearInput();
       const b = this.buildLists();
@@ -942,6 +1014,7 @@ export class GameScene extends Phaser.Scene {
 
   private gameOver(): void {
     this.state = 'over';
+    this.clearRun();
     this.cameras.main.shake(400, 0.015);
     this.burst(this.p.x, this.p.y, 0xe8eef5, 40, 120);
     this.pImg.setVisible(false);
@@ -960,6 +1033,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private restart(): void {
+    this.clearRun();
     hud.boss(false);
     this.registry.set('autostart', true);
     this.scene.restart();
@@ -984,6 +1058,42 @@ export class GameScene extends Phaser.Scene {
     const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setLetterSpacing(-1);
     t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(Math.round(x), Math.round(y));
     this.nums.push({ t, x, y, life: big ? 0.8 : 0.6 });
+  }
+
+  // Decorations are placed by hashing 64-unit world cells, so the endless map is stable and needs no storage.
+  private scenery(dt: number): void {
+    const v = this.cameras.main.worldView, C = 64, M = 48;
+    const x0 = Math.floor((v.x - M) / C), x1 = Math.floor((v.right + M) / C), y0 = Math.floor((v.y - M) / C), y1 = Math.floor((v.bottom + M) / C);
+    const seen = new Set<number>();
+    for (let cx = x0; cx <= x1; cx++)
+      for (let cy = y0; cy <= y1; cy++) {
+        const k = this.key(cx, cy);
+        seen.add(k);
+        if (this.props.has(k)) continue;
+        const h = hash(cx, cy);
+        if (Math.abs(cx) <= 1 && Math.abs(cy) <= 1) { this.props.set(k, null as unknown as Img); continue; }
+        const kind = h < 0.06 ? 'pine' : h < 0.1 ? 'peach' : h < 0.17 ? 'rock' : h < 0.2 ? 'bamboo' : h < 0.215 ? 'lantern' : h < 0.23 ? 'pond' : h < 0.237 ? 'pavilion' : h < 0.32 ? 'flowers' : '';
+        if (!kind) { this.props.set(k, null as unknown as Img); continue; }
+        const ox = hash(cy, cx + 7) * (C - 16) + 8, oy = hash(cx + 3, cy - 5) * (C - 16) + 8;
+        const img = this.pool.get(kind + '0').setOrigin(0.5, 1).setPosition(cx * C + ox, cy * C + oy);
+        img.setDepth(kind === 'pond' || kind === 'flowers' ? -3000 : cy * C + oy).setFlipX(hash(cx * 3, cy) < 0.5);
+        this.props.set(k, img);
+      }
+    for (const [k, img] of this.props) if (!seen.has(k)) { if (img) this.pool.put(img.setOrigin(0.5)); this.props.delete(k); }
+
+    for (const c of this.clouds) {
+      c.x += c.v * dt;
+      const w = 120;
+      if (c.x > v.right + w) { c.x = v.x - w; c.y = v.y + R() * v.height; }
+      if (c.x < v.x - w * 1.5) c.x = v.right + w * 0.5;
+      if (c.y < v.y - 60) c.y = v.bottom + 30;
+      if (c.y > v.bottom + 60) c.y = v.y - 30;
+      c.img.setPosition(Math.round(c.x), Math.round(c.y));
+    }
+    // drifting spirit motes
+    if (dt > 0 && R() < dt * 6) {
+      this.particle(v.x + R() * v.width, v.y + R() * v.height, R() < 0.5 ? 0xffffff : 0xfff0a0, (R() - 0.5) * 6, -8 - R() * 8, 1.6);
+    }
   }
 
   private draw(dt: number): void {
@@ -1069,7 +1179,7 @@ export class GameScene extends Phaser.Scene {
 
   private cleanup(): void {
     if (this.enemies.some((e) => e.dead)) {
-      this.enemies = this.enemies.filter((e) => { if (e.dead) this.pool.put(e.img); return !e.dead; });
+      this.enemies = this.enemies.filter((e) => { if (e.dead) { this.pool.put(e.img); this.pool.put(e.shadow); } return !e.dead; });
     }
     if (this.projs.some((x) => x.life <= 0)) {
       this.projs = this.projs.filter((x) => { if (x.life <= 0) this.pool.put(x.img); return x.life > 0; });

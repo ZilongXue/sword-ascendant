@@ -42,35 +42,34 @@ export class BootScene extends Phaser.Scene {
       x.fillStyle = col;
       x.fillRect(Math.floor(X), Math.floor(Y), w, h);
     };
-    px('#1a2236', 0, 0, S, S);
-    for (let i = 0; i < 900; i++) px(r() < 0.5 ? '#1e2740' : '#161d2f', r() * S, r() * S);
-    // mist bands
-    for (let i = 0; i < 10; i++) {
-      const X = r() * S, Y = r() * S, w = 18 + r() * 30;
-      px('#222c48', X, Y, w, 2);
-      px('#27324f', X + 4, Y - 1, w - 8, 1);
-    }
-    // stones
-    for (let i = 0; i < 7; i++) {
-      const X = r() * (S - 8), Y = r() * (S - 6);
-      px('#2a3148', X, Y, 6, 4);
-      px('#3a4362', X + 1, Y, 3, 1);
-      px('#141a2a', X, Y + 4, 6, 1);
+    // bright spring meadow
+    px('#9cd08a', 0, 0, S, S);
+    for (let i = 0; i < 1400; i++) px(r() < 0.5 ? '#a8d896' : '#8fc47e', r() * S, r() * S);
+    // soft light patches
+    for (let i = 0; i < 9; i++) {
+      const X = r() * S, Y = r() * S, w = 14 + r() * 26;
+      px('#b2de9e', X, Y, w, 3);
+      px('#b9e2a6', X + 3, Y - 1, w - 6, 1);
     }
     // grass tufts
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 70; i++) {
       const X = r() * S, Y = r() * S;
-      px('#24403f', X, Y, 1, 2);
-      px('#2f5a52', X + 1, Y - 1, 1, 3);
-      px('#24403f', X + 2, Y, 1, 2);
+      px('#6aa860', X, Y, 1, 2);
+      px('#7cb86a', X + 1, Y - 1, 1, 3);
+      px('#6aa860', X + 2, Y, 1, 2);
     }
-    // spirit flowers
-    for (let i = 0; i < 6; i++) {
+    // pebbles
+    for (let i = 0; i < 10; i++) {
       const X = r() * S, Y = r() * S;
-      px('#d07090', X, Y);
-      px('#f0a0b8', X + 1, Y);
-      px('#d07090', X, Y + 1);
-      px('#2f5a52', X, Y + 2);
+      px('#c8ccd2', X, Y, 2, 1);
+      px('#9aa0aa', X, Y + 1, 2, 1);
+    }
+    // tiny flowers
+    const fl = ['#ffffff', '#ffd24a', '#f2a6c0', '#c8b0ff'];
+    for (let i = 0; i < 26; i++) {
+      const X = r() * S, Y = r() * S;
+      px(fl[(r() * fl.length) | 0], X, Y);
+      px('#5a9a50', X, Y + 1);
     }
     this.textures.addCanvas('tile', c);
   }

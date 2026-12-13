@@ -13,7 +13,8 @@ addEventListener('pointerdown', unlock, { capture: true });
 addEventListener('keydown', unlock, { capture: true });
 
 const muteBtn = document.getElementById('btn-mute')!;
-muteBtn.onclick = () => {
+muteBtn.onpointerdown = (e) => {
+  e.preventDefault();
   setMuted(!isMuted());
   muteBtn.textContent = isMuted() ? '静' : '音';
 };
@@ -21,7 +22,7 @@ muteBtn.onclick = () => {
 new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
-  backgroundColor: '#0e1220',
+  backgroundColor: '#9cd08a',
   pixelArt: true,
   scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
   fps: { target: 60 },

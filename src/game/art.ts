@@ -49,11 +49,20 @@ export const HERO: Sprite[] = [
   { rows: [...heroTop, '...ae..ea....', '...aa..aa....'], pal: HERO_PAL },
 ];
 
-const WOLF_PAL = { a: '#120e18', b: '#7a7890', c: '#a4a2b8', d: '#ff4d5e' };
-const wolfTop = ['aa.......a...', 'aba.....aba..', '.abaaaaabbba.', '.abccbbbbdba.', '.abbbbbbbbaa.', '..abbbbbba...'];
+const WOLF_PAL = { a: '#24202c', b: '#5f5a70', c: '#8a86a0', d: '#c4c0d4', e: '#ff3048', f: '#f0eef6' };
+const wolfTop = [
+  '...........a.a..',
+  '..........acaca.',
+  'a........acccca.',
+  'ca......acccecca',
+  '.ca.aaaacccccdda',
+  '.abcccccccccfaa.',
+  '.abbccdcccccca..',
+  '..abbbbbbbbbba..',
+];
 const WOLF: Sprite[] = [
-  { rows: [...wolfTop, '..ab.ab.ab...', '..a..a..a....'], pal: WOLF_PAL },
-  { rows: [...wolfTop, '..ab..ab.ab..', '...a..a...a..'], pal: WOLF_PAL },
+  { rows: [...wolfTop, '..ab.ab..ab.ab..', '..aa.aa..aa.aa..'], pal: WOLF_PAL },
+  { rows: [...wolfTop, '...ab.ab.ab..ab.', '...aa.aa.aa..aa.'], pal: WOLF_PAL },
 ];
 
 const BEE_PAL = { a: '#1a1208', b: '#f0c040', c: '#cfe8ff', d: '#ff4d5e', e: '#2a1a08' };
@@ -68,29 +77,43 @@ const GHOST: Sprite[] = [
   { rows: ['..a....', '..aba..', '..abba.', '.abcba.', 'abdcdba', '.accba.', 'abcccba', '.abbba.', '..aaa..'], pal: GHOST_PAL },
 ];
 
-const GOLEM_PAL = { a: '#14110e', b: '#6b6258', c: '#8a8076', d: '#4fd6e0', e: '#3a332c' };
+const GOLEM_PAL = { a: '#26262e', b: '#6e7280', c: '#9aa0ae', d: '#c8ccd6', e: '#4fd6e0', f: '#6aa860' };
 const golemTop = [
-  '...aaaaaa...',
-  '..abbbbbba..',
-  '.abccbbccba.',
-  '.abcdbbdcba.',
-  '.abbbbbbbba.',
-  'aabbbeebbbaa',
-  'abaabbbbaaba',
-  'ab.abbbba.ba',
-  'aa.abbbba.aa',
-  '...abaaba...',
+  '....aaaaaa....',
+  '...affcccda...',
+  '...acecceca...',
+  '...abccccba...',
+  '.aaaabbbbaaaa.',
+  'abddabcccbaddba',
+  'abcca.aeea.accba',
+  'abcba.acca.abcba',
+  '.aaa.abccba.aaa.',
+  '.....abbbba.....',
 ];
 const GOLEM: Sprite[] = [
-  { rows: [...golemTop, '...ab..ba...', '...aa..aa...'], pal: GOLEM_PAL },
-  { rows: [...golemTop, '..aba..aba..', '..aa....aa..'], pal: GOLEM_PAL },
+  { rows: [...golemTop, '....abba.abba...', '....aaaa.aaaa...'], pal: GOLEM_PAL },
+  { rows: [...golemTop, '...abba...abba..', '...aaaa...aaaa..'], pal: GOLEM_PAL },
 ];
 
-const DEMON_PAL = { a: '#0a0612', b: '#4a2a6a', c: '#ff3f5a', d: '#8a4ac0' };
-const demonTop = ['...aaaa...', '..abbbba..', '.abbbbbba.', '.abcbbcba.', '.abbbbbba.', 'aabbbbbbaa', 'abbbddbbba', 'abbbbbbbba', '.abbbbbba.'];
+const DEMON_PAL = { a: '#1a0a20', b: '#3a1a50', c: '#6a2a8a', d: '#c070e0', e: '#ff3050', f: '#140818' };
+const demonTop = [
+  '....aaaa....',
+  '...abbbba...',
+  '..abccccba..',
+  '..abffffba..',
+  '..afefefea..',
+  '..abffffba..',
+  '.abccddccba.',
+  'abcccddcccba',
+  'adccdddccdda',
+  '.abcccdcccba',
+  '.abcccdcccba',
+  '.abbcccccbba',
+  '..abbbbbbba.',
+];
 const DEMON: Sprite[] = [
-  { rows: [...demonTop, '..ab..ba..', '..aa..aa..'], pal: DEMON_PAL },
-  { rows: [...demonTop, '.ab....ba.', '.aa....aa.'], pal: DEMON_PAL },
+  { rows: [...demonTop, '..ab.aa.ba..', '..aa....aa..'], pal: DEMON_PAL },
+  { rows: [...demonTop, '...ab..ab...', '...aa..aa...'], pal: DEMON_PAL },
 ];
 
 const BOSS_PAL = { a: '#12060a', b: '#8a1e2e', c: '#ffd24a', d: '#ff2020', e: '#2a0810', f: '#f3ead7' };
@@ -136,7 +159,7 @@ const CHEST: Sprite = {
 };
 const PILL: Sprite = { rows: ['.aaa.', 'abbca', 'abbba', 'abbba', '.aaa.'], pal: { a: '#6a1a10', b: '#e04a2a', c: '#ffd0a0' } };
 const ORB: Sprite = { rows: ['.aaa.', 'abbca', 'abbba', 'abbba', '.aaa.'], pal: { a: '#2a4a8a', b: '#9ad8ff', c: '#ffffff' } };
-const SHADOW: Sprite = { rows: ['.aaaaaa.', 'aaaaaaaa', '.aaaaaa.'], pal: { a: 'rgba(0,0,0,0.35)' } };
+const SHADOW: Sprite = { rows: ['.aaaaaa.', 'aaaaaaaa', '.aaaaaa.'], pal: { a: 'rgba(20,40,30,0.28)' } };
 
 // ---------- icons (8x8) ----------
 const ic = (rows: string[], a: string, b: string, c = '#ffffff', d = '#8a5a2a'): Sprite => ({ rows, pal: { a, b, c, d } });
@@ -164,7 +187,155 @@ export const ICONS: Record<string, Sprite> = {
   insight: ic(['...a....', '..aba...', '.abcba..', 'abcccba.', '.abcba..', '..aba...', '...a....', '........'], '#c0a0ff', '#f0e8ff', '#ffffff'),
 };
 
+
+// ---------- scenery (bright xianxia mountains) ----------
+const PINE: Sprite = {
+  rows: [
+    '........a.........',
+    '.......aca........',
+    '......acdca.......',
+    '.....abccdca......',
+    '....abbcccdca.....',
+    '......abccca......',
+    '.....abbccdca.....',
+    '....abbccccdca....',
+    '...abbbcccccdca...',
+    '.....abbcccca.....',
+    '....abbbcccdca....',
+    '...abbbccccccdca..',
+    '..abbbbcccccccdca.',
+    '....abbbbccccca...',
+    '...abbbbbcccccca..',
+    '..abbbbbbccccccda.',
+    '.abbbbbbbbccccccda',
+    '.aaaaaaabbbbaaaaa.',
+    '........afea......',
+    '........afea......',
+    '........afea......',
+    '.......affeea.....',
+  ],
+  pal: { a: '#1e3a2e', b: '#2f6a48', c: '#3f8a5a', d: '#62b070', e: '#7a5236', f: '#4a3222' },
+};
+const PEACH: Sprite = {
+  rows: [
+    '.......aaaaa..........',
+    '.....aacccbbaa........',
+    '....acccbbbbbbaa......',
+    '...accbbbbcbbbbba.aa..',
+    '..acbbbbccbbbbbbaacca.',
+    '.acbbbbbbbbbbcbbbbbba.',
+    '.abbbcbbbbbbbbbbbcbbba',
+    'abbbbbbbbbcbbbbbbbbba.',
+    '.abbbbbbbbbbbbbcbbbba.',
+    '..aabbbbcbbbbbbbbbaa..',
+    '....aabbbbbbbbbbaa....',
+    '......aaaaeeaaaa......',
+    '..........ef..........',
+    '.........aeea.........',
+    '........aefea.........',
+    '........aefe..........',
+    '.......aeefea.........',
+    '......aeeeeeea........',
+  ],
+  pal: { a: '#a04a6a', b: '#f2a6c0', c: '#ffe0ec', e: '#7a5236', f: '#5a3a26' },
+};
+const ROCK: Sprite = {
+  rows: ['....aaaaa.....', '..aaccddcaa...', '.acccddccbba..', 'abccccccbbbba.', 'abbcccbbbbbbaa', 'abbbbbbbbbffba', 'aabbbbbbbffbba', '.aaaaaaaaaaaa.'],
+  pal: { a: '#3a4050', b: '#7c8496', c: '#a8b0c0', d: '#d6dce6', f: '#6aa860' },
+};
+const LANTERN: Sprite = {
+  rows: ['...aa...', '..abba..', '.aaaaaa.', 'abbbbbba', '.acddca.', '.acddca.', '.abbbba.', 'aaaaaaaa', '..abba..', '..acba..', '..acba..', '..acba..', '.abbbba.', 'aaaaaaaa'],
+  pal: { a: '#3a4050', b: '#9aa2b2', c: '#c8ced8', d: '#ffd070' },
+};
+const pavRows = [
+  '..............gg..............',
+  '.............gccg.............',
+  '..........aaabccbaaa..........',
+  '.......aaabbbbccbbbbaaa.......',
+  '....aaabbbbbbbccbbbbbbbaaa....',
+  'g.aabbbbbbbbbbccbbbbbbbbbbaa.g',
+  '.gabbbbbbbbbbbccbbbbbbbbbbbag.',
+  '..gggggggggggggggggggggggggg..',
+  '...ssssssssssssssssssssssss...',
+];
+for (let i = 0; i < 6; i++) pavRows.push('...rs....................sr...');
+pavRows.push('...rsyhyhyhyhyhyhyhyhyhyhysr...', '...rs....................sr...', '..pppppppppppppppppppppppppp..', '.pqqqqqqqqqqqqqqqqqqqqqqqqqqp.', 'pppppppppppppppppppppppppppppp');
+const PAVILION: Sprite = {
+  rows: pavRows,
+  pal: { a: '#1e4a4a', b: '#2f7a7a', c: '#5ab0a8', g: '#f0c060', s: '#7a1a12', r: '#c0392b', y: '#c0392b', h: '#e8b070', p: '#7c8496', q: '#b8c0cc' },
+};
+
+function bambooRows(): string[] {
+  const W = 12, H = 28, rows = Array.from({ length: H }, () => Array(W).fill('.'));
+  const stalks: [number, number][] = [[2, 24], [5, 28], [9, 21]];
+  for (const [x, h] of stalks) {
+    for (let y = H - h; y < H; y++) {
+      const node = (H - y) % 6 === 0;
+      rows[y][x] = node ? 'a' : 'b';
+      rows[y][x + 1] = node ? 'a' : 'c';
+    }
+    for (let y = H - h + 2; y < H - 4; y += 6) {
+      rows[y][x - 1] = 'l'; rows[y - 1][x - 2 < 0 ? 0 : x - 2] = 'l';
+      if (x + 3 < W) { rows[y + 1][x + 2] = 'l'; rows[y][x + 3] = 'l'; }
+    }
+  }
+  return rows.map((r) => r.join(''));
+}
+const BAMBOO: Sprite = { rows: bambooRows(), pal: { a: '#2f6a30', b: '#5aa050', c: '#8ad070', l: '#4a9a48' } };
+
+function ellipseRows(w: number, h: number, pick: (dx: number, dy: number, d: number) => string): string[] {
+  const rows: string[] = [];
+  for (let y = 0; y < h; y++) {
+    let r = '';
+    for (let x = 0; x < w; x++) {
+      const dx = (x + 0.5 - w / 2) / (w / 2), dy = (y + 0.5 - h / 2) / (h / 2), d = Math.hypot(dx, dy);
+      r += d > 1 ? '.' : pick(dx, dy, d);
+    }
+    rows.push(r);
+  }
+  return rows;
+}
+const POND: Sprite = {
+  rows: ellipseRows(44, 20, (dx, dy, d) => {
+    if (d > 0.9) return 'a';
+    if (d > 0.8) return 'b';
+    const lily = [[-0.4, 0.1], [0.3, -0.25], [0.45, 0.35], [-0.1, -0.45]].some(([x, y]) => Math.hypot(dx - x, (dy - y) * 0.5) < 0.09);
+    if (lily) return Math.abs(dx - 0.3) < 0.03 && Math.abs(dy + 0.25) < 0.1 ? 'f' : 'e';
+    return dy < -0.2 && Math.abs(dx + 0.2) < 0.3 && Math.abs(dy + 0.5) < 0.06 ? 'd' : 'c';
+  }),
+  pal: { a: '#8a92a4', b: '#b8c0cc', c: '#5ab0d8', d: '#bfe8f8', e: '#5aa050', f: '#f2a6c0' },
+};
+const CLOUD: Sprite = {
+  rows: (() => {
+    const W = 56, H = 18, blobs = [[14, 11, 9], [26, 8, 10], [38, 10, 9], [47, 12, 6], [8, 13, 5]];
+    const rows: string[] = [];
+    for (let y = 0; y < H; y++) {
+      let r = '';
+      for (let x = 0; x < W; x++) {
+        const inside = blobs.some(([cx, cy, rr]) => (x - cx) ** 2 + ((y - cy) * 1.3) ** 2 < rr * rr);
+        r += !inside ? '.' : y > 13 ? 'b' : 'a';
+      }
+      rows.push(r);
+    }
+    return rows;
+  })(),
+  pal: { a: '#ffffff', b: '#dfe9f6' },
+};
+const FLOWERS: Sprite = {
+  rows: ['.a...b..', 'aca.bdb.', '.a.e.b..', '..e.e.a.', '.ee.eaca', '..e.e.a.'],
+  pal: { a: '#ffffff', b: '#f2a6c0', c: '#ffd24a', d: '#ffe0ec', e: '#4a9a48' },
+};
+
 export const SPRITES: Record<string, Sprite[]> = {
+  pine: [PINE],
+  peach: [PEACH],
+  rock: [ROCK],
+  lantern: [LANTERN],
+  pavilion: [PAVILION],
+  bamboo: [BAMBOO],
+  pond: [POND],
+  cloud: [CLOUD],
+  flowers: [FLOWERS],
   hero: HERO,
   wolf: WOLF,
   bee: BEE,
