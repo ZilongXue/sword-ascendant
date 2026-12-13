@@ -175,6 +175,7 @@ export const ICONS: Record<string, Sprite> = {
   thunderTalisman: ic(['.aaaaaa.', '.abbbba.', '.abccba.', '.abcbba.', '.abbcba.', '.abcbba.', '.abbbba.', '.aaaaaa.'], '#a07a20', '#f3e08a', TH[0]),
   samadhiFire: ic(['...a....', '...aa...', '..aba...', '..abba..', '.abcba..', '.abccba.', '.abccba.', '..aaaa..'], FI[0], FI[1], FI[2]),
   fireLotus: ic(['...aa...', '..abba..', 'a.abba.a', 'aaabbaaa', '.abbbba.', '..aaaa..', '...cc...', '........'], FI[0], FI[1], AR[0]),
+  formationFlag: ic(['.a......', '.abbbb..', '.abccbb.', '.abbbb..', '.a......', '.a......', '.a......', 'aaa.....'], '#6a4a2a', AR[1], AR[2]),
   vajraFist: ic(['........', '.aaaaa..', 'abbbbba.', 'abababa.', 'abbbbbba', 'abbbbbba', '.abbbba.', '..aaaa..'], BO[0], BO[1]),
   swordHeart: ic(['...aa...', '..abba..', '.abccba.', 'abccccba', '.abccba.', '..abba..', '...aa...', '........'], SW[0], SW[1], '#ffffff'),
   thunderRoot: ic(['........', '..aaaa..', '.abbbba.', 'abbccbba', 'abbccbba', '.abbbba.', '..aaaa..', '........'], TH[0], TH[1], TH[2]),
@@ -525,6 +526,14 @@ const GENERAL: Sprite[] = [
   { rows: [...genTop, '....abba.abba.....', '....aaaa.aaaa.....'], pal: GEN_PAL },
   { rows: [...genTop, '...abba...abba....', '...aaaa...aaaa....'], pal: GEN_PAL },
 ];
+// 阵旗：插在地上，杆底就是插旗点（图的原点在中心，所以往上画一半）
+const FLAG: Sprite = {
+  rows: [
+    '.a.......', '.abbbbb..', '.abcccbb.', '.abcdcbbb', '.abcccbb.', '.abbbbb..', '.a.......',
+    '.a.......', '.a.......', '.a.......', '.a.......', '.a.......', 'aaa......', '.........',
+  ],
+  pal: { a: '#5a3a1a', b: '#2aa080', c: '#a0f0d8', d: '#ffe14a' },
+};
 const EBOLT: Sprite = { rows: ['.aaa.', 'abbba', 'abcba', 'abbba', '.aaa.'], pal: { a: '#5a1a7a', b: '#c050f0', c: '#ffffff' } };
 const FOXFIRE: Sprite = { rows: ['..a..', '.aba.', 'abcba', 'abcba', '.aaa.'], pal: { a: '#2a6ad0', b: '#8ad8ff', c: '#ffffff' } };
 
@@ -534,6 +543,7 @@ export const SPRITES: Record<string, Sprite[]> = {
   general: GENERAL,
   ebolt: [EBOLT],
   foxfire: [FOXFIRE],
+  flag: [FLAG],
   pine: [PINE],
   peach: [PEACH],
   rock: [ROCK],

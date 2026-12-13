@@ -12,6 +12,7 @@ import { loadMeta, lv, saveMeta, settle, type Meta } from './meta';
 import { onKey, readInput, clearInput } from './input';
 import { getLink, setLink, type Link } from './net';
 import { decodeSnap, SnapWriter, type Rec } from './snap';
+import { drawFormations, FLAG_SKILL, Formations, type FormHero } from './formation';
 
 const TAU = Math.PI * 2;
 const R = Math.random;
@@ -86,6 +87,8 @@ interface SnapHead {
   ax: number; ay: number; st: GameScene['state']; ack: number; me: number[];
   hud: number[]; boss: [number, string] | null;
   heroes: number[][]; hz: number[][]; tl: number[][]; lab: [number, string][]; ev: unknown[][]; reset: boolean;
+  /** 插旗布阵：旗链和阵面 */
+  fl?: { fc: number[][]; fm: number[][] };
 }
 
 let netSeq = 0;
@@ -208,6 +211,8 @@ export class GameScene extends Phaser.Scene {
   private gPred = { x: 0, y: 0, ok: false };
   private gLotus: number[][] = [];
   private gTele: number[][] = [];
+  private forms!: Formations<Enemy>;
+  private gForms: { fc: number[][]; fm: number[][] } = { fc: [], fm: [] };
   private gBytes = 0;
   private mateTag: Phaser.GameObjects.Text | null = null;
   private hostWait: Phaser.Time.TimerEvent | null = null;
@@ -220,6 +225,7 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.resetState();
     this.pool = new Pool(this);
+    this.forms = this.makeFormations();
     this.texKeys = this.textures.getTextureKeys().sort();
     this.texIdx = new Map(this.texKeys.map((k, i) => [k, i]));
     this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
@@ -323,6 +329,7 @@ export class GameScene extends Phaser.Scene {
     this.numPool = [];
     this.evq = []; this.ents = new Map(); this.labels = new Map(); this.gHead = null; this.gSent = []; this.gPred = { x: 0, y: 0, ok: false };
     this.gLotus = []; this.gTele = []; this.bossName = ''; this.mateTag = null;
+    this.gForms = { fc: [], fm: [] };
   }
 
   private alive(): Hero[] { return this.heroes.filter((h) => !h.down); }
@@ -523,6 +530,7 @@ export class GameScene extends Phaser.Scene {
       }),
       hz: this.hazards.filter((z) => z.kind === 'beam' || this.seenBy(g, z.x, z.y)).map((z) => [HZ.indexOf(z.kind), Math.round(z.x), Math.round(z.y), z.r, +z.delay.toFixed(2), +(z.d0 ?? 1).toFixed(2), +z.life.toFixed(2), +(z.ang ?? 0).toFixed(3), z.len ?? 0]),
       tl: this.enemies.filter((e) => e.boss && e.st === 1 && e.tgt).map((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.tgt!.x), Math.round(e.tgt!.y)]),
+      fl: this.forms.net(),
       lab: this.enemies.filter((e) => e.label && !e.dead && this.seenBy(g, e.x, e.y)).map((e) => [this.pool.ids.get(e.img) ?? 0, e.label!.text]),
       ev: this.evq,
       reset: this.resync,
@@ -673,6 +681,7 @@ export class GameScene extends Phaser.Scene {
     this.hazards = head.hz.map(([k, x, y, r, delay, d0, life, ang, len]) => ({ kind: HZ[k], x, y, r, delay, d0, life, ang, len, dmg: 0, tick: 0 }));
     this.gLotus = head.heroes;
     this.gTele = head.tl;
+    this.gForms = head.fl ?? { fc: [], fm: [] };
     for (const e of head.ev) this.playEvent(e);
     const bossOn = !!head.boss;
     hud.boss(bossOn, head.boss?.[0] ?? 1, head.boss?.[1] ?? '');
@@ -941,6 +950,7 @@ export class GameScene extends Phaser.Scene {
     this.buildGrid();
     this.updateEnemies(dt);
     for (const h of this.heroes) if (!h.down) this.updateSkills(h, dt);
+    this.forms.update(dt);
     this.updateProjs(dt);
     this.updatePickups(dt);
     this.cleanup();
@@ -1306,8 +1316,9 @@ export class GameScene extends Phaser.Scene {
           if (this.bullets.filter((b) => b.tex === 'ebolt').length < 10) this.shoot(e.x, e.y, Math.atan2(dy, dx), 44, e.dmg * 0.6, 'ebolt');
         }
       }
-      e.x += (vx + e.kx) * dt;
-      e.y += (vy + e.ky) * dt;
+      const slow = this.forms.forms.length ? this.forms.slowAt(e.x, e.y, e.boss) : 1;
+      e.x += (vx * slow + e.kx) * dt;
+      e.y += (vy * slow + e.ky) * dt;
       e.kx *= dec;
       e.ky *= dec;
       e.flash -= dt;
@@ -1554,7 +1565,7 @@ export class GameScene extends Phaser.Scene {
     if (e.boss || e.elite) for (const o of this.heroes) if (o !== h) o.ult = Math.min(this.ultNeed(o), o.ult + (e.boss ? 40 : 8));
     this.burst(e.x, e.y, hex(e.def.color), e.boss ? 60 : e.elite ? 24 : 7, e.boss ? 120 : 60);
     this.snd('die');
-    const v = e.xp * (1 + this.t / 300);
+    const v = e.xp * (1 + this.t / 300) * this.forms.xpAt(e.x, e.y);
     this.dropGem(e.x, e.y, v);
     if (h.S.steal) this.heal(h, e.elite || e.boss ? 8 * h.S.steal : 0.4 * h.S.steal, 1.5 * h.S.steal);
     this.pillPity++;
@@ -1686,6 +1697,25 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- skills
+  /** 插旗布阵模块需要的几个回调 */
+  private makeFormations(): Formations<Enemy> {
+    const byIdx = (i: number) => this.heroes.find((h) => h.idx === i) ?? this.heroes[0];
+    return new Formations<Enemy>({
+      img: (tex) => this.pool.get(tex),
+      free: (i) => this.pool.put(i),
+      heroes: () => this.heroes.map((h): FormHero => {
+        const w = h.skills.find((s) => s.id === FLAG_SKILL);
+        const st = w ? this.skillStats(FLAG_SKILL, w.l, w.evo) : null;
+        return { idx: h.idx, x: h.x, y: h.y, down: h.down, lv: w?.l ?? 0, evo: !!w?.evo, dmg: st?.dmg ?? 0, cnt: st?.cnt ?? 0, dur: (st?.dur ?? 0) * (h.tier.array >= 2 ? 1.2 : 1), area: h.S.area };
+      }),
+      query: (x, y, r, cb) => this.query(x, y, r, cb),
+      hit: (i, e, dmg, x, y) => this.hurt(e, dmg, { by: byIdx(i), tags: ['array'], x, y, kb: 0.3 }),
+      say: (text, _c, i) => this.toast(text, 2200, byIdx(i)),
+      sfx: (name, i) => this.snd(name, byIdx(i)),
+      ring: (x, y, r, color) => this.addFx({ kind: 'ring', x, y, r, life: 0.6, ml: 0.6, color }),
+    });
+  }
+
   private skillStats(id: string, l: number, evo = false): Stats {
     const s = SKILLS[id].stats(l);
     return evo ? awakenOf(id)!.mod(s) : s;
@@ -2018,7 +2048,7 @@ export class GameScene extends Phaser.Scene {
         return { icon: o.id, name: def.name, tags: def.tags, level: '新功法', isNew: true, hint: this.synergyHint(h, def.tags), desc: `${def.desc}。伤害 ${Math.round(s.dmg!)}${s.cd ? `，冷却 ${s.cd.toFixed(1)}s` : ''}` };
       }
       const a = def.stats(cur.l), b = def.stats(cur.l + 1);
-      const fmt = (k: StatKey, v: number) => (k === 'cd' ? v.toFixed(2) + 's' : String(Math.round(v)));
+      const fmt = (k: StatKey, v: number) => (k === 'cd' ? v.toFixed(2) + 's' : k === 'dur' ? v.toFixed(1) + 's' : String(Math.round(v)));
       const diffs = (Object.keys(STAT_LABEL) as StatKey[])
         .filter((k) => a[k] !== undefined && fmt(k, a[k]!) !== fmt(k, b[k]!))
         .map((k) => `${STAT_LABEL[k]} ${fmt(k, a[k]!)} → ${fmt(k, b[k]!)}`);
@@ -2379,6 +2409,8 @@ export class GameScene extends Phaser.Scene {
         o.strokePath();
       }
     }
+    // 插旗布阵：旗链和阵面
+    drawFormations(u, this.role === 'guest' ? this.gForms : this.forms.net(), this.time.now / 1000);
     // hazards: pools and telegraphs
     const now = this.time.now / 1000;
     for (const h of this.hazards) {
