@@ -1,0 +1,22 @@
+/* 安装到手机 */
+#ov-install { z-index: 12; }
+#ov-install .box { width: min(400px, 100%); }
+.ins-btn::before { width: 12px; height: 12px; background: var(--red); box-shadow: none;
+  clip-path: polygon(35% 0, 65% 0, 65% 45%, 90% 45%, 50% 85%, 10% 45%, 35% 45%); }
+.ins-body { text-align: left; font-size: 15px; }
+.ins-body p { margin: 0 0 8px; }
+.ins-body b { color: var(--red-d); }
+.ins-steps { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.ins-steps li { display: flex; align-items: center; gap: 10px; background: var(--paper2); border: 2px solid var(--line); clip-path: var(--cut2); padding: 6px 10px; }
+.ins-steps i { flex: none; width: 24px; height: 24px; display: grid; place-items: center; font: 900 14px/1 var(--sans); font-style: normal; color: #fff; background: var(--jade); clip-path: var(--cut2); }
+.ins-tip { font-size: 13px; color: var(--ink2); }
+/* iOS share glyph: a box with an up arrow */
+.ins-share { display: inline-block; width: 14px; height: 16px; vertical-align: -3px; margin-left: 2px; border: 2px solid var(--ink); border-top: 0; position: relative; }
+.ins-share::before { content: ''; position: absolute; left: 4px; top: -6px; width: 2px; height: 12px; background: var(--ink); }
+.ins-share::after { content: ''; position: absolute; left: 1px; top: -7px; width: 4px; height: 4px; border: solid var(--ink); border-width: 2px 0 0 2px; transform: rotate(45deg); }
+/* big arrow pointing at the in-app browser's ··· menu */
+.ins-arrow { position: fixed; top: calc(6px + env(safe-area-inset-top)); right: 18px; width: 64px; height: 90px; pointer-events: none;
+  background: var(--gold); clip-path: polygon(50% 0, 100% 40%, 66% 40%, 66% 100%, 34% 100%, 34% 40%, 0 40%);
+  filter: drop-shadow(0 0 0 var(--line)); animation: insBob .8s ease-in-out infinite alternate; }
+@keyframes insBob { to { transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .ins-arrow { animation: none; } }
