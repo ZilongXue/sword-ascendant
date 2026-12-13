@@ -326,7 +326,92 @@ const FLOWERS: Sprite = {
   pal: { a: '#ffffff', b: '#f2a6c0', c: '#ffd24a', d: '#ffe0ec', e: '#4a9a48' },
 };
 
+
+// ---------- bosses ----------
+const FOX_PAL = { a: '#5a2a10', b: '#f0a040', c: '#ffe0a0', d: '#fff6e8', e: '#ff2050', f: '#8ad8ff' };
+const foxTop = [
+  'f..f..f..........a..a..',
+  'ba.ba.ba........aba.aba',
+  'bba.bba.ba......abbbbba',
+  '.bba.bbabba....abbbebba',
+  '..bbbbbbbba...abbbbbbdda',
+  '...abbbbbbbaaabbbbbbbaa.',
+  '....abbbbbbbbbbbbcbba...',
+  '.....abbbbbbbbbbccba....',
+  '.....abbbbbbbbbcccba....',
+  '......abbbbbbbbbcba.....',
+];
+const FOX: Sprite[] = [
+  { rows: [...foxTop, '......abba.abba.aba.....', '......aba...aba..ba.....', '......aa....aa...aa.....'], pal: FOX_PAL },
+  { rows: [...foxTop, '.......abba.abba.aba....', '.......aba..aba..ba.....', '.......aa...aa...aa.....'], pal: FOX_PAL },
+];
+const ROC_PAL = { a: '#1a2a4a', b: '#3a6ab0', c: '#6aa0e0', d: '#ffd24a', e: '#ffffff', f: '#b0e0ff' };
+const ROC: Sprite[] = [
+  {
+    rows: [
+      'f..........aa..........f',
+      'ba........abba........ab',
+      'cba......abeeba......abc',
+      'ccba....abbddbba....abcc',
+      'cccba..abbbddbbba..abccc',
+      '.cccbaabbbbbbbbbbaabccc.',
+      '..cccbbbbbccccbbbbbccc..',
+      '...ccbbbbccccccbbbbcc...',
+      '....aabbbbccccbbbbaa....',
+      '......abbbbccbbbba......',
+      '.......abbabbabba.......',
+      '.......ad.ad.ad.a.......',
+    ],
+    pal: ROC_PAL,
+  },
+  {
+    rows: [
+      '...........aa...........',
+      '..........abba..........',
+      '.........abeeba.........',
+      '........abbddbba........',
+      'aa.....abbbddbbba.....aa',
+      'cbaaaaabbbbbbbbbbaaaaabc',
+      'fccccbbbbbccccbbbbbccccf',
+      '.ccccbbbbccccccbbbbcccc.',
+      '..ccaabbbbccccbbbbaacc..',
+      '......abbbbccbbbba......',
+      '.......abbabbabba.......',
+      '.......ad.ad.ad.a.......',
+    ],
+    pal: ROC_PAL,
+  },
+];
+const GEN_PAL = { a: '#22242c', b: '#5c6270', c: '#8a92a2', d: '#c0c8d6', e: '#ff7030', f: '#c0392b', g: '#f0c060' };
+const genTop = [
+  '.......ff.........',
+  '......ffg.........',
+  '.....aaaaaa.......',
+  '....abddddba......',
+  '....abaeeaba......',
+  '....abccccba......',
+  '..aaaagggaaaa.....',
+  '.abddbcccbbddba.aa',
+  'abcccbcgcbbcccbaga',
+  'abcbbbcgcbbbcbbaga',
+  'abca.bcgcbb.acbaga',
+  '.aa..bcccbb..aa.ga',
+  '.....abbbba.....ga',
+  '.....abaaba.....a.',
+];
+const GENERAL: Sprite[] = [
+  { rows: [...genTop, '....abba.abba.....', '....aaaa.aaaa.....'], pal: GEN_PAL },
+  { rows: [...genTop, '...abba...abba....', '...aaaa...aaaa....'], pal: GEN_PAL },
+];
+const EBOLT: Sprite = { rows: ['.aaa.', 'abbba', 'abcba', 'abbba', '.aaa.'], pal: { a: '#5a1a7a', b: '#c050f0', c: '#ffffff' } };
+const FOXFIRE: Sprite = { rows: ['..a..', '.aba.', 'abcba', 'abcba', '.aaa.'], pal: { a: '#2a6ad0', b: '#8ad8ff', c: '#ffffff' } };
+
 export const SPRITES: Record<string, Sprite[]> = {
+  fox: FOX,
+  roc: ROC,
+  general: GENERAL,
+  ebolt: [EBOLT],
+  foxfire: [FOXFIRE],
   pine: [PINE],
   peach: [PEACH],
   rock: [ROCK],

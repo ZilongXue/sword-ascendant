@@ -105,6 +105,7 @@ export interface EnemyDef {
   from: number; // seconds into the run when it starts appearing
   weight: number;
   wobble?: boolean;
+  ranged?: boolean;
 }
 
 export const ENEMIES: Record<string, EnemyDef> = {
@@ -112,7 +113,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
   bee: { name: '毒蜂', sprite: 'bee', hp: 6, spd: 32, dmg: 5, xp: 1, r: 4, color: '#f0c040', from: 30, weight: 8, wobble: true },
   ghost: { name: '鬼火', sprite: 'ghost', hp: 9, spd: 28, dmg: 6, xp: 1, r: 4, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
   golem: { name: '石傀儡', sprite: 'golem', hp: 42, spd: 14, dmg: 11, xp: 3, r: 6, color: '#8a8076', from: 110, weight: 4 },
-  demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 24, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 180, weight: 5 },
+  demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 24, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 150, weight: 5, ranged: true },
   boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
 };
 
@@ -128,4 +129,42 @@ export function realmName(level: number): string {
 export function majorRealm(level: number): string {
   const i = Math.floor(level / 10);
   return i < REALMS.length ? REALMS[i] : `仙人 第 ${i - REALMS.length + 1} 重天`;
+}
+
+export type Resist = Partial<Record<School, number>>;
+
+export interface BossDef {
+  id: 'bloodDemon' | 'fox' | 'roc' | 'stoneGeneral';
+  name: string;
+  sprite: string;
+  hp: number;
+  spd: number;
+  dmg: number;
+  r: number;
+  color: string;
+  resist: Resist;
+  tip: string;
+}
+
+// One every 3 minutes, in this order, then repeating stronger.
+export const BOSSES: BossDef[] = [
+  { id: 'bloodDemon', name: '血魔老祖', sprite: 'boss', hp: 1300, spd: 20, dmg: 22, r: 10, color: '#ff2020', resist: { fire: 0.5, thunder: 1.5 }, tip: '会蓄力冲撞，冲过的地方留下血池' },
+  { id: 'fox', name: '九尾妖狐', sprite: 'fox', hp: 1100, spd: 30, dmg: 18, r: 9, color: '#f0a040', resist: { thunder: 0.5, sword: 1.5 }, tip: '放出环形狐火弹幕，半血时分出分身' },
+  { id: 'roc', name: '雷翼鹏王', sprite: 'roc', hp: 1200, spd: 36, dmg: 20, r: 10, color: '#6aa0e0', resist: { thunder: 0.3, fire: 1.5 }, tip: '召唤落雷，看到地上的红圈快躲开' },
+  { id: 'stoneGeneral', name: '石魔将', sprite: 'general', hp: 1700, spd: 16, dmg: 28, r: 10, color: '#9aa0ae', resist: { sword: 0.5, body: 0.7, thunder: 1.5 }, tip: '重甲只吃两成伤害，砸地之后破甲 4 秒，抓紧输出' },
+];
+
+export interface AffixDef { name: string; color: string }
+export const AFFIXES: Record<string, AffixDef> = {
+  shield: { name: '护盾', color: '#8ad8ff' },
+  split: { name: '分裂', color: '#7fffa0' },
+  berserk: { name: '狂暴', color: '#ff5d73' },
+  swift: { name: '迅捷', color: '#ffe14a' },
+  ward: { name: '抗性', color: '#c0a0ff' },
+};
+
+export function resistText(r: Resist): string {
+  const res = SCHOOL_ORDER.filter((s) => (r[s] ?? 1) < 1).map((s) => SCHOOLS[s].name);
+  const weak = SCHOOL_ORDER.filter((s) => (r[s] ?? 1) > 1).map((s) => SCHOOLS[s].name);
+  return [res.length ? `抗 ${res.join('、')}` : '', weak.length ? `怕 ${weak.join('、')}` : ''].filter(Boolean).join(' · ');
 }
