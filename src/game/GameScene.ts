@@ -1446,9 +1446,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** team damage per second over the last 30 s */
-  /** 前中期加成：开局伤害 +25%，6 分钟后逐渐减少，12 分钟归零，不影响后期难度 */
-  private earlyMight(): number { return 1 + 0.25 * Math.min(1, Math.max(0, (720 - this.t) / 360)); }
-
   private teamDps(): number {
     let sum = 0;
     for (const h of this.heroes) sum += h.win.length ? h.win.reduce((a, b) => a + b, 0) / h.win.length : 0;
@@ -2052,7 +2049,7 @@ export class GameScene extends Phaser.Scene {
     if (e.invulnT && e.invulnT > 0) { e.flash = 0.04; return; }
     if (e.beast !== undefined && e.beast > 0) return;
     const h = src.by, S = h.S;
-    let m = S.might * soulMight(h) * this.earlyMight(), rm = 1;
+    let m = S.might * soulMight(h), rm = 1;
     for (const t of src.tags) { m *= S.school[t]; rm *= e.resist[t] ?? 1; }
     if (e.boss || e.elite) m *= S.eliteM;
     if (e.vuln && e.vuln > 0) m *= 1.25;
