@@ -1,0 +1,12 @@
+/* 因果轴 */
+#karma { position: relative; width: 150px; height: 10px; background: #3a3028; border: 2px solid var(--line); }
+#karma::before { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--line); z-index: 1; }
+#karma i { position: absolute; top: 0; bottom: 0; transition: width .2s; }
+#karma .neg { right: 50%; background: linear-gradient(#ff9aa6 0 2px, #d02840 2px 65%, #8a1020 65%); }
+#karma .pos { left: 50%; background: linear-gradient(#fff6c4 0 2px, #f2bf4a 2px 65%, #b07a1e 65%); }
+#karma b { position: absolute; inset: 0; z-index: 2; font: 700 8px/6px var(--sans); text-align: center; color: #fff;
+  text-shadow: 1px 1px 0 var(--line), -1px 0 0 var(--line), 0 -1px 0 var(--line), 1px 0 0 var(--line); white-space: nowrap; }
+#karma[data-path="-1"] { box-shadow: 0 0 8px #ff3050; }
+#karma[data-path="1"] { box-shadow: 0 0 8px #ffe080; }
+#ult[data-path="-1"] i { background: linear-gradient(#ff9aa6 0 3px, #c02040cc 3px); }
+#ult[data-path="1"] i { background: linear-gradient(#fff6c4 0 3px, #e0a830cc 3px); }
