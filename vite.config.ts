@@ -1,9 +1,9 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// GitHub Pages serves the site from /sword-ascendant/
+// GitHub Pages serves the site from /sword-ascendant/; the Cloudflare build (game.hizilo.com) sets VITE_BASE=/
 export default defineConfig({
-  base: '/sword-ascendant/',
+  base: process.env.VITE_BASE || '/sword-ascendant/',
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
   plugins: [
     VitePWA({
