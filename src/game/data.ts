@@ -79,6 +79,19 @@ export const SKILLS: Record<string, SkillDef> = {
     name: '阵旗', tags: ['array'], desc: '走过的路上自动插旗，绕一圈回到旧旗旁即成阵：小圈杀阵、中圈困阵、大圈聚灵阵',
     stats: (l) => ({ dmg: 10 + 3.6 * (l - 1), cnt: Math.min(14, 6 + l), dur: Math.min(16, 8 + 0.8 * (l - 1)) }),
   },
+  // 新功法：剑雨从天而降；雷珠缓缓飘向妖群；疾影步越走越强。三门都登记了拼接三段（fusion.ts）
+  swordRain: {
+    name: '天剑雨', tags: ['sword', 'array'], desc: '数柄飞剑从天而降，插进妖群里',
+    stats: (l) => ({ dmg: 10 + 3.2 * (l - 1), cnt: Math.min(10, 3 + f(l / 2)), r: Math.min(18, 10 + 0.5 * l), cd: Math.max(0.6, 1.6 * 0.95 ** (l - 1)) }),
+  },
+  thunderOrb: {
+    name: '紫霄雷珠', tags: ['thunder'], desc: '放出一颗雷珠缓缓飘向妖怪，不停电击身边的妖怪',
+    stats: (l) => ({ dmg: 6 + 2.2 * (l - 1), cnt: 1 + f(l / 4), r: Math.min(60, 30 + 1.5 * l), dur: Math.min(6, 3 + 0.2 * l), cd: Math.max(1.5, 3.5 * 0.95 ** (l - 1)) }),
+  },
+  shadowStep: {
+    name: '疾影步', tags: ['body'], desc: '移动时沿路留下残影，片刻后残影炸开；站着不动就不会留影',
+    stats: (l) => ({ dmg: 14 + 5 * (l - 1), r: Math.min(50, 22 + 1.2 * l), cd: Math.max(0.25, 0.9 * 0.95 ** (l - 1)) }),
+  },
 };
 
 export const SKILL_MAX = 8;
@@ -94,6 +107,9 @@ export const AWAKEN: AwakenDef[] = [
   { skill: 'samadhiFire', passive: 'fireHeart', name: '焚天真火', desc: '火球 +2，爆炸范围 ×1.4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 2, r: s.r! * 1.4 }) },
   { skill: 'fireLotus', passive: 'gatherQi', name: '业火红莲', desc: '火莲范围 ×1.4，灼烧伤害 ×2.5', mod: (s) => ({ ...s, dmg: s.dmg! * 2.5, r: s.r! * 1.4 }) },
   { skill: 'formationFlag', passive: 'turtle', name: '周天星斗大阵', desc: '每个阵同时是杀阵、困阵和聚灵阵，持续 ×1.3', mod: (s) => ({ ...s, dur: s.dur! * 1.3 }) },
+  { skill: 'swordRain', passive: 'heavenEye', name: '万剑天诛', desc: '每轮多落 4 柄剑，伤害 ×2，落点范围 ×1.3', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 4, r: s.r! * 1.3 }) },
+  { skill: 'thunderOrb', passive: 'thunderRoot', name: '雷祖法身', desc: '雷珠 +1，电击范围和持续 ×1.4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 1, r: s.r! * 1.4, dur: s.dur! * 1.4 }) },
+  { skill: 'shadowStep', passive: 'mirageStep', name: '千幻分身', desc: '残影更密，炸开范围 ×1.4，伤害 ×2.2', mod: (s) => ({ ...s, dmg: s.dmg! * 2.2, r: s.r! * 1.4, cd: s.cd! * 0.6 }) },
   { skill: 'vajraFist', passive: 'immortalBody', name: '金刚法相', desc: '冲击波范围 ×1.5，伤害 ×2.2，冷却减半', mod: (s) => ({ ...s, dmg: s.dmg! * 2.2, r: s.r! * 1.5, cd: s.cd! * 0.5 }) },
 ];
 export const awakenOf = (skill: string) => AWAKEN.find((a) => a.skill === skill);
@@ -116,6 +132,9 @@ export const PASSIVES: Record<string, PassiveDef> = {
   gangQi: { name: '护体罡气', tags: ['body'], desc: (l) => `${Math.ceil(l / 2)} 层护盾，每层挡下一次伤害，${Math.max(4, 10 - 1.2 * l).toFixed(1)} 秒回充一层` },
   turtle: { name: '龟息功', tags: ['array'], desc: (l) => `受到伤害 -${Math.min(30, 6 * l)}%，每秒回复 ${(0.3 * l).toFixed(1)}` },
   splitLight: { name: '分光化影', tags: ['sword'], desc: (l) => `投射物数量 +${l}` },
+  heavenEye: { name: '天眼通', tags: ['thunder'], desc: (l) => `对 Boss 与精英伤害 +${12 * l}%，暴击率 +${3 * l}%` },
+  phoenixBlood: { name: '涅槃火', tags: ['fire'], desc: (l) => `受到致命伤时浴火重生，回复 ${20 + 10 * l}% 气血并炸飞周围妖怪，${150 - 15 * l} 秒一次` },
+  mirageStep: { name: '幻影身', tags: ['body'], desc: (l) => `${8 * l}% 几率闪避伤害，闪避后移速 +30% 一秒` },
 };
 
 export interface EnemyDef {
@@ -163,7 +182,7 @@ export function majorRealm(level: number): string {
 export type Resist = Partial<Record<School, number>>;
 
 export interface BossDef {
-  id: 'bloodDemon' | 'fox' | 'roc' | 'stoneGeneral';
+  id: 'bloodDemon' | 'fox' | 'roc' | 'stoneGeneral' | 'taotie' | 'zhulong' | 'painter';
   name: string;
   sprite: string;
   hp: number;
@@ -181,6 +200,9 @@ export const BOSSES: BossDef[] = [
   { id: 'fox', name: '九尾妖狐', sprite: 'fox', hp: 1100, spd: 30, dmg: 18, r: 9, color: '#f0a040', resist: { thunder: 0.5, sword: 1.5 }, tip: '放出环形狐火弹幕，半血时分出分身' },
   { id: 'roc', name: '雷翼鹏王', sprite: 'roc', hp: 1200, spd: 36, dmg: 20, r: 10, color: '#6aa0e0', resist: { thunder: 0.3, fire: 1.5 }, tip: '召唤落雷，看到地上的红圈快躲开' },
   { id: 'stoneGeneral', name: '石魔将', sprite: 'general', hp: 1700, spd: 16, dmg: 28, r: 10, color: '#9aa0ae', resist: { sword: 0.5, body: 0.7, thunder: 1.5 }, tip: '重甲只吃两成伤害，砸地之后破甲 4 秒，抓紧输出' },
+  { id: 'taotie', name: '饕餮', sprite: 'taotie', hp: 1500, spd: 18, dmg: 24, r: 11, color: '#7a5ab0', resist: { fire: 0.5, array: 1.5 }, tip: '张口吸人吞灵珠，绝招会吞掉每人一门功法：狠狠打它，就能逼它吐出来' },
+  { id: 'zhulong', name: '烛龙', sprite: 'zhulong', hp: 1250, spd: 32, dmg: 20, r: 10, color: '#ff6a3a', resist: { fire: 0.2, thunder: 0.7, sword: 1.5 }, tip: '闭眼即入夜，你三秒前走过的路会燃起烛火，别走回头路' },
+  { id: 'painter', name: '画中仙', sprite: 'painter', hp: 1150, spd: 26, dmg: 20, r: 9, color: '#2a2a3a', resist: { sword: 0.6, fire: 1.5 }, tip: '泼墨瞬移，绝招把人画进画卷：只有墨圈里是安全的，圈会越收越小' },
 ];
 
 export interface AffixDef { name: string; color: string }
@@ -215,21 +237,21 @@ export const MAPS: MapDef[] = [
   {
     id: 'qingyun', name: '青云山', desc: '山清水秀，妖狼毒蜂出没。适合入门。', bg: '#9cd08a', tier: 1,
     roster: { wolf: [0, 10], bee: [30, 8], ghost: [70, 7], golem: [110, 4], demon: [150, 5] },
-    bosses: ['fox', 'roc', 'stoneGeneral', 'bloodDemon'],
+    bosses: ['fox', 'painter', 'stoneGeneral', 'taotie', 'roc', 'bloodDemon', 'zhulong'],
     props: [['pine', 0.06], ['peach', 0.04], ['rock', 0.07], ['bamboo', 0.03], ['lantern', 0.015], ['pond', 0.015], ['pavilion', 0.007], ['flowers', 0.083]],
     cloud: [0xffffff, 0.55], motes: [0xffffff, 0xfff0a0],
   },
   {
     id: 'village', name: '竹海古寺', desc: '翠竹连天，古寺荒废，僵尸纸人藏在雾里。怪更硬，灵石 ×1.3。', bg: '#78a862', tier: 1.45, need: 'qingyun',
     roster: { jiangshi: [0, 10], paper: [20, 9], ghost: [45, 8], wolf: [90, 5], demon: [130, 6], golem: [200, 3] },
-    bosses: ['bloodDemon', 'stoneGeneral', 'fox', 'roc'],
+    bosses: ['taotie', 'bloodDemon', 'painter', 'fox', 'stoneGeneral', 'zhulong', 'roc'],
     props: [['bigbamboo', 0.17], ['bamboo', 0.06], ['fern', 0.1], ['mossrock', 0.04], ['lantern', 0.02], ['stupa', 0.02], ['stele', 0.015], ['pond', 0.012]],
     cloud: [0xf0f6f0, 0.45], motes: [0xd8ffb0, 0x8ad8ff],
   },
   {
     id: 'volcano', name: '赤焰火山', desc: '熔岩遍地，踩进岩浆会掉血。怪最硬，灵石 ×1.6。', bg: '#4a302a', tier: 2.1, need: 'village', hazard: 'lava',
     roster: { imp: [0, 10], bee: [25, 6], magma: [50, 5], ghost: [80, 5], demon: [110, 6], golem: [160, 4] },
-    bosses: ['fox', 'stoneGeneral', 'bloodDemon', 'roc'],
+    bosses: ['taotie', 'stoneGeneral', 'zhulong', 'bloodDemon', 'fox', 'painter', 'roc'],
     props: [['basalt', 0.09], ['spire', 0.06], ['lava', 0.05], ['bones', 0.06], ['crystal', 0.025]],
     cloud: [0x3a2a2a, 0.35], motes: [0xff8a3a, 0xffd060],
   },

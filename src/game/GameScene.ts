@@ -57,6 +57,8 @@ interface HeroStats {
   might: number; crit: number; critM: number; area: number; spd: number; mag: number; xpMul: number; cd: number; multi: number; armor: number; regen: number;
   dr: number; shieldMax: number; shieldCd: number; steal: number;
   fireArea: number; school: Record<School, number>;
+  /** 天眼通：对 Boss 与精英的伤害倍率；幻影身闪避率；涅槃火等级 */
+  eliteM: number; dodge: number; rebirth: number;
 }
 
 /** One player. Everything a build changes lives here, so two players can level different schools. */
@@ -77,6 +79,8 @@ interface Hero {
   /** 夺取神通: seized boss moves, seized elite affixes, offers waiting to be shown */
   seized: SeizeSlot[]; souls: Map<string, number>; seizeQ: SeizeOffer[];
   karma: KarmaState;
+  /** 最近 3 秒走过的位置（烛龙入夜时这里会燃起烛火）；涅槃火冷却；连杀热度 */
+  trail: number[][]; trailT: number; rebirthT: number; heat: number;
 }
 
 interface Src { by: Hero; tags: School[]; x: number; y: number; kb?: number; noProc?: boolean }
@@ -91,23 +95,45 @@ interface Enemy {
   cc?: number; ccK?: number;
   /** 因果业力：灵兽的放生进度、正道追兵、被金钟定住的剩余秒数 */
   beast?: number; hunter?: boolean; stun?: number; life?: number;
+  /** 饕餮腹中的功法，和吞下之后挨的伤害；麻痹（受伤 +25%）剩余秒数 */
+  belly?: { h: Hero; w: SkillRt }[]; bellyDmg?: number; vuln?: number;
 }
-interface Hazard { kind: 'strike' | 'pool' | 'slam' | 'beam' | 'zone'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number; follow?: Enemy; d0?: number; ang?: number; len?: number }
-const HZ = ['strike', 'pool', 'slam', 'beam', 'zone'] as const;
+interface Hazard {
+  kind: 'strike' | 'pool' | 'slam' | 'beam' | 'zone' | 'ember' | 'ink' | 'scroll'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number;
+  follow?: Enemy; d0?: number; ang?: number; len?: number;
+  /** 画中仙的墨笔：落下后沿线留墨；江山入画：只伤它圈住的那个人 */
+  ink?: boolean; who?: Hero;
+}
+// 新种类只能往后加：联机快照按下标传
+const HZ = ['strike', 'pool', 'slam', 'beam', 'zone', 'ember', 'ink', 'scroll'] as const;
+const LINGER = new Set<Hazard['kind']>(['pool', 'ember', 'ink']);
+const SCROLL_LIFE = 7;
 interface GameEvent { kind: 'thunder' | 'tide' | 'array' | 'rat'; t: number; dur: number; tick: number; hits: number; prog: number; zone?: Hazard; rat?: Enemy; done?: boolean }
 interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number; tex: string }
 interface Proj {
-  kind: 'qi' | 'fire' | 'fz'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
+  kind: 'qi' | 'fire' | 'fz' | 'rain'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
   pierce: number; hit: Set<Enemy>; tags: School[]; tx: number; ty: number; r: number; noProc?: boolean; by: Hero; onHit?: (e: Enemy) => void;
   /** 自创功法投射物：属于哪门功法；lob 表示飞到目标点才发动 */
   rt?: SkillRt; lob?: boolean;
+  /** 剑雨：威力倍率；noFlow 表示余剑，落地只发动收势，不再分出余剑 */
+  mul?: number; noFlow?: boolean;
 }
 interface Gem { img: Img; x: number; y: number; v: number; pull: boolean; sp: number; dead?: boolean }
 interface Item { kind: 'chest' | 'pill' | 'orb' | 'soul'; img: Img; x: number; y: number; big: boolean; dead?: boolean; aff?: string }
 interface Part { img: Img; x: number; y: number; vx: number; vy: number; life: number; ml: number }
 interface Num { t: Phaser.GameObjects.BitmapText; x: number; y: number; life: number }
-interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing' | 'beam'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
-interface SkillRt { id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number; evo?: boolean; fz?: Fused; ext?: number }
+interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing' | 'beam' | 'vortex' | 'ink' | 'pillar'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
+interface SkillRt {
+  id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number; evo?: boolean; fz?: Fused; ext?: number;
+  /** 被饕餮吞下的剩余秒数；吐出后威力大增的剩余秒数 */
+  seal?: number; boost?: number;
+  /** 疾影步：上一帧位置和累计走过的路 */
+  lx?: number; ly?: number; dist?: number;
+}
+/** 紫霄雷珠 */
+interface TOrb { by: Hero; w: SkillRt; img: Img; x: number; y: number; life: number; tick: number; ext: number }
+/** 疾影步留下的残影 */
+interface Shade { by: Hero; w: SkillRt; img: Img; x: number; y: number; t: number; mul: number }
 /** 自创功法「留下火莲」的地面火焰 */
 interface Patch { by: Hero; x: number; y: number; r: number; life: number; tick: number; dmg: number }
 
@@ -162,7 +188,7 @@ const hash = (x: number, y: number) => {
 };
 const baseStats = (): HeroStats => ({
   might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0,
-  dr: 0, shieldMax: 0, shieldCd: 12, steal: 0,
+  dr: 0, shieldMax: 0, shieldCd: 12, steal: 0, eliteM: 1, dodge: 0, rebirth: 0,
   fireArea: 1, school: { sword: 1, thunder: 1, fire: 1, body: 1, array: 1 },
 });
 const zeroSchools = (): Record<School, number> => ({ sword: 0, thunder: 0, fire: 0, body: 0, array: 0 });
@@ -208,6 +234,13 @@ export class GameScene extends Phaser.Scene {
   private hunterT: number = KARMA.hunterEvery;
 
   private enemies: Enemy[] = [];
+  private torbs: TOrb[] = [];
+  private shades: Shade[] = [];
+  /** 烛龙「烛阴闭目」：长夜剩余秒数，总长，烛火伤害 */
+  private nightT = 0;
+  private nightMax = 1;
+  private nightDmg = 0;
+  private emberT = 0;
   private projs: Proj[] = [];
   private patches: Patch[] = [];
   private gems: Gem[] = [];
@@ -365,6 +398,13 @@ export class GameScene extends Phaser.Scene {
       shake: (ms, k, h) => this.shake(ms, k, h),
       sound: (name, h) => this.snd(name, h),
       later: (ms, fn) => { this.time.delayedCall(ms, fn); },
+      pull: (x, y, r, k) => this.query(x, y, r, (e) => { if (!e.boss) { e.x += (x - e.x) * k; e.y += (y - e.y) * k; } }),
+      blast: (by, x, y, r, dmg, tags) => {
+        this.addFx({ kind: 'boom', x, y, r, life: 0.35, ml: 0.35, color: 0xb48cff });
+        this.query(x, y, r, (e) => this.hurt(e, dmg, { by, tags, x, y, kb: 2.5, noProc: true }));
+      },
+      fx: (kind, x, y, r, color, life) => this.addFx({ kind, x, y, r, life, ml: life, color }),
+      random: (h) => this.randomVisible(h),
     };
   }
 
@@ -402,7 +442,7 @@ export class GameScene extends Phaser.Scene {
       insight: 0, ult: 0, ultUses: 0, rerolls: 3, revives: 0, swordStormT: 6, lavaT: 0, pending: 0, opts: null, down: false, reviveT: 0, fuse: 0, fuseOpen: false,
       shieldN: 0, shieldT: 0, stealT: 0, stealAcc: 0, med: newMed(),
       dmgSchool: {}, dmgTotal: 0, win: [], winCur: 0, peakDps: 0, karma: newKarma(),
-      seized: [], souls: new Map(), seizeQ: [],
+      seized: [], souls: new Map(), seizeQ: [], trail: [], trailT: 0, rebirthT: 0, heat: 0,
       inp: { x: 0, y: 0 }, seq: 0, vw: 400, vh: 220,
     };
   }
@@ -424,6 +464,7 @@ export class GameScene extends Phaser.Scene {
     this.evq = []; this.ents = new Map(); this.labels = new Map(); this.gHead = null; this.gSent = []; this.gPred = { x: 0, y: 0, ok: false };
     this.gLotus = []; this.gTele = []; this.bossName = ''; this.mateTag = null;
     this.gForms = { fc: [], fm: [] };
+    this.torbs = []; this.shades = []; this.nightT = 0;
   }
 
   private alive(): Hero[] { return this.heroes.filter((h) => !h.down); }
@@ -626,7 +667,7 @@ export class GameScene extends Phaser.Scene {
     const boss = this.enemies.find((e) => e.boss && !e.dead);
     const head: SnapHead = {
       ax, ay, st: this.state, ack: g.seq, me: [this.pool.ids.get(g.img) ?? 0, this.pool.ids.get(g.shadow) ?? 0],
-      hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd, g.down ? 1 : 0, g.idx, Math.round(g.karma.v), g.karma.path],
+      hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd, g.down ? 1 : 0, g.idx, Math.round(g.karma.v), g.karma.path, Math.round(g.heat)],
       boss: boss ? [boss.hp / boss.mhp, this.bossName] : null,
       heroes: this.heroes.map((h) => {
         const [lr, la] = this.lotusOf(h);
@@ -835,6 +876,7 @@ export class GameScene extends Phaser.Scene {
       case 'p': this.burst(a[1], a[2], a[3], a[4], a[5]); break;
       case 'n': this.number(a[1], a[2], a[3], a[4], a[5], a[6]); break;
       case 'i': hud.inventory(a[1]); break;
+      case 'nt': this.nightT = a[1]; this.nightMax = Math.max(1, a[1]); break;
     }
   }
 
@@ -1063,6 +1105,10 @@ export class GameScene extends Phaser.Scene {
           if (l > 30) { p.x += (dx / l) * 48 * dt; p.y += (dy / l) * 48 * dt; }
         }
         p.inv -= dt;
+        p.rebirthT -= dt;
+        p.heat = Math.max(0, p.heat - dt * 6);
+        p.trailT -= dt;
+        if (p.trailT <= 0) { p.trailT = 0.25; p.trail.push([p.x, p.y]); if (p.trail.length > 12) p.trail.shift(); }
         p.hp = Math.min(p.mhp, p.hp + p.S.regen * dt);
         p.stealT -= dt;
         if (p.stealT <= 0) { p.stealT = 1; p.stealAcc = 0; }
@@ -1100,6 +1146,9 @@ export class GameScene extends Phaser.Scene {
     this.buildGrid();
     this.updateEnemies(dt);
     for (const h of this.heroes) if (!h.down) { this.updateSkills(h, dt); this.seize.tick(h, dt, h.S.cd); }
+    this.updateOrbs(dt);
+    this.updateShades(dt);
+    this.tickNight(dt);
     this.forms.update(dt);
     this.updateProjs(dt);
     this.updatePickups(dt);
@@ -1318,6 +1367,24 @@ export class GameScene extends Phaser.Scene {
             const first = (i + j + 8) % 2 === par;
             this.hazards.push({ kind: 'strike', x, y, r: 17, delay: first ? 1.4 : 2.6, life: 0, dmg, tick: 0 });
           }
+    } else if (id === 'taotie') {
+      this.banner('饕餮吞天', '#c8a0ff', 1400);
+      this.flash(250, 120, 60, 200);
+      this.devour(e);
+    } else if (id === 'zhulong') {
+      this.banner('烛阴闭目 · 长夜降临', '#ff8a3d', 1600);
+      this.toast('三秒前走过的路会燃起烛火，别走回头路，也别站着不动', 3600);
+      this.nightDmg = e.dmg * 0.4;
+      this.night(9);
+    } else if (id === 'painter') {
+      this.banner('江山入画', '#f4f0e6', 1400);
+      this.flash(250, 240, 236, 220);
+      this.toast('待在墨圈里！圈外的留白会伤人，墨圈越收越小', 3200);
+      // 两人离得近就画进同一幅画卷，远了各画一幅
+      const al = this.alive();
+      if (al.length > 1 && Math.hypot(al[0].x - al[1].x, al[0].y - al[1].y) < 110)
+        this.hazards.push({ kind: 'scroll', x: (al[0].x + al[1].x) / 2, y: (al[0].y + al[1].y) / 2, r: 140, delay: 1.2, life: SCROLL_LIFE, dmg: e.dmg * 0.45, tick: 0, len: 140 });
+      else for (const h of al) this.hazards.push({ kind: 'scroll', x: h.x, y: h.y, r: 120, delay: 1.2, life: SCROLL_LIFE, dmg: e.dmg * 0.45, tick: 0, len: 120, who: h });
     } else {
       this.banner('山崩地裂', '#c8a070', 1400);
       this.shake(500, 0.012);
@@ -1636,8 +1703,126 @@ export class GameScene extends Phaser.Scene {
         }
         break;
       }
+      case 'taotie': {
+        // 张口吸气：把人往嘴边拖，附近的灵气珠被它吞掉回血；吸完扑咬一口
+        if (e.belly?.length && e.belly.every((b) => !(b.w.seal && b.w.seal > 0))) this.spitSkills(e, false);
+        if (e.st === 0 && e.stT <= 0) {
+          e.st = 1;
+          e.stT = 1.8;
+          this.pull = { e, t: 1.8 };
+          this.addFx({ kind: 'vortex', x: e.x, y: e.y, r: 100, life: 1.8, ml: 1.8, color: 0x9a6ad0 });
+          this.snd('dash');
+        } else if (e.st === 1) {
+          vx = vy = 0;
+          for (const g of this.gems) {
+            if (g.dead || g.pull) continue;
+            const gx = e.x - g.x, gy = e.y - g.y, d = Math.hypot(gx, gy) || 1;
+            if (d > 110) continue;
+            if (d < e.r + 4) { g.dead = true; e.hp = Math.min(e.mhp, e.hp + e.mhp * 0.002); }
+            else { g.x += (gx / d) * 90 * dt; g.y += (gy / d) * 90 * dt; }
+          }
+          if (e.stT <= 0) { e.st = 2; e.stT = 0.45; e.cdx = nx; e.cdy = ny; this.snd('dash'); this.shake(120, 0.004); }
+        } else if (e.st === 2) {
+          vx = e.cdx * 150; vy = e.cdy * 150;
+          if (e.stT <= 0) { e.st = 0; e.stT = e.enraged ? 3 : 4.5; }
+        }
+        break;
+      }
+      case 'zhulong': {
+        // 在中距离盘旋，定时朝一名玩家喷出三道烛火；狂怒后身后拖着火
+        if (e.stT <= 0) {
+          e.stT = e.enraged ? 2.2 : 3.2;
+          const al = this.alive(), tg = al[(e.age * 5) % al.length | 0] ?? p;
+          const a0 = Math.atan2(tg.y - e.y, tg.x - e.x);
+          for (let i = -1; i <= 1; i++) this.hazards.push({ kind: 'beam', x: e.x, y: e.y, r: 8, delay: 0.9, life: 0, dmg: e.dmg, tick: 0, ang: a0 + i * 0.32, len: 210 });
+          this.snd('zap');
+        }
+        const ang = Math.atan2(-ny, -nx) - dt * 0.6, want = 90 + Math.sin(e.age) * 20;
+        vx = (p.x + Math.cos(ang) * want - e.x) * 2;
+        vy = (p.y + Math.sin(ang) * want - e.y) * 2;
+        const sp = Math.hypot(vx, vy), mx = e.spd * 1.4;
+        if (sp > mx) { vx *= mx / sp; vy *= mx / sp; }
+        e.poolT -= dt;
+        if (e.enraged && e.poolT <= 0) { e.poolT = 0.35; this.hazards.push({ kind: 'ember', x: e.x, y: e.y, r: 10, delay: 0, life: 3, dmg: e.dmg * 0.3, tick: 0 }); }
+        break;
+      }
+      case 'painter': {
+        // 泼墨瞬移到玩家身侧，再一笔扫过：墨痕落下后沿线留墨
+        if (e.stT <= 0) {
+          e.stT = e.enraged ? 2.6 : 3.6;
+          const al = this.alive(), tg = al[(e.age * 3) % al.length | 0] ?? p;
+          this.addFx({ kind: 'ink', x: e.x, y: e.y, r: 20, life: 0.6, ml: 0.6, color: 0x1a1a28 });
+          const a = R() * TAU;
+          e.x = tg.x + Math.cos(a) * 90;
+          e.y = tg.y + Math.sin(a) * 70;
+          this.addFx({ kind: 'ink', x: e.x, y: e.y, r: 24, life: 0.7, ml: 0.7, color: 0x1a1a28 });
+          const ang2 = Math.atan2(tg.y - e.y, tg.x - e.x);
+          this.hazards.push({ kind: 'beam', x: e.x, y: e.y, r: 9, delay: 1.0, life: 0, dmg: e.dmg, tick: 0, ang: ang2, len: 200, ink: true });
+          this.snd('dash');
+        }
+        vx *= 0.6; vy *= 0.6;
+        break;
+      }
     }
     return [vx, vy];
+  }
+
+  /** 饕餮吞天：每位玩家被吞掉一门等级最高的功法 15 秒 */
+  private devour(e: Enemy): void {
+    const belly: { h: Hero; w: SkillRt }[] = [];
+    for (const h of this.alive()) {
+      const cand = h.skills.filter((s) => !(s.seal && s.seal > 0));
+      if (!cand.length) continue;
+      const w = cand.reduce((a, b) => (b.l > a.l ? b : a));
+      w.seal = 15;
+      belly.push({ h, w });
+      this.addFx({ kind: 'beam', x: h.x, y: h.y, r: 4, life: 0.6, ml: 0.6, color: 0x9a6ad0, pts: [[e.x, e.y]] });
+      this.burst(h.x, h.y, 0xc8a0ff, 10, 60);
+      this.toast(`「${skillDef(w.id).name}」被饕餮吞进肚里！狠狠打它就能逼它吐出来`, 3400, h);
+    }
+    if (!belly.length) return;
+    e.belly = belly;
+    e.bellyDmg = 0;
+    e.label?.destroy();
+    e.label = this.add.text(0, 0, `腹中：${belly.map((b) => skillDef(b.w.id).name).join('、')}`, { fontFamily: 'system-ui, sans-serif', fontSize: '8px', color: '#e0c8ff', stroke: '#000000', strokeThickness: 2 })
+      .setOrigin(0.5, 1).setResolution(6).setDepth(1e6 - 1);
+  }
+
+  /** 吐出腹中功法；forced 表示是被打出来的，吐出的功法 8 秒内威力 ×1.5 */
+  private spitSkills(e: Enemy, forced: boolean): void {
+    for (const { h, w } of e.belly ?? []) {
+      w.seal = 0;
+      if (!forced) continue;
+      w.boost = 8;
+      w.cd = 0;
+      this.toast(`饕餮吐出了「${skillDef(w.id).name}」，8 秒内威力大增！`, 2600, h);
+      this.addFx({ kind: 'flashRing', x: h.x, y: h.y, r: 30, life: 0.4, ml: 0.4, color: 0xffe14a });
+    }
+    if (forced) { this.burst(e.x, e.y, 0xc8a0ff, 24, 100); this.snd('chest'); }
+    e.belly = [];
+    e.label?.destroy();
+    e.label = undefined;
+  }
+
+  /** 烛龙入夜：所有人只看得见身边一圈；0 表示立刻天亮 */
+  private night(sec: number): void {
+    this.nightT = sec;
+    this.nightMax = Math.max(1, sec);
+    this.emberT = 0.5;
+    this.ev(['nt', sec]);
+  }
+
+  /** 入夜期间，每个人 3 秒前走过的位置燃起烛火 */
+  private tickNight(dt: number): void {
+    if (this.nightT <= 0) return;
+    this.nightT -= dt;
+    this.emberT -= dt;
+    if (this.emberT > 0) return;
+    this.emberT = 0.25;
+    for (const h of this.alive()) {
+      const old = h.trail[0];
+      if (old && h.trail.length >= 12) this.hazards.push({ kind: 'ember', x: old[0], y: old[1], r: 10, delay: 0.5, life: 3, dmg: this.nightDmg, tick: 0 });
+    }
   }
 
   private shoot(x: number, y: number, ang: number, speed: number, dmg: number, tex: 'ebolt' | 'foxfire'): void {
@@ -1651,6 +1836,18 @@ export class GameScene extends Phaser.Scene {
       if (h.d0 === undefined) h.d0 = h.delay;
       if (h.follow && !h.follow.dead && h.delay > 0) { h.x = h.follow.x; h.y = h.follow.y; }
       if (h.kind === 'zone') continue;
+      if (h.kind === 'scroll') {
+        // 江山入画：墨圈越收越小，圈外的留白每 0.5 秒伤一次
+        if (h.delay > 0) { h.delay -= dt; continue; }
+        h.life -= dt;
+        h.r = Math.max(44, h.len! * (0.4 + (0.6 * h.life) / SCROLL_LIFE));
+        h.tick -= dt;
+        if (h.tick <= 0) {
+          h.tick = 0.5;
+          for (const p of h.who ? [h.who] : heroes) if (!p.down && (p.x - h.x) ** 2 + ((p.y - h.y) * 1.25) ** 2 > h.r * h.r) this.hurtPlayer(p, h.dmg);
+        }
+        continue;
+      }
       const inside = (p: Hero) => {
         if (h.kind !== 'beam') return (h.x - p.x) ** 2 + ((h.y - p.y) * 1.25) ** 2 < h.r * h.r;
         const ux = Math.cos(h.ang!), uy = Math.sin(h.ang!), px = p.x - h.x, py = p.y - h.y;
@@ -1659,9 +1856,15 @@ export class GameScene extends Phaser.Scene {
       };
       if (h.delay > 0) {
         h.delay -= dt;
-        if (h.delay <= 0 && h.kind !== 'pool') {
+        if (h.delay <= 0 && !LINGER.has(h.kind)) {
           for (const p of heroes) if (inside(p)) { this.hurtPlayer(p, h.dmg); if (this.event?.kind === 'thunder' && h.kind === 'strike') this.event.hits++; }
-          if (h.kind === 'beam') { this.addFx({ kind: 'ring', x: h.x, y: h.y, r: 20, life: 0.3, ml: 0.3, color: 0xff3050 }); h.life = 0.3; h.delay = 0; this.snd('zap'); continue; }
+          if (h.kind === 'beam') {
+            this.addFx({ kind: 'ring', x: h.x, y: h.y, r: 20, life: 0.3, ml: 0.3, color: h.ink ? 0x1a1a28 : 0xff3050 });
+            h.life = 0.3; h.delay = 0;
+            this.snd('zap');
+            if (h.ink) for (let i = 1; i <= 5; i++) this.hazards.push({ kind: 'ink', x: h.x + Math.cos(h.ang!) * h.len! * (i / 5.5), y: h.y + Math.sin(h.ang!) * h.len! * (i / 5.5), r: 13, delay: 0, life: 5, dmg: h.dmg * 0.3, tick: 0.3 });
+            continue;
+          }
           if (h.kind === 'strike') {
             const pts: number[][] = [];
             let cx = h.x;
@@ -1674,7 +1877,7 @@ export class GameScene extends Phaser.Scene {
         }
       } else if (h.kind === 'beam') {
         h.life -= dt;
-      } else if (h.kind === 'pool') {
+      } else if (LINGER.has(h.kind)) {
         h.life -= dt;
         h.tick -= dt;
         if (h.tick <= 0) {
@@ -1704,6 +1907,8 @@ export class GameScene extends Phaser.Scene {
     const h = src.by, S = h.S;
     let m = S.might * soulMight(h), rm = 1;
     for (const t of src.tags) { m *= S.school[t]; rm *= e.resist[t] ?? 1; }
+    if (e.boss || e.elite) m *= S.eliteM;
+    if (e.vuln && e.vuln > 0) m *= 1.25;
     if (e.bossDef?.id === 'stoneGeneral' && e.armorT <= 0) rm *= 0.2;
     const crit = R() < S.crit;
     let d = Math.max(1, Math.round(base * m * rm * (0.9 + R() * 0.2) * (crit ? S.critM : 1)));
@@ -1721,6 +1926,10 @@ export class GameScene extends Phaser.Scene {
     const tg = src.tags.length ? src.tags : ['other'];
     for (const t of tg) h.dmgSchool[t] = (h.dmgSchool[t] ?? 0) + dealt / tg.length;
     e.hp -= d;
+    if (e.belly?.length) {
+      e.bellyDmg = (e.bellyDmg ?? 0) + d;
+      if (e.bellyDmg >= e.mhp * 0.12) this.spitSkills(e, true);
+    }
     if (e.boss && !e.phased && e.hp > 0 && e.hp < e.mhp * 0.5) this.bossPhase(e);
     if (e.affixes.includes('berserk') && !e.berserk && e.hp < e.mhp * 0.5) { e.berserk = true; e.dmg *= 1.5; }
     e.flash = 0.08;
@@ -1742,6 +1951,7 @@ export class GameScene extends Phaser.Scene {
     e.dead = true;
     this.kills++;
     const h = src.by;
+    h.heat = Math.min(60, h.heat + 1);
     this.karmaKill(h, e);
     h.ult = Math.min(this.ultNeed(h), h.ult + (e.boss ? 40 : e.elite ? 8 : 1));
     if (e.boss || e.elite) for (const o of this.heroes) if (o !== h) o.ult = Math.min(this.ultNeed(o), o.ult + (e.boss ? 40 : 8));
@@ -1771,6 +1981,12 @@ export class GameScene extends Phaser.Scene {
       for (let i = 0; i < 3; i++) this.spawn(key, 0, 0, { x: e.x + (R() - 0.5) * 16, y: e.y + (R() - 0.5) * 16 }, 3);
     }
     if (e.boss) {
+      if (e.belly?.length) this.spitSkills(e, true);
+      if (e.bossDef?.id === 'zhulong') this.night(0);
+      // 碎成光点、一道光柱冲天
+      this.addFx({ kind: 'pillar', x: e.x, y: e.y, r: 18, life: 1.1, ml: 1.1, color: hex(e.def.color) });
+      this.addFx({ kind: 'flashRing', x: e.x, y: e.y, r: 70, life: 0.6, ml: 0.6, color: 0xfff0a0 });
+      this.addFx({ kind: 'flashRing', x: e.x, y: e.y, r: 120, life: 0.9, ml: 0.9, color: hex(e.def.color) });
       this.stop = 0.25;
       this.shake(500, 0.015);
       this.flash(300, 255, 220, 160);
@@ -1789,6 +2005,12 @@ export class GameScene extends Phaser.Scene {
 
   private hurtPlayer(p: Hero, dmg: number): void {
     if (p.inv > 0 || p.down || this.state !== 'play' || DEBUG) return;
+    if (p.S.dodge && R() < p.S.dodge) {
+      p.inv = 0.5;
+      this.addFx({ kind: 'flashRing', x: p.x, y: p.y, r: 16, life: 0.25, ml: 0.25, color: 0xc8a8ff });
+      this.burst(p.x, p.y, 0xc8a8ff, 5, 40);
+      return;
+    }
     if (p.shieldN > 0) {
       p.shieldN--;
       p.inv = 0.5;
@@ -1808,6 +2030,17 @@ export class GameScene extends Phaser.Scene {
     this.burst(p.x, p.y, 0xff4d5e, 8, 50);
     if (p.tier.body >= 3) this.shockwave(p, p.x, p.y, 40, 10 + 3 * this.team.level, 3, ['body'], true);
     if (p.hp > 0) return;
+    if (p.S.rebirth && p.rebirthT <= 0) {
+      const l = p.S.rebirth;
+      p.rebirthT = 150 - 15 * l;
+      p.hp = p.mhp * (0.2 + 0.1 * l);
+      p.inv = 2;
+      this.banner('涅槃 · 浴火重生', '#ff8a3d', 2200, p);
+      this.addFx({ kind: 'pillar', x: p.x, y: p.y, r: 16, life: 0.9, ml: 0.9, color: 0xff8a3d });
+      this.explode(p, p.x, p.y, 70, 60 + 12 * this.team.level, true);
+      this.snd('ult', p);
+      return;
+    }
     if (p.revives > 0) {
       p.revives--;
       p.hp = p.mhp * 0.6;
@@ -1915,7 +2148,14 @@ export class GameScene extends Phaser.Scene {
   private updateSkills(p: Hero, dt: number): void {
     const S = p.S, T = p.tier;
     for (const w of p.skills) {
+      if (w.seal && w.seal > 0) {
+        // 被饕餮吞下：这门功法暂时不发动，绕身飞剑也收起来
+        w.seal -= dt;
+        if (w.orbs.length) { for (const o of w.orbs) this.pool.put(o); w.orbs = []; }
+        continue;
+      }
       const st = this.skillStats(w.id, w.l, w.evo);
+      if (w.boost && w.boost > 0) { w.boost -= dt; st.dmg = (st.dmg ?? 0) * 1.5; }
       w.cd -= dt;
       switch (w.id) {
         case 'flyingSword': {
@@ -1997,6 +2237,31 @@ export class GameScene extends Phaser.Scene {
           if (p.duals.has('swordBody')) for (let i = 0; i < 8; i++) this.fireQi(p, p.x, p.y, (i * TAU) / 8, st.dmg! * 0.6, 3, true);
           break;
         }
+        case 'swordRain': {
+          if (w.cd > 0) break;
+          const tg = this.randomVisible(p);
+          if (!tg) break;
+          w.cd = st.cd! * S.cd;
+          const n = Math.min(16, st.cnt! + S.multi + (T.sword >= 1 ? 1 : 0));
+          for (let i = 0; i < n; i++) {
+            const a = R() * TAU, d = R() * 28;
+            this.rainSword(p, null, tg.x + Math.cos(a) * d, tg.y + Math.sin(a) * d * 0.8, st.dmg!, st.r! * S.area, i * 0.06, 1);
+          }
+          this.snd('qi');
+          break;
+        }
+        case 'thunderOrb': {
+          if (w.cd > 0) break;
+          if (!this.nearest(p.x, p.y, 160)) break;
+          w.cd = st.cd! * S.cd;
+          const n = st.cnt! + Math.floor(S.multi / 2);
+          for (let i = 0; i < n; i++) this.spawnOrb(p, w, st.dur! * (T.array >= 2 ? 1.2 : 1), (i * TAU) / n);
+          this.snd('zap');
+          break;
+        }
+        case 'shadowStep':
+          this.trailCast(p, w, st);
+          break;
         case 'bloodNova':
         case 'goldenBell': {
           if (w.cd > 0) break;
@@ -2140,6 +2405,32 @@ export class GameScene extends Phaser.Scene {
         this.snd('boom');
         break;
       }
+      case 'rain': {
+        if (w.cd > 0) break;
+        const tg = this.randomVisible(p);
+        if (!tg) break;
+        w.cd = st.cd! * S.cd;
+        // 每柄剑都发动行气与收势，所以比原版少落几柄
+        const n = Math.min(6, Math.ceil((st.cnt ?? 3) / 2) + Math.floor(S.multi / 2));
+        for (let i = 0; i < n; i++) {
+          const a = R() * TAU, d = R() * 26;
+          this.rainSword(p, w, tg.x + Math.cos(a) * d, tg.y + Math.sin(a) * d * 0.8, st.dmg!, (st.r ?? 12) * S.area, i * 0.07, 0.8);
+        }
+        this.snd('qi');
+        break;
+      }
+      case 'drift': {
+        if (w.cd > 0) break;
+        if (!this.nearest(p.x, p.y, 160)) break;
+        w.cd = st.cd! * S.cd;
+        const n = (st.cnt ?? 1) + Math.floor(S.multi / 3);
+        for (let i = 0; i < n; i++) this.spawnOrb(p, w, st.dur ?? 3, (i * TAU) / n);
+        this.snd('zap');
+        break;
+      }
+      case 'trail':
+        this.trailCast(p, w, st);
+        break;
     }
   }
 
@@ -2163,6 +2454,14 @@ export class GameScene extends Phaser.Scene {
         this.query(x, y, st.fr, (t) => hitAt(t, dmg * 0.8));
         if (!e) this.fusedEnd(p, w, st, null, x, y, mul, 1);
         else this.fusedEnd(p, w, st, e, x, y, mul, 1);
+        return;
+      }
+      case 'magnet': {
+        // 摄引：先把周围妖怪吸过来，再打、再收势，收势就能吃到一整团
+        this.addFx({ kind: 'vortex', x, y, r: st.fr, life: 0.4, ml: 0.4, color: 0xb48cff });
+        this.query(x, y, st.fr, (t) => { if (!t.boss) { t.x += (x - t.x) * 0.55; t.y += (y - t.y) * 0.55; } });
+        hitAt(e, dmg);
+        this.fusedEnd(p, w, st, e, x, y, mul, 1);
         return;
       }
       default:
@@ -2203,6 +2502,27 @@ export class GameScene extends Phaser.Scene {
         for (let i = 0; i < 3; i++) this.fireQi(p, x, y, ang + (i - 1) * 0.7, dmg * 0.45, 1, true);
         this.burst(x, y, 0xff8a3d, 6, 60);
         break;
+      case 'scatter':
+        for (let i = 0; i < 2; i++) {
+          const t = this.nearest(x + (R() - 0.5) * 50, y + (R() - 0.5) * 40, 50, e ? new Set([e]) : undefined);
+          const tx = t ? t.x : x + (R() - 0.5) * 50, ty = t ? t.y : y + (R() - 0.5) * 40;
+          this.rainSword(p, w, tx, ty, dmg * 0.5, 8, 0.12 + i * 0.08, mul * 0.5, true);
+        }
+        break;
+      case 'fork': {
+        const ox = -Math.sin(ang) * 26, oy = Math.cos(ang) * 26;
+        for (const sg of [1, -1]) {
+          const fx = x + ox * sg, fy = y + oy * sg * 0.8;
+          this.time.delayedCall(140, () => {
+            if (this.state === 'over') return;
+            this.addFx({ kind: 'ring', x: fx, y: fy, r: 12, life: 0.25, ml: 0.25, color: 0xa080ff });
+            const t = this.nearest(fx, fy, 16);
+            hitAt(t, dmg * 0.5);
+            this.fusedEnd(p, w, st, t, fx, fy, mul * 0.5, 0.8);
+          });
+        }
+        break;
+      }
       case 'dot':
         if (!e) break;
         for (let i = 1; i <= 3; i++) {
@@ -2255,7 +2575,125 @@ export class GameScene extends Phaser.Scene {
       case 'quake':
         this.shockwave(p, x, y, r, dmg * 0.6, 2.6, ['body'], true);
         break;
+      case 'pin':
+        if (!e || e.dead) break;
+        if (e.boss) { e.cc = Math.max(e.cc ?? 0, 0.8); e.ccK = 0.5; }
+        else e.stun = Math.max(e.stun ?? 0, 0.8);
+        this.addFx({ kind: 'ring', x: e.x, y: e.y, r: 7, life: 0.3, ml: 0.3, color: 0x4fd6e0 });
+        break;
+      case 'shock':
+        this.addFx({ kind: 'ring', x, y, r: Math.max(10, r), life: 0.3, ml: 0.3, color: 0xb48cff });
+        this.query(x, y, Math.max(10, r), (t) => { t.vuln = 2; t.cc = Math.max(t.cc ?? 0, 2); t.ccK = Math.min(t.ccK ?? 1, 0.6); });
+        break;
+      case 'mend':
+        this.heal(p, 0.6 + 0.05 * this.team.level, 3);
+        if (R() < 0.5) this.particle(p.x, p.y - 4, 0x7fffa0, (R() - 0.5) * 20, -30, 0.5);
+        break;
     }
+  }
+
+  // ---------------------------------------------------------------- 新功法：天剑雨 / 紫霄雷珠 / 疾影步
+  /** 一柄从天而降的剑。rt 为空是原版天剑雨，否则落地按自创功法发动 */
+  private rainSword(by: Hero, rt: SkillRt | null, tx: number, ty: number, dmg: number, r: number, delay: number, mul: number, noFlow = false): void {
+    const img = this.pool.get('sword0').setRotation(Math.PI - 0.18).setDepth(ty + 100).setScale(noFlow ? 0.8 : 1.1);
+    if (rt) img.setTint(0xffe0a0);
+    const h = 90 + delay * 380;
+    this.projs.push({ kind: 'rain', img, x: tx - h * 0.18, y: ty - h, vx: 0.18 * 380, vy: 380, life: 3, dmg, pierce: 0, hit: new Set(), tags: ['sword', 'array'], tx, ty, r, by, rt: rt ?? undefined, mul, noFlow });
+  }
+
+  private rainLand(pr: Proj): void {
+    const { tx: x, ty: y, by } = pr;
+    if (pr.rt) {
+      const w = pr.rt, st = this.skillStats(w.id, w.l) as Stats & { er: number; fr: number };
+      const e = this.nearest(x, y, pr.r + 4);
+      if (pr.noFlow) {
+        if (e) this.hurt(e, pr.dmg, { by, tags: this.fusedTags(w), x, y: y - 6, kb: 0.5 });
+        this.fusedEnd(by, w, st, e, x, y, pr.mul ?? 0.5, 0.7);
+      } else this.fusedImpact(by, w, st, e, x, y, pr.mul ?? 1, Math.PI / 2);
+    } else this.query(x, y, pr.r, (e) => this.hurt(e, pr.dmg, { by, tags: pr.tags, x, y: y - 6, kb: 0.5 }));
+    this.addFx({ kind: 'ring', x, y, r: pr.r, life: 0.22, ml: 0.22, color: pr.rt ? 0xffe0a0 : 0x4fd6e0 });
+    if (R() < 0.5) this.burst(x, y, 0xe8ffff, 3, 40);
+  }
+
+  private spawnOrb(by: Hero, w: SkillRt, life: number, a: number): void {
+    if (this.torbs.filter((o) => o.by === by).length >= 8) return;
+    const img = this.pool.get('torb0').setDepth(1e5 - 2).setScale(1.2);
+    if (w.fz) img.setTint(0xffe0a0);
+    this.torbs.push({ by, w, img, x: by.x + Math.cos(a) * 10, y: by.y + Math.sin(a) * 8 - 6, life, tick: 0.15, ext: 0 });
+  }
+
+  /** 雷珠缓缓飘向最近的妖怪；每 0.35 秒电击身边最多 3 只；自创版每 0.7 秒挑一只发动行气与收势 */
+  private updateOrbs(dt: number): void {
+    if (!this.torbs.length) return;
+    for (const o of this.torbs) {
+      o.life -= dt;
+      const tg = this.nearest(o.x, o.y, 160);
+      if (tg) {
+        const dx = tg.x - o.x, dy = tg.y - o.y, d = Math.hypot(dx, dy) || 1;
+        if (d > 8) { o.x += (dx / d) * 36 * dt; o.y += (dy / d) * 36 * dt; }
+      }
+      o.img.setTexture('torb' + (Math.floor(this.t * 10 + o.x) % 2)).setPosition(Math.round(o.x), Math.round(o.y + Math.sin(this.t * 5 + o.x) * 2));
+      o.tick -= dt;
+      o.ext -= dt;
+      if (o.tick > 0 || o.life <= 0) continue;
+      o.tick = 0.35;
+      const st = this.skillStats(o.w.id, o.w.l, o.w.evo), by = o.by;
+      const r = (st.r ?? 36) * by.S.area;
+      const hits: Enemy[] = [];
+      this.query(o.x, o.y, r, (e) => { if (hits.length < 3) hits.push(e); });
+      if (!hits.length) continue;
+      const tags: School[] = o.w.fz ? this.fusedTags(o.w) : ['thunder'];
+      for (const e of hits) {
+        this.addFx({ kind: 'bolt', x: o.x, y: o.y, r: 0, life: 0.12, ml: 0.12, color: 0xb48cff, pts: [[o.x, o.y], [(o.x + e.x) / 2 + (R() - 0.5) * 8, (o.y + e.y) / 2 + (R() - 0.5) * 8], [e.x, e.y]] });
+        this.hurt(e, st.dmg! * (o.w.fz ? 0.5 : 1), { by, tags, x: o.x, y: o.y, kb: 0.2 });
+      }
+      if (o.w.fz && o.ext <= 0) {
+        o.ext = 0.7;
+        const e = hits[0];
+        if (!e.dead) this.fusedImpact(by, o.w, st as Stats & { er: number; fr: number }, e, e.x, e.y, 1, Math.atan2(e.y - o.y, e.x - o.x));
+      }
+      this.snd('zap');
+    }
+    if (this.torbs.some((o) => o.life <= 0)) this.torbs = this.torbs.filter((o) => { if (o.life <= 0) { this.burst(o.x, o.y, 0xb48cff, 5, 50); this.pool.put(o.img); } return o.life > 0; });
+  }
+
+  /** 疾影步：每走一段路留下一道残影；站定不动不留影 */
+  private trailCast(p: Hero, w: SkillRt, st: Stats): void {
+    if (w.lx === undefined || w.ly === undefined) { w.lx = p.x; w.ly = p.y; }
+    const d = Math.hypot(p.x - w.lx, p.y - w.ly);
+    w.lx = p.x; w.ly = p.y;
+    w.dist = (w.dist ?? 0) + Math.min(d, 20);
+    if (w.cd > 0 || w.dist < 26) return;
+    w.cd = st.cd! * p.S.cd;
+    w.dist = 0;
+    if (this.shades.filter((s) => s.by === p).length >= 12) return;
+    const img = this.pool.get('hero' + (Math.floor(p.anim) % 2)).setTint(w.fz ? 0xffd0a0 : 0xa080ff).setAlpha(0.6).setFlipX(p.face < 0).setDepth(p.y + 7);
+    img.setPosition(Math.round(p.x), Math.round(p.y));
+    this.shades.push({ by: p, w, img, x: p.x, y: p.y, t: 0.55, mul: 1 });
+  }
+
+  private updateShades(dt: number): void {
+    if (!this.shades.length) return;
+    for (const s of this.shades) {
+      s.t -= dt;
+      s.img.setAlpha(Math.max(0.15, s.t));
+      if (s.t > 0) continue;
+      this.pool.put(s.img);
+      const w = s.w, by = s.by;
+      if (by.down) continue;
+      const st = this.skillStats(w.id, w.l, w.evo);
+      if (w.boost && w.boost > 0) st.dmg = (st.dmg ?? 0) * 1.5;
+      const r = (st.r ?? 26) * by.S.area;
+      this.burst(s.x, s.y, w.fz ? 0xffd0a0 : 0xa080ff, 6, 60);
+      if (w.fz) {
+        const e = this.nearest(s.x, s.y, r);
+        this.fusedImpact(by, w, st as Stats & { er: number; fr: number }, e, e ? e.x : s.x, e ? e.y : s.y, s.mul, e ? Math.atan2(e.y - s.y, e.x - s.x) : R() * TAU);
+      } else {
+        this.addFx({ kind: 'ring', x: s.x, y: s.y, r, life: 0.3, ml: 0.3, color: 0xa080ff });
+        this.query(s.x, s.y, r, (e) => this.hurt(e, st.dmg!, { by, tags: ['body'], x: s.x, y: s.y, kb: 1.6 }));
+      }
+    }
+    this.shades = this.shades.filter((s) => s.t > 0);
   }
 
   private updatePatches(p: Hero, dt: number): void {
@@ -2299,6 +2737,9 @@ export class GameScene extends Phaser.Scene {
           pr.onHit?.(e);
         });
         if (pr.pierce <= 0) pr.life = 0;
+      } else if (pr.kind === 'rain') {
+        pr.img.setDepth(pr.ty + 100);
+        if (pr.y >= pr.ty) { pr.life = 0; this.rainLand(pr); }
       } else if (pr.kind === 'fz') {
         const w = pr.rt!, st = this.skillStats(w.id, w.l) as Stats & { er: number; fr: number };
         if (pr.lob) {
@@ -2916,7 +3357,7 @@ export class GameScene extends Phaser.Scene {
 
     const S = h.S;
     S.might = (1 + 0.1 * P('swordHeart')) * (1 + 0.03 * h.insight);
-    const crit = 0.05 + 0.06 * P('thunderRoot') + (tier.thunder >= 2 ? 0.1 : 0);
+    const crit = 0.05 + 0.06 * P('thunderRoot') + 0.03 * P('heavenEye') + (tier.thunder >= 2 ? 0.1 : 0);
     S.crit = Math.min(0.6, crit);
     S.critM = 1.8 + 0.1 * P('thunderRoot') + Math.max(0, crit - 0.6) * 1.5;
     S.area = (1 + 0.1 * P('fireHeart')) * (tier.array >= 3 ? 1.15 : 1);
@@ -2938,6 +3379,9 @@ export class GameScene extends Phaser.Scene {
     S.regen += 0.4 * M('regen') + 0.3 * P('turtle') + (tier.body >= 1 ? 0.5 : 0);
     S.dr = Math.min(0.3, 0.06 * P('turtle'));
     S.steal = P('bloodRiver');
+    S.eliteM = 1 + 0.12 * P('heavenEye');
+    S.dodge = Math.min(0.4, 0.08 * P('mirageStep'));
+    S.rebirth = P('phoenixBlood');
     S.shieldMax = Math.ceil(P('gangQi') / 2) + M('guard');
     S.shieldCd = P('gangQi') ? Math.max(4, 10 - 1.2 * P('gangQi')) : 12;
     applySouls(S, h.souls);
@@ -3209,6 +3653,9 @@ export class GameScene extends Phaser.Scene {
     else for (const h of this.heroes) if (!h.down) { const [f, st, rt] = medRow(h.med); drawMed(u, o, h.x, h.y, f, st, rt, tnow, puff); }
     // hazards: pools and telegraphs
     const now = this.time.now / 1000;
+    // 江山入画只给离自己最近的那幅画卷铺留白，免得两幅互相盖住
+    let myScroll: Hazard | null = null;
+    for (const h of this.hazards) if (h.kind === 'scroll' && h.delay <= 0 && (!myScroll || (h.x - p.x) ** 2 + (h.y - p.y) ** 2 < (myScroll.x - p.x) ** 2 + (myScroll.y - p.y) ** 2)) myScroll = h;
     for (const h of this.hazards) {
       const w = h.r * 2, hh = h.r * 1.6;
       if (h.kind === 'pool') {
@@ -3224,6 +3671,32 @@ export class GameScene extends Phaser.Scene {
           const a = now * 0.8 + (i * TAU) / 8;
           u.fillStyle(0xf0c060, 0.8).fillRect(Math.round(h.x + Math.cos(a) * h.r), Math.round(h.y + Math.sin(a) * h.r * 0.8), 2, 2);
         }
+      } else if (h.kind === 'ember') {
+        if (h.delay > 0) u.lineStyle(1, 0xff8a3d, 0.6).strokeEllipse(h.x, h.y, w, hh);
+        else {
+          const a = Math.min(1, h.life / 0.8), fl = 0.75 + 0.25 * Math.sin(now * 18 + h.x);
+          u.fillStyle(0xff5a1a, 0.38 * a).fillEllipse(h.x, h.y, w, hh);
+          u.fillStyle(0xffd060, 0.6 * a * fl).fillEllipse(h.x, h.y - 1, w * 0.45, hh * 0.45);
+          o.fillStyle(0xffe080, 0.8 * a * fl).fillRect(Math.round(h.x), Math.round(h.y - 4 - fl * 2), 1, 3);
+        }
+      } else if (h.kind === 'ink') {
+        const a = Math.min(1, h.life / 1.2);
+        u.fillStyle(0x1a1a28, 0.5 * a).fillEllipse(h.x, h.y, w, hh);
+        u.fillStyle(0x3a3a52, 0.45 * a).fillEllipse(h.x + 2, h.y - 1, w * 0.5, hh * 0.5);
+      } else if (h.kind === 'scroll') {
+        if (h.delay > 0) {
+          const blink = 0.5 + 0.5 * Math.sin(now * 20);
+          u.lineStyle(3, 0x1a1a28, 0.35 + 0.45 * blink).strokeEllipse(h.x, h.y, w, hh);
+        } else {
+          // 圈外留白：一圈很宽的宣纸色描边盖住画面；圈上是墨笔
+          if (h === myScroll) this.darkRing(o, h.x, h.y, h.r, 900, 0xf4f0e6, 0.45, 0.8);
+          o.lineStyle(5, 0x1a1a28, 0.8).strokeEllipse(h.x, h.y, w, hh);
+          o.lineStyle(2, 0x4a4a60, 0.6).strokeEllipse(h.x, h.y, w - 6, hh - 5);
+          for (let i = 0; i < 12; i++) {
+            const a = (i * TAU) / 12 + Math.sin(i * 7.3) * 0.2;
+            o.fillStyle(0x1a1a28, 0.75).fillCircle(h.x + Math.cos(a) * h.r, h.y + Math.sin(a) * h.r * 0.8, 2 + (i % 3));
+          }
+        }
       } else if (h.kind === 'beam') {
         const ex = h.x + Math.cos(h.ang!) * h.len!, ey = h.y + Math.sin(h.ang!) * h.len!;
         if (h.delay > 0) {
@@ -3232,8 +3705,8 @@ export class GameScene extends Phaser.Scene {
           u.lineStyle(1, 0xff4060, 0.5 + 0.5 * blink).lineBetween(h.x, h.y, ex, ey);
         } else {
           const a = Math.max(0, h.life / 0.3);
-          o.lineStyle(h.r * 2, 0xff2040, 0.55 * a).lineBetween(h.x, h.y, ex, ey);
-          o.lineStyle(h.r * 0.8, 0xffd0d8, 0.9 * a).lineBetween(h.x, h.y, ex, ey);
+          o.lineStyle(h.r * 2, h.ink ? 0x1a1a28 : 0xff2040, 0.55 * a).lineBetween(h.x, h.y, ex, ey);
+          o.lineStyle(h.r * 0.8, h.ink ? 0x4a4a60 : 0xffd0d8, 0.9 * a).lineBetween(h.x, h.y, ex, ey);
         }
       } else if (h.delay > 0) {
         const k = Math.max(0, 1 - h.delay / Math.min(1.4, Math.max(0.01, h.d0 ?? 1)));
@@ -3262,6 +3735,36 @@ export class GameScene extends Phaser.Scene {
         const [x2, y2] = f.pts![0];
         o.lineStyle(f.r * 2 * (0.4 + 0.6 * k), f.color, 0.8 * k).lineBetween(f.x, f.y, x2, y2);
         o.lineStyle(Math.max(1, f.r * 0.35 * k), 0xfff4e0, 0.8 * k).lineBetween(f.x, f.y, x2, y2);
+      } else if (f.kind === 'vortex') {
+        // 三条旋臂往里卷
+        const rot = (1 - k) * 9 * (f.ml > 1 ? 2 : 1);
+        u.fillStyle(f.color, 0.18 * k).fillEllipse(f.x, f.y, f.r * 2, f.r * 1.6);
+        for (let i = 0; i < 3; i++) {
+          o.lineStyle(2, f.color, 0.75 * Math.min(1, k * 2));
+          o.beginPath();
+          for (let j = 0; j <= 10; j++) {
+            const rr = f.r * (1 - j / 11), a = rot + (i * TAU) / 3 + j * 0.45;
+            const px = f.x + Math.cos(a) * rr, py = f.y + Math.sin(a) * rr * 0.8;
+            if (j) o.lineTo(px, py); else o.moveTo(px, py);
+          }
+          o.strokePath();
+        }
+        o.fillStyle(0x1a0a2a, 0.5 * k).fillCircle(f.x, f.y, 4 + 3 * k);
+      } else if (f.kind === 'ink') {
+        // 泼墨：一团墨迹溅开，四周甩出墨点
+        const r = f.r * (1 - k * k * 0.5);
+        o.fillStyle(f.color, 0.75 * k).fillEllipse(f.x, f.y, r * 2, r * 1.6);
+        o.fillStyle(0x3a3a52, 0.5 * k).fillEllipse(f.x - r * 0.2, f.y - r * 0.15, r, r * 0.8);
+        for (let i = 0; i < 7; i++) {
+          const a = i * 0.9 + f.x * 0.01, d = r * (1.05 + 0.25 * Math.sin(i * 3.1));
+          o.fillCircle(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.8, 1.5 + (i % 3));
+        }
+      } else if (f.kind === 'pillar') {
+        // 光柱冲天
+        const wv = f.r * (0.4 + 0.6 * k), hgt = 220 * (1.2 - k * 0.2);
+        o.fillStyle(f.color, 0.35 * k).fillRect(f.x - wv, f.y - hgt, wv * 2, hgt);
+        o.fillStyle(0xffffff, 0.6 * k).fillRect(f.x - wv * 0.3, f.y - hgt, wv * 0.6, hgt);
+        o.fillStyle(f.color, 0.4 * k).fillEllipse(f.x, f.y, wv * 4, wv * 1.6);
       } else if (f.kind === 'flashRing') {
         const r = f.r * (1 - k);
         o.lineStyle(3, f.color, k).strokeCircle(f.x, f.y, r);
@@ -3329,10 +3832,40 @@ export class GameScene extends Phaser.Scene {
       }
     } else this.mateTag?.setVisible(false);
 
+    // 烛龙入夜：只看得见身边一圈
+    if (this.role === 'guest' && this.nightT > 0) this.nightT -= dt;
+    if (this.nightT > 0 && this.state !== 'over') {
+      const k = Math.min(1, this.nightT / 0.6, (this.nightMax - this.nightT) / 0.6);
+      const v = this.cameras.main.worldView, R0 = 66, far = Math.hypot(v.width, v.height);
+      this.darkRing(o, p.x, p.y, R0 + 12, far, 0x140a24, 0.8 * k);
+      this.darkRing(o, p.x, p.y, R0, R0 + 12, 0x140a24, 0.45 * k);
+      o.lineStyle(1, 0xffb060, 0.35 * k).strokeCircle(p.x, p.y, R0 - 1);
+    }
+    // 连杀剑意：杀得够快，画面四周亮起金色剑意
+    const heat = this.role === 'guest' ? this.gHead?.hud[13] ?? 0 : p.heat;
+    if (this.state === 'play' && heat >= 30) {
+      const v = this.cameras.main.worldView, k = Math.min(1, (heat - 30) / 25), pulse = 0.5 + 0.5 * Math.sin(this.time.now / 120);
+      o.lineStyle(5, 0xffd24a, (0.18 + 0.22 * pulse) * k + 0.1).strokeRect(v.x + 2.5, v.y + 2.5, v.width - 5, v.height - 5);
+      o.lineStyle(1, 0xfff6c4, 0.5 * k).strokeRect(v.x + 6, v.y + 6, v.width - 12, v.height - 12);
+      for (const [cx, cy, sx, sy] of [[v.x + 6, v.y + 6, 1, 1], [v.right - 6, v.y + 6, -1, 1], [v.x + 6, v.bottom - 6, 1, -1], [v.right - 6, v.bottom - 6, -1, -1]])
+        o.lineStyle(2, 0xffe14a, 0.7 * k).lineBetween(cx, cy, cx + sx * 14, cy + sy * 14);
+    }
     // low health vignette
     if (this.state === 'play' && p.hp < p.mhp * 0.3 && !p.down) {
       const v = this.cameras.main.worldView;
       o.lineStyle(6, 0xff2030, 0.25 + 0.15 * Math.sin(this.t * 8)).strokeRect(v.x + 3, v.y + 3, v.width - 6, v.height - 6);
+    }
+  }
+
+  /** 圆环：r0 到 r1 之间填满。粗描边在 WebGL 下接缝会漏线，所以用三角形拼 */
+  private darkRing(g: Phaser.GameObjects.Graphics, x: number, y: number, r0: number, r1: number, color: number, alpha: number, ky = 1): void {
+    const n = 40;
+    g.fillStyle(color, alpha);
+    for (let i = 0; i < n; i++) {
+      const a = (i * TAU) / n, b = ((i + 1) * TAU) / n;
+      const c0 = Math.cos(a), s0 = Math.sin(a) * ky, c1 = Math.cos(b), s1 = Math.sin(b) * ky;
+      g.fillTriangle(x + c0 * r0, y + s0 * r0, x + c0 * r1, y + s0 * r1, x + c1 * r1, y + s1 * r1);
+      g.fillTriangle(x + c0 * r0, y + s0 * r0, x + c1 * r1, y + s1 * r1, x + c1 * r0, y + s1 * r0);
     }
   }
 
