@@ -1,5 +1,5 @@
 // 双人联机大厅：建房（得到 4 位房间码）或输入房间码加入。
-import { COOP_SERVER, Link, setLink, getLink } from '../game/net';
+import { COOP_SERVER, Link, setLink, getLink, savedRoom } from '../game/net';
 import { loadMeta, type Meta } from '../game/meta';
 
 export interface LobbyHooks {
@@ -61,6 +61,15 @@ function back(): void {
   show('ov-start');
 }
 
+function hostRoom(l: Link): void {
+  body(`<p class="sub">房间码</p><div id="coop-code">${l.code}</div>
+    <p class="sub">地图：${hooks?.mapName() ?? ''}</p>
+    <div class="row"><button id="coop-cancel">解散</button><button id="coop-go" class="big" ${l.peer && l.hello ? '' : 'disabled'}>开始同修</button></div>`);
+  $('coop-cancel').onclick = () => { l.send({ t: 'bye' }); setLink(null); home(); };
+  $('coop-go').onclick = () => { if (getLink()?.hello) hooks?.onHostStart(); };
+  msg(l.peer ? (l.hello ? '队友已加入，可以开始了' : '队友正在加入…') : '把房间码告诉队友，等 Ta 加入…（切到别的 App 再回来，房间还在）');
+}
+
 async function host(): Promise<void> {
   msg('正在建房…');
   for (let i = 0; i < 4; i++) {
@@ -69,12 +78,7 @@ async function host(): Promise<void> {
     hooks?.onHost(l);
     try {
       await l.connect();
-      body(`<p class="sub">房间码</p><div id="coop-code">${l.code}</div>
-        <p class="sub">地图：${hooks?.mapName() ?? ''}</p>
-        <div class="row"><button id="coop-cancel">解散</button><button id="coop-go" class="big" disabled>开始同修</button></div>`);
-      $('coop-cancel').onclick = () => { l.send({ t: 'bye' }); setLink(null); home(); };
-      $('coop-go').onclick = () => { if (getLink()?.hello) hooks?.onHostStart(); };
-      msg('把房间码告诉队友，等 Ta 加入…');
+      hostRoom(l);
       return;
     } catch (e) {
       if ((e as Error).message !== 'taken') { setLink(null); msg('连不上联机服务，请检查网络后再试'); return; }
@@ -89,14 +93,6 @@ async function join(raw: string): Promise<void> {
   msg('正在加入…');
   const l = new Link('guest', code);
   setLink(l);
-  l.on({
-    msg: (m) => {
-      if (m.t === 'init') hooks?.onGuestInit(m as unknown as { map: string });
-      if (m.t === 'bye') { msg('房主解散了房间'); setLink(null); home(); }
-    },
-    peer: (here) => { if (!here) { msg('房主离开了房间'); setLink(null); home(); } },
-    state: (s) => { if (s === 'lost') { msg('联机断开了'); setLink(null); home(); } },
-  });
   try {
     await l.connect();
   } catch (e) {
@@ -105,11 +101,35 @@ async function join(raw: string): Promise<void> {
     msg(why === 'noroom' ? '没有这个房间，检查一下房间码' : why === 'full' ? '这个房间已经满了' : '连不上联机服务，请检查网络后再试');
     return;
   }
+  guestRoom(l);
+}
+
+/** guest: in the room, waiting for the host to start */
+function guestRoom(l: Link): void {
+  l.on({
+    msg: (m) => {
+      if (m.t === 'init') hooks?.onGuestInit(m as unknown as { map: string });
+      if (m.t === 'bye') { msg('房主解散了房间'); setLink(null); home(); }
+    },
+    peer: (here) => {
+      if (here) { sayHello(l); msg('等房主开始…'); }
+      else msg('房主暂时离开了，等 Ta 回来…');
+    },
+    state: (s) => {
+      if (s === 'reconnecting') msg('网络断了，正在重连…');
+      if (s === 'online') { sayHello(l); msg('等房主开始…'); }
+      if (s === 'lost') { msg('联机断开了'); setLink(null); home(); }
+    },
+  });
+  sayHello(l);
+  body(`<p class="sub">已加入房间</p><div id="coop-code">${l.code}</div><div class="row"><button id="coop-leave">离开</button></div>`);
+  $('coop-leave').onclick = () => { l.send({ t: 'bye' }); setLink(null); home(); };
+  msg(l.peer ? '等房主开始…' : '房主暂时离开了，等 Ta 回来…');
+}
+
+function sayHello(l: Link): void {
   const v = hooks?.view() ?? { w: 400, h: 220 };
   l.send({ t: 'hello', meta: hooks?.meta() ?? loadMeta(), vw: v.w, vh: v.h });
-  body(`<p class="sub">已加入房间</p><div id="coop-code">${code}</div><div class="row"><button id="coop-leave">离开</button></div>`);
-  $('coop-leave').onclick = () => { l.send({ t: 'bye' }); setLink(null); home(); };
-  msg('等房主开始…');
 }
 
 export const lobby = {
@@ -137,4 +157,29 @@ export const lobby = {
   },
 
   closeAll(): void { show(null); },
+
+  /** guest: back from a run to the waiting room (the host restarted their page) */
+  waitAsGuest(l: Link): void {
+    ensureDom();
+    guestRoom(l);
+    show('ov-coop');
+  },
+
+  /** after a reload or a long trip to another app: go back into the room this device was in */
+  restore(): void {
+    const r = savedRoom();
+    if (!r || getLink() || !COOP_SERVER) return;
+    ensureDom();
+    const l = new Link(r.role, r.code, r.token);
+    setLink(l);
+    if (r.role === 'host') hooks?.onHost(l);
+    show('ov-coop');
+    body(`<p class="sub">正在回到房间</p><div id="coop-code">${r.code}</div><div class="row"><button id="coop-cancel">不回了</button></div>`);
+    $('coop-cancel').onclick = () => { l.send({ t: 'bye' }); setLink(null); home(); };
+    msg('正在重连…');
+    l.connect().then(
+      () => { if (getLink() !== l) return; if (r.role === 'host') hostRoom(l); else guestRoom(l); },
+      () => { if (getLink() !== l) return; setLink(null); home(); msg('那个房间已经没有了'); },
+    );
+  },
 };
