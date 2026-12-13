@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GLYPHS, GLYPH_CHARS, SPRITES, paint, size } from './art';
+import { makeStageTextures } from './stageArt';
 
 // Builds every texture from the text pixel art, so the game ships with no image files.
 export class BootScene extends Phaser.Scene {
@@ -27,6 +28,7 @@ export class BootScene extends Phaser.Scene {
     this.textures.addCanvas('px', px);
 
     this.makeTile();
+    makeStageTextures(this);
     this.makeFont();
     this.scene.start('game');
   }
