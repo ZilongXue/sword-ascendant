@@ -113,6 +113,9 @@ interface Lm { def: LmDef; img: Img; x: number; y: number; beam?: Img; glow?: Im
 export class Stage {
   /** particle budget, 0.35..1; drops on its own when the frame rate sags */
   q = 1;
+  /** 简约模式: ground, props and landmarks only; set by the game from the player's settings */
+  lite = false;
+  private liteOn = false;
   name = '';
   ground = 'tile-qingyun';
   groundTint = 0xffffff;
@@ -262,6 +265,8 @@ export class Stage {
   // ---------------------------------------------------------------- frame
   update(dt: number, c: { t: number; heroes: { x: number; y: number }[]; level: number; boss: boolean; play: boolean }): void {
     if (!this.v) return;
+    if (this.lite) { this.liteFrame(dt); return; }
+    if (this.liteOn) this.liteOff();
     this.adapt();
     const cam = this.scene.cameras.main, v = cam.worldView;
     this.terrain.update(v);
@@ -402,6 +407,7 @@ export class Stage {
   }
 
   private add(w: string, tex: string, k: Part['k'], x: number, y: number, z: number, vx: number, vy: number, vz: number, tint: number, s: number): void {
+    if (this.lite) return;
     if (this.parts.length > 420 * this.q) return;
     const glow = k === 'rise' || k === 'wisp';
     const img = this.take(tex).setTint(tint).setScale(s).setDepth(glow ? D_GLOW + 1 : D_FX);
@@ -693,6 +699,37 @@ export class Stage {
       if (gone) { c.img.destroy(); c.sh?.destroy(); cs.splice(i, 1); continue; }
       c.img.setPosition(Math.round(c.x), Math.round(c.y - c.z));
     }
+  }
+
+  // ---------------------------------------------------------------- 简约模式
+  /** no weather, fog, light shafts, glows, critters or tint: the ground, props and landmarks stay */
+  private liteFrame(dt: number): void {
+    const v = this.scene.cameras.main.worldView;
+    this.terrain.update(v);
+    if (!this.liteOn) {
+      this.liteOn = true;
+      for (const f of this.fog) f.setVisible(false);
+      for (const b of this.beams) b.setVisible(false);
+      for (const s of this.shadows) s.img.setVisible(false);
+      for (const g of this.heroGlows) g.setVisible(false);
+      for (const c of this.critters) { c.img.destroy(); c.sh?.destroy(); }
+      this.critters = [];
+    }
+    this.light = 1;
+    this.tint.setVisible(false);
+    this.flashA = 0;
+    this.flashR.setVisible(false);
+    for (const g of this.glows.values()) g.img.setVisible(false);
+    this.landmarks(dt, v, [], 0);
+    for (const l of this.lms.values()) { l.beam?.setVisible(false); l.glow?.setVisible(false); }
+    this.stepParts(dt, v);
+    for (let i = this.texts.length - 1; i >= 0; i--) { this.texts[i].t.destroy(); this.texts.splice(i, 1); }
+  }
+
+  private liteOff(): void {
+    this.liteOn = false;
+    for (const s of this.shadows) s.img.setVisible(true);
+    for (const l of this.lms.values()) { l.beam?.setVisible(true); l.glow?.setVisible(true); }
   }
 
   destroy(): void {
