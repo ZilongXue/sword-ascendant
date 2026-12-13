@@ -3755,13 +3755,14 @@ export class GameScene extends Phaser.Scene {
         const r = f.r * (1 - k * k * 0.5);
         o.fillStyle(f.color, 0.75 * k).fillEllipse(f.x, f.y, r * 2, r * 1.6);
         o.fillStyle(0x3a3a52, 0.5 * k).fillEllipse(f.x - r * 0.2, f.y - r * 0.15, r, r * 0.8);
-        for (let i = 0; i < 7; i++) {
+        if (!isLite()) for (let i = 0; i < 7; i++) {
           const a = i * 0.9 + f.x * 0.01, d = r * (1.05 + 0.25 * Math.sin(i * 3.1));
           o.fillCircle(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.8, 1.5 + (i % 3));
         }
       } else if (f.kind === 'pillar') {
-        // 光柱冲天
+        // 光柱冲天（简约模式只留脚下一圈光）
         const wv = f.r * (0.4 + 0.6 * k), hgt = 220 * (1.2 - k * 0.2);
+        if (isLite()) { o.fillStyle(f.color, 0.4 * k).fillEllipse(f.x, f.y, wv * 4, wv * 1.6); continue; }
         o.fillStyle(f.color, 0.35 * k).fillRect(f.x - wv, f.y - hgt, wv * 2, hgt);
         o.fillStyle(0xffffff, 0.6 * k).fillRect(f.x - wv * 0.3, f.y - hgt, wv * 0.6, hgt);
         o.fillStyle(f.color, 0.4 * k).fillEllipse(f.x, f.y, wv * 4, wv * 1.6);
@@ -3843,7 +3844,7 @@ export class GameScene extends Phaser.Scene {
     }
     // 连杀剑意：杀得够快，画面四周亮起金色剑意
     const heat = this.role === 'guest' ? this.gHead?.hud[13] ?? 0 : p.heat;
-    if (this.state === 'play' && heat >= 30) {
+    if (this.state === 'play' && heat >= 30 && !fxLevel()) {
       const v = this.cameras.main.worldView, k = Math.min(1, (heat - 30) / 25), pulse = 0.5 + 0.5 * Math.sin(this.time.now / 120);
       o.lineStyle(5, 0xffd24a, (0.18 + 0.22 * pulse) * k + 0.1).strokeRect(v.x + 2.5, v.y + 2.5, v.width - 5, v.height - 5);
       o.lineStyle(1, 0xfff6c4, 0.5 * k).strokeRect(v.x + 6, v.y + 6, v.width - 12, v.height - 12);
