@@ -76,6 +76,22 @@ export const SKILLS: Record<string, SkillDef> = {
   },
 };
 
+export const SKILL_MAX = 8;
+export const PASSIVE_MAX = 5;
+
+/** 觉醒：技能满级 + 持有对应心法，可以觉醒成强化版（一次质变，替代无限堆等级） */
+export interface AwakenDef { skill: string; passive: string; name: string; desc: string; mod: (s: Stats) => Stats }
+export const AWAKEN: AwakenDef[] = [
+  { skill: 'flyingSword', passive: 'swordHeart', name: '天罡剑阵', desc: '飞剑 +4，伤害 ×2，环绕范围扩大', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: (s.cnt ?? 2) + 4, r: s.r! * 1.25 }) },
+  { skill: 'swordQi', passive: 'splitLight', name: '剑气纵横', desc: '剑气 +2 道，穿透 +4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 2, pierce: s.pierce! + 4 }) },
+  { skill: 'palmThunder', passive: 'thunderRoot', name: '九霄神雷', desc: '雷链多跳 5 次，伤害 ×2.2', mod: (s) => ({ ...s, dmg: s.dmg! * 2.2, jumps: s.jumps! + 5 }) },
+  { skill: 'thunderTalisman', passive: 'cycle', name: '五雷正法', desc: '每次多引 2 道天雷，范围 ×1.4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 2, r: s.r! * 1.4 }) },
+  { skill: 'samadhiFire', passive: 'fireHeart', name: '焚天真火', desc: '火球 +2，爆炸范围 ×1.4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 2, r: s.r! * 1.4 }) },
+  { skill: 'fireLotus', passive: 'gatherQi', name: '业火红莲', desc: '火莲范围 ×1.4，灼烧伤害 ×2.5', mod: (s) => ({ ...s, dmg: s.dmg! * 2.5, r: s.r! * 1.4 }) },
+  { skill: 'vajraFist', passive: 'immortalBody', name: '金刚法相', desc: '冲击波范围 ×1.5，伤害 ×2.2，冷却减半', mod: (s) => ({ ...s, dmg: s.dmg! * 2.2, r: s.r! * 1.5, cd: s.cd! * 0.5 }) },
+];
+export const awakenOf = (skill: string) => AWAKEN.find((a) => a.skill === skill);
+
 export interface PassiveDef {
   name: string;
   tags: School[];
