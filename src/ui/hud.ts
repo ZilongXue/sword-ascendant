@@ -287,11 +287,50 @@ class Hud {
   }
 
   showGameOver(title: string, rows: [string, string][], onAgain: () => void, onSect: () => void) {
+    const get = (k: string) => rows.find((r) => r[0] === k)?.[1];
+    const kind = title === '身死道消' ? 'dead' : title === '凯旋下山' ? 'win' : 'rest';
+    $('over-box').className = `box over ${kind}`;
     $('over-title').textContent = title;
-    $('over-stats').innerHTML = rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('');
+    $('over-seal').textContent = kind === 'dead' ? '殒' : kind === 'win' ? '捷' : '憩';
+    const mapTxt = get('地图') || '';
+    const md = MAPS.find((m) => mapTxt.startsWith(m.name));
+    $('over-map').style.backgroundImage = md ? `var(--thumb-${md.id})` : '';
+    $('over-sub').textContent = mapTxt;
+    const BIG: [string, string][] = [['坚持时间', '坚持'], ['境界', '境界'], ['斩妖', '斩妖'], ['斩杀 Boss', 'Boss']];
+    $('over-tiles').innerHTML = BIG.filter(([k]) => get(k) != null)
+      .map(([k, l]) => `<div class="ot"><b${/^\d+$/.test(get(k)!) ? ` data-n="${get(k)}"` : ''}>${esc(get(k)!)}</b><span>${l}</span></div>`).join('');
+    const st = get('灵石');
+    const sm = st?.match(/^\+(\d+)(.*)$/);
+    $('over-reward').innerHTML = st ? `<i class="gem"></i><span>灵石</span><b${sm ? ` data-n="${sm[1]}" data-pre="+"` : ''}>${esc(sm ? '+' + sm[1] : st)}</b><small>${esc(sm ? sm[2] : '')}</small>` : '';
+    $('over-reward').style.display = st ? '' : 'none';
+    const byName = new Map(SCHOOL_ORDER.map((id) => [SCHOOLS[id].name, SCHOOLS[id].color]));
+    const skip = new Set(['地图', '灵石', ...BIG.map(([k]) => k)]);
+    $('over-stats').innerHTML = rows.filter(([k]) => !skip.has(k)).map(([k, v]) => {
+      if (k === '伤害构成' && v !== '无') {
+        const parts = v.split('、').map((p) => { const m = p.match(/^(.*) (\d+)%$/); return m ? { n: m[1], p: +m[2], c: byName.get(m[1]) || '#b8ab94' } : null; }).filter((x) => x) as { n: string; p: number; c: string }[];
+        if (parts.length) return `<span>${esc(k)}</span><b class="dmgb"><i class="bar">${parts.map((x) => `<i style="flex:${x.p};background:${x.c}"></i>`).join('')}</i>`
+          + `<i class="lg">${parts.map((x) => `<i><s style="background:${x.c}"></s>${esc(x.n)} ${x.p}%</i>`).join('')}</i></b>`;
+      }
+      return `<span>${esc(k)}</span><b>${esc(v)}</b>`;
+    }).join('');
+    this.countUp($('ov-over'));
     this.overlay('ov-over');
     $('btn-again').onclick = () => { this.overlay(null); onAgain(); };
     $('btn-sect2').onclick = () => onSect();
+  }
+
+  /** Rolls every [data-n] number inside el up from zero. */
+  private countUp(el: HTMLElement) {
+    const nums = [...el.querySelectorAll<HTMLElement>('[data-n]')];
+    if (!nums.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t0 = performance.now(), dur = 1100;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      for (const n of nums) n.textContent = (n.dataset.pre || '') + Math.round(+n.dataset.n! * e);
+      if (k < 1 && el.classList.contains('on')) requestAnimationFrame(step);
+      else for (const n of nums) n.textContent = (n.dataset.pre || '') + n.dataset.n;
+    };
+    requestAnimationFrame(step);
   }
 
   renderMaps(m: Meta, onPick: (id: string) => void) {
