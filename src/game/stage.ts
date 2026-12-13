@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { MapDef } from './data';
 import { Ground, TERRAIN, Terrain } from './terrain';
+import { hud } from '../ui/hud';
 
 // The living stage: every run rolls a "局况" (season / sky) for its map, scatters seeded landmarks,
 // groups props into groves and clearings, and runs a day–night cycle with drifting weather,
@@ -134,6 +135,10 @@ export class Stage {
   /** parallax layers: dappled canopy shade and high fast clouds, offset against the camera */
   private dapples: { img: Img; bx: number; by: number }[] = [];
   private high: { img: Img; bx: number; by: number; v: number }[] = [];
+  /** a floating isle drifting far overhead, with its shadow on the ground */
+  private isle: { img: Img; sh: Img; sx: number; sy: number; vx: number; t: number } | null = null;
+  private isleT = 25;
+  private lastV = { x: 0, y: 0 };
   private tint: Phaser.GameObjects.Rectangle;
   private flashR: Phaser.GameObjects.Rectangle;
   private flashA = 0;
@@ -309,6 +314,9 @@ export class Stage {
     col = mix(col, 0xffc890, dusk * 0.35);
     col = mix(col, this.v.nightCol, night * this.v.night);
     col = mix(col, this.map.id === 'volcano' ? 0xc06060 : 0x8090b0, this.storm * 0.3);
+    // the world's colour shifts as the realm rises: warmer, then golden, then spirit-violet
+    const grade = [0xffffff, 0xfff6ea, 0xfff0d0, 0xf0eaff, 0xeaf4ff, 0xfff0f6][Math.min(5, Math.floor(c.level / 10))] ?? 0xffffff;
+    col = (((((col >> 16) & 255) * ((grade >> 16) & 255)) / 255) << 16) | (((((col >> 8) & 255) * ((grade >> 8) & 255)) / 255) << 8) | (((col & 255) * (grade & 255)) / 255);
     col = mix(col, 0xffffff, clamp(this.bless) * 0.6);
     const pulse = this.map.id === 'volcano' && this.storm > 0.3 ? 0.08 * this.storm * (0.5 + 0.5 * Math.sin(t * 3)) : 0;
     if (pulse) col = mix(col, 0xff9070, pulse);
@@ -328,6 +336,14 @@ export class Stage {
     this.bless = Math.max(0, this.bless - dt);
 
     this.weather(dt, v, lvl, night, major);
+    // the sky dial under the clock
+    const tod = ph < 0.04 || ph > 0.94 ? '清晨' : ph < 0.2 ? '正午' : ph < 0.34 ? '午后' : ph < 0.44 ? '黄昏' : ph < 0.8 ? '夜' : '拂晓';
+    const W: Record<string, string> = {
+      petals: '花雨', leaves: '落叶', snow: '飞雪', rain: '细雨', fog: '薄雾', ash: '灰烬', embers: '余烬',
+      wisps: this.map.id === 'village' ? '萤光' : '鬼火', meteors: '流火', sunbeams: '晴光', clear: night > 0.5 ? '星夜' : '晴',
+    };
+    const wName = this.storm > 0.5 ? (this.map.id === 'volcano' ? '火雨' : '雷暴') : W[evK > 0.25 ? ev : this.v.base[0] ?? 'clear'] ?? '晴';
+    hud.sky(`${tod} · ${wName}`, this.storm > 0.5 ? 'storm' : night > 0.5 ? 'moon' : dusk > 0.5 ? 'dusk' : 'sun');
     this.layers(dt, v, lvl('fog'), lvl('sunbeams'), t);
     this.parallax(dt, v);
     this.landmarks(dt, v, c.heroes, night);
@@ -544,6 +560,40 @@ export class Stage {
 
   /** layers that slide at a different rate from the ground, for depth */
   private parallax(dt: number, v: Phaser.Geom.Rectangle): void {
+    // a floating isle every minute or two: high up, so it slides 60% faster than the ground
+    const dvx = v.x - this.lastV.x, dvy = v.y - this.lastV.y;
+    this.lastV = { x: v.x, y: v.y };
+    this.isleT -= dt;
+    if (!this.isle && this.isleT <= 0 && this.storm < 0.3) {
+      const dir = R() < 0.5 ? 1 : -1;
+      const img = this.scene.add.image(0, 0, `st-isle-${this.map.id}`).setDepth(7.7e5).setScale(1.4).setFlipX(dir < 0).setAlpha(0);
+      const sh = this.scene.add.image(0, 0, 'st-fog').setDepth(4e5 + 1).setTint(0x102018).setScale(2.6, 2.2).setAlpha(0);
+      this.isle = { img, sh, sx: dir > 0 ? -160 : v.width + 160, sy: v.height * (R() < 0.5 ? 0.1 + R() * 0.1 : 0.8 + R() * 0.1), vx: dir * (10 + R() * 6), t: 0 };
+    }
+    const il = this.isle;
+    if (il) {
+      il.t += dt;
+      il.sx += il.vx * dt - (Math.abs(dvx) < 200 ? dvx * 0.6 : 0);
+      il.sy -= Math.abs(dvy) < 200 ? dvy * 0.6 : 0;
+      const x = v.x + il.sx, y = v.y + il.sy;
+      // turn see-through while it hangs over the hero, so it never hides the fight
+      const over = Math.abs(il.sx - v.width / 2) < 90 && Math.abs(il.sy + 20 - v.height / 2) < 80;
+      il.img.setData('a', lerp((il.img.getData('a') as number | undefined) ?? 0.92, over ? 0.3 : 0.92, clamp(dt * 4)));
+      const a = clamp(il.t / 3) * (il.img.getData('a') as number);
+      il.img.setPosition(Math.round(x), Math.round(y)).setAlpha(a);
+      il.sh.setPosition(Math.round(x + 50), Math.round(y + 110)).setAlpha(a * 0.16 * this.light);
+      if (R() < dt * 4 * this.q) {
+        // spray drifting off the bottom of its waterfall
+        const fx = x + (il.img.flipX ? -36 : 36), fy = y + 60;
+        this.add('fx', 'st-fog', 'smoke', fx, fy, 1, (R() - 0.5) * 6, 0, 3, this.map.id === 'volcano' ? 0x8a5040 : 0xffffff, 0.1);
+        this.parts[this.parts.length - 1].img.setDepth(7.7e5 - 1);
+      }
+      if (il.sx < -260 || il.sx > v.width + 260 || il.sy < -260 || il.sy > v.height + 260) {
+        il.img.destroy(); il.sh.destroy();
+        this.isle = null;
+        this.isleT = 60 + R() * 60;
+      }
+    }
     const wrap = (a: number, n: number) => ((a % n) + n) % n;
     const forest = this.map.id !== 'volcano';
     const W = 900, H = 520;
@@ -559,7 +609,7 @@ export class Stage {
       // high clouds: twice the ground's speed, plus their own drift
       c.bx += this.wind * c.v * dt;
       const sx = wrap(c.bx - v.x, W + 400) - 200, sy = wrap(c.by - v.y, H + 300) - 150;
-      c.img.setPosition(v.x + sx, v.y + sy).setTint(tint).setAlpha(0.22 * (0.4 + this.light * 0.6));
+      c.img.setVisible(true).setPosition(v.x + sx, v.y + sy).setTint(tint).setAlpha(0.22 * (0.4 + this.light * 0.6));
     }
   }
 
@@ -641,6 +691,15 @@ export class Stage {
   // ---------------------------------------------------------------- critters
   private life(dt: number, v: Phaser.Geom.Rectangle, heroes: { x: number; y: number }[], night: number): void {
     const bird = this.v.bird;
+    // spray and mist at the foot of waterfalls
+    const falls = this.terrain.falls();
+    for (let i = 0; i < falls.length; i += 2) {
+      const x = falls[i], y = falls[i + 1];
+      if (x < v.x - 20 || x > v.right + 20 || y < v.y - 20 || y > v.bottom + 20 || R() > dt * 5 * this.q) continue;
+      if (TERRAIN[this.v.ter].ice) { if (R() < 0.3) this.add('fx', 'px', 'rise', x, y, 2, 0, 0, 6, 0xffffff, 0.5); continue; }
+      this.add('fx', 'px', 'drop', x + (R() - 0.5) * 3, y, 1, (R() - 0.5) * 30, 0, 30 + R() * 30, 0xe8f8ff, 0.5);
+      if (R() < 0.35) this.add('fx', 'st-fog', 'smoke', x, y + 2, 1, (R() - 0.5) * 6, 0, 4 + R() * 4, 0xffffff, 0.12);
+    }
     // glints on running water, splashes where a hero wades
     if (!TERRAIN[this.v.ter].ice)
       for (let i = 0; i < 3; i++)
@@ -754,10 +813,14 @@ export class Stage {
       for (const b of this.beams) b.setVisible(false);
       for (const s of this.shadows) s.img.setVisible(false);
       for (const g of this.heroGlows) g.setVisible(false);
+      for (const d of this.dapples) d.img.setVisible(false);
+      for (const c of this.high) c.img.setVisible(false);
+      if (this.isle) { this.isle.img.destroy(); this.isle.sh.destroy(); this.isle = null; }
       for (const c of this.critters) { c.img.destroy(); c.sh?.destroy(); }
       this.critters = [];
     }
     this.light = 1;
+    hud.sky('', 'sun');
     this.tint.setVisible(false);
     this.flashA = 0;
     this.flashR.setVisible(false);

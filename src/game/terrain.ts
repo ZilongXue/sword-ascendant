@@ -14,17 +14,18 @@ export interface TerrainPal {
   grass: [string, string];
   gravel: [string, string];
   dark: string; light: string; // broad shading
+  cliff: [string, string, string, string]; // rim on top, wall light, wall dark, wall foot
 }
 
 const QY = { water: ['#3a90c0', '#5ab0d8', '#e0f8ff', '#a8b0c0'] as [string, string, string, string], gravel: ['#c8ccd2', '#9aa0aa'] as [string, string] };
 export const TERRAIN: Record<string, TerrainPal> = {
-  spring: { path: ['#c8b484', '#dccaa0', '#a89468'], ...QY, dots: ['#ffffff', '#ffd24a', '#f2a6c0', '#c8b0ff', '#ff8a8a'], dotK: 1, grass: ['#5a9a50', '#78b868'], dark: '#3a6a30', light: '#e0f4c8' },
-  summer: { path: ['#c0ac7c', '#d4c294', '#a08c60'], ...QY, dots: ['#ffffff', '#ffd24a', '#8ad8ff', '#ff8ab0'], dotK: 0.8, grass: ['#3f8a40', '#5aaa50'], dark: '#2a5a28', light: '#d0f0b0' },
-  autumn: { path: ['#b89a64', '#ccb07a', '#9a7c4c'], ...QY, dots: ['#e0602a', '#f0a040', '#c04028', '#f8c050'], dotK: 0.75, grass: ['#a89040', '#c0a850'], dark: '#7a6a30', light: '#f4e4a8' },
-  winter: { path: ['#cdd6e0', '#dde4ec', '#b0bccb'], water: ['#9ac8e0', '#bfe0f0', '#ffffff', '#a8b4c4'], ice: true, gravel: ['#b8c2ce', '#98a2b0'], dots: ['#d84050', '#ffffff'], dotK: 0.25, grass: ['#a8bcc8', '#c4d2dc'], dark: '#b8c6d4', light: '#ffffff' },
-  bamboo: { path: ['#a8a898', '#c0c0b0', '#787868'], slab: true, water: ['#2a7a7a', '#4a9a90', '#d0f0e8', '#6a7a6a'], gravel: ['#a0a49a', '#80847a'], dots: ['#f0e0f0', '#c8e8a0', '#ffe0a0', '#a8d0ff'], dotK: 0.35, grass: ['#3f7a40', '#5a9a50'], dark: '#2a5028', light: '#c8e8a8' },
-  bambooAutumn: { path: ['#a8a090', '#c0b8a8', '#787060'], slab: true, water: ['#2a7a7a', '#4a9a90', '#d0f0e8', '#6a7a6a'], gravel: ['#a0a49a', '#80847a'], dots: ['#f0c060', '#ffd24a', '#e8a050'], dotK: 0.4, grass: ['#9a9040', '#b8a850'], dark: '#6a6028', light: '#f0e0a0' },
-  volcano: { path: ['#2a1c1a', '#3a2824', '#1a0e0c'], gravel: ['#5a4038', '#7a5a48'], dots: ['#ff6a2a', '#ffb050'], dotK: 0.15, grass: ['#2a1a18', '#3a2420'], dark: '#1a0c0a', light: '#6a4a40' },
+  spring: { path: ['#c8b484', '#dccaa0', '#a89468'], ...QY, dots: ['#ffffff', '#ffd24a', '#f2a6c0', '#c8b0ff', '#ff8a8a'], dotK: 1, grass: ['#5a9a50', '#78b868'], dark: '#3a6a30', light: '#e0f4c8' , cliff: ['#c8e8b0', '#a8a094', '#868074', '#5a544c'] },
+  summer: { path: ['#c0ac7c', '#d4c294', '#a08c60'], ...QY, dots: ['#ffffff', '#ffd24a', '#8ad8ff', '#ff8ab0'], dotK: 0.8, grass: ['#3f8a40', '#5aaa50'], dark: '#2a5a28', light: '#d0f0b0' , cliff: ['#b8e0a0', '#a09a8c', '#7e786c', '#54504a'] },
+  autumn: { path: ['#b89a64', '#ccb07a', '#9a7c4c'], ...QY, dots: ['#e0602a', '#f0a040', '#c04028', '#f8c050'], dotK: 0.75, grass: ['#a89040', '#c0a850'], dark: '#7a6a30', light: '#f4e4a8' , cliff: ['#ece4a8', '#b0a084', '#8e7e64', '#62563e'] },
+  winter: { path: ['#cdd6e0', '#dde4ec', '#b0bccb'], water: ['#9ac8e0', '#bfe0f0', '#ffffff', '#a8b4c4'], ice: true, gravel: ['#b8c2ce', '#98a2b0'], dots: ['#d84050', '#ffffff'], dotK: 0.25, grass: ['#a8bcc8', '#c4d2dc'], dark: '#b8c6d4', light: '#ffffff' , cliff: ['#ffffff', '#b0bccc', '#8e9aae', '#6a7688'] },
+  bamboo: { path: ['#a8a898', '#c0c0b0', '#787868'], slab: true, water: ['#2a7a7a', '#4a9a90', '#d0f0e8', '#6a7a6a'], gravel: ['#a0a49a', '#80847a'], dots: ['#f0e0f0', '#c8e8a0', '#ffe0a0', '#a8d0ff'], dotK: 0.35, grass: ['#3f7a40', '#5a9a50'], dark: '#2a5028', light: '#c8e8a8' , cliff: ['#a8d090', '#8e988c', '#6e786c', '#4a544a'] },
+  bambooAutumn: { path: ['#a8a090', '#c0b8a8', '#787060'], slab: true, water: ['#2a7a7a', '#4a9a90', '#d0f0e8', '#6a7a6a'], gravel: ['#a0a49a', '#80847a'], dots: ['#f0c060', '#ffd24a', '#e8a050'], dotK: 0.4, grass: ['#9a9040', '#b8a850'], dark: '#6a6028', light: '#f0e0a0' , cliff: ['#e8dca0', '#a09888', '#80786a', '#565048'] },
+  volcano: { path: ['#2a1c1a', '#3a2824', '#1a0e0c'], gravel: ['#5a4038', '#7a5a48'], dots: ['#ff6a2a', '#ffb050'], dotK: 0.15, grass: ['#2a1a18', '#3a2420'], dark: '#1a0c0a', light: '#6a4a40' , cliff: ['#6a4a40', '#4a3632', '#2e201e', '#140a08'] },
 };
 
 const CH = 256; // chunk size in world units (= texture pixels)
@@ -33,10 +34,15 @@ const P_IN = 7, P_OUT = 9, W_IN = 6, W_OUT = 9;
 const rgb = (c: string): [number, number, number] => { const n = parseInt(c.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
-export const enum Ground { Grass = 0, Path = 1, Water = 2, Bank = 3, Bridge = 4 }
+export const enum Ground { Grass = 0, Path = 1, Water = 2, Bank = 3, Bridge = 4, Cliff = 5 }
+
+const CLIFF = 9; // height of a rock wall under a raised terrace, in world units
+const PL_T = 0.68;
 
 export class Terrain {
   private chunks = new Map<number, Phaser.GameObjects.Image>();
+  /** foot points of waterfalls painted into the chunk being built (x, y pairs) */
+  private fallBuf: number[] = [];
   private spare: Phaser.GameObjects.Image[] = [];
   /** chunks that scrolled out of view, kept painted for a while so walking back costs nothing */
   private cold = new Map<number, Phaser.GameObjects.Image>();
@@ -101,8 +107,14 @@ export class Terrain {
     return Math.min(l < 0 ? 999 : l, this.lake(x, y));
   }
 
+  /** raised terraces: inside where this is above PL_T */
+  private plateau(x: number, y: number): number {
+    return this.noise(x, y, 220, 21) * 0.85 + this.noise(x, y, 90, 22) * 0.15;
+  }
+
   /** what the ground is at a world point */
   at(x: number, y: number): Ground {
+    if (this.plateau(x, y) <= PL_T && this.plateau(x, y - CLIFF) > PL_T && this.plateau(x, y - 3) > PL_T - 0.02) return Ground.Cliff;
     const wd = this.water(x, y);
     const pd = this.line(x, y, 260, 1, 600, 0.38);
     const onPath = pd >= 0 && pd < P_IN;
@@ -110,6 +122,13 @@ export class Terrain {
     if (onPath) return Ground.Path;
     if (wd < W_OUT) return Ground.Bank;
     return Ground.Grass;
+  }
+
+  /** waterfall feet in the chunks on screen, as x, y pairs */
+  falls(): number[] {
+    const out: number[] = [];
+    for (const img of this.chunks.values()) { const f = img.getData('falls') as number[] | undefined; if (f?.length) out.push(...f); }
+    return out;
   }
 
   update(v: Phaser.Geom.Rectangle): void {
@@ -145,7 +164,9 @@ export class Terrain {
     }
     const tex = this.scene.textures.get(img.texture.key) as Phaser.Textures.CanvasTexture;
     const data = tex.context.createImageData(CH, CH);
+    this.fallBuf = [];
     this.paint(data.data, cx * CH, cy * CH);
+    img.setData('falls', this.fallBuf);
     tex.context.putImageData(data, 0, 0);
     tex.refresh();
     return img.setPosition(cx * CH, cy * CH).setVisible(true);
@@ -171,11 +192,11 @@ export class Terrain {
           const px = x + (k & 3), py = y + (k >> 2), r = this.hash(ox + px, oy + py);
           if (sh < 0.3 && r < (0.3 - sh) * 1.6) put(px, py, P.dark, 60);
           else if (sh > 0.72 && r < (sh - 0.72) * 1.4) put(px, py, P.light, 70);
-          if (fl > 0.64 && r > 1 - (fl - 0.64) * 0.9 * P.dotK) {
+          if (fl > 0.66 && r > 1 - (fl - 0.66) * 0.7 * P.dotK) {
             put(px, py, P.dots[Math.floor(this.hash(ox + px + 7, oy + py) * P.dots.length)]);
             if (!flat) put(px, py + 1, P.grass[0]);
           }
-          if (gr > 0.66 && r < (gr - 0.66) * 0.7) {
+          if (gr > 0.69 && r < (gr - 0.69) * 0.6) {
             const c = r < (gr - 0.64) * 0.5 ? P.grass[1] : P.grass[0];
             put(px, py, c); put(px, py - 1, c);
             if (r < 0.05) put(px, py - 2, P.grass[1]);
@@ -184,7 +205,7 @@ export class Terrain {
         }
       }
     // paths, streams, banks and fords: distances sampled every 4 units, interpolated per pixel
-    const G = CH / 4 + 1, pdG = new Float32Array(G * G), wdG = new Float32Array(G * G);
+    const G = CH / 4 + 1, pdG = new Float32Array(G * G), wdG = new Float32Array(G * G), plG = new Float32Array(G * (G + 4));
     for (let j = 0; j < G; j++)
       for (let i = 0; i < G; i++) {
         const wx = ox + i * 4, wy = oy + j * 4;
@@ -192,6 +213,14 @@ export class Terrain {
         pdG[j * G + i] = pd < 0 ? 999 : pd;
         wdG[j * G + i] = this.water(wx, wy);
       }
+    // terraces, with three extra rows above the chunk so walls can look up at their rim
+    for (let j = -3; j < G + 1; j++) for (let i = 0; i < G; i++) plG[(j + 3) * G + i] = this.plateau(ox + i * 4, oy + j * 4);
+    const plAt = (x: number, y: number) => {
+      x = x < 0 ? 0 : x > CH - 1 ? CH - 1 : x;
+      const yy = Math.min(y + 12, CH + 11), i = x >> 2, j = yy >> 2, fx = (x & 3) / 4, fy = (yy & 3) / 4, k = j * G + i;
+      const a = plG[k], b = plG[k + 1], c = plG[k + G], e = plG[k + G + 1];
+      return (a + (b - a) * fx) * (1 - fy) + (c + (e - c) * fx) * fy;
+    };
     const lerp2 = (A: Float32Array, x: number, y: number) => {
       const i = x >> 2, j = y >> 2, fx = (x & 3) / 4, fy = (y & 3) / 4, k = j * G + i;
       const a = A[k], b = A[k + 1], c = A[k + G], e = A[k + G + 1];
@@ -199,9 +228,34 @@ export class Terrain {
     };
     for (let py = 0; py < CH; py++)
       for (let px = 0; px < CH; px++) {
-        const pd = lerp2(pdG, px, py), wd = lerp2(wdG, px, py);
-        if (pd > P_OUT && wd > W_OUT + 6) continue;
+        const pd = lerp2(pdG, px, py), wd = lerp2(wdG, px, py), pl = plAt(px, py);
         const WX = ox + px, WY = oy + py, r = this.hash(WX * 3, WY * 5), onPath = pd < P_IN;
+        const lakeHere = wd < W_IN && lerp2(wdG, Math.max(0, px - 9), py) < W_IN && lerp2(wdG, Math.min(CH - 1, px + 9), py) < W_IN;
+        if (!lakeHere && pl <= PL_T && (plAt(px, py - 3) > PL_T || plAt(px, py - 6) > PL_T || plAt(px, py - CLIFF) > PL_T)) {
+          // rock wall below a terrace's south rim
+          let k = 1;
+          while (k <= CLIFF && plAt(px, py - k) <= PL_T) k++;
+          const C = P.cliff;
+          if (wd < W_IN && P.water) {
+            // a waterfall where a stream spills over
+            const W = P.water;
+            if (k >= CLIFF && WX % 4 === 0) this.fallBuf.push(WX, WY);
+            put(px, py, P.ice ? ((WX + k) % 4 ? W[1] : W[2]) : (WX * 3 + WY * 7 + Math.floor(WY / 2)) % 5 < 2 ? W[2] : (WX & 1) ? W[1] : W[0]);
+          } else if (onPath) put(px, py, k % 3 === 0 ? P.path[2] : k % 3 === 1 ? P.path[1] : P.path[0]); // steps cut into the wall
+          else {
+            const crack = this.hash(Math.floor(WX / 3), Math.floor(WY / 5) + 77) < 0.18 && (WX % 3 === 0);
+            const col = k >= CLIFF ? C[3] : crack ? C[3] : k < 3 ? C[1] : (WX + Math.floor(WY / 3)) % 7 === 0 ? C[3] : C[2];
+            put(px, py, P === TERRAIN.volcano && crack && r < 0.3 ? '#ff6a2a' : col);
+            if (k >= CLIFF) put(px, py + 1, C[3], 90);
+          }
+          continue;
+        }
+        if (pl > PL_T) {
+          // terrace top: a little lighter, with a bright rim along its edges
+          if (plAt(px, py + 1) <= PL_T || plAt(px - 1, py) <= PL_T || plAt(px + 1, py) <= PL_T) put(px, py, P.cliff[0]);
+          else if (r < 0.35) put(px, py, P.light, 40);
+        }
+        if (pd > P_OUT && wd > W_OUT + 6) continue;
         if (wd < W_IN) {
           const W = P.water!;
           if (onPath && (Math.floor(WX / 4) + Math.floor(WY / 4)) % 3 === 0 && (WX & 3) && (WY & 3)) {
