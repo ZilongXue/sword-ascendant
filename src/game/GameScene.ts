@@ -96,7 +96,7 @@ interface Enemy {
   /** 因果业力：灵兽的放生进度、正道追兵、被金钟定住的剩余秒数 */
   beast?: number; hunter?: boolean; stun?: number; life?: number;
   /** 饕餮腹中的功法，和吞下之后挨的伤害；麻痹（受伤 +25%）剩余秒数 */
-  belly?: { h: Hero; w: SkillRt }[]; bellyDmg?: number; vuln?: number;
+  belly?: { h: Hero; w: SkillRt }[]; bellyDmg?: number; gulp?: number; vuln?: number;
 }
 interface Hazard {
   kind: 'strike' | 'pool' | 'slam' | 'beam' | 'zone' | 'ember' | 'ink' | 'scroll'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number;
@@ -141,6 +141,8 @@ interface Patch { by: Hero; x: number; y: number; r: number; life: number; tick:
 interface SnapHead {
   ax: number; ay: number; ms?: number; st: GameScene['state']; ack: number; me: number[];
   hud: number[]; boss: [number, string] | null;
+  /** 场上 Boss：x, y, 颜色, 名字（队友画方向箭头和头顶标记用） */
+  bp?: [number, number, number, string, number][];
   heroes: number[][]; hz: number[][]; tl: number[][]; lab: [number, string][]; ev: unknown[][]; reset: boolean;
   /** 插旗布阵：旗链和阵面 */
   fl?: { fc: number[][]; fm: number[][] };
@@ -676,6 +678,7 @@ export class GameScene extends Phaser.Scene {
       ax, ay, ms: Math.round(this.time.now), st: this.state, ack: g.seq, me: [this.pool.ids.get(g.img) ?? 0, this.pool.ids.get(g.shadow) ?? 0],
       hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd, g.down ? 1 : 0, g.idx, Math.round(g.karma.v), g.karma.path, Math.round(g.heat)],
       boss: boss ? [boss.hp / boss.mhp, this.bossName] : null,
+      bp: this.bossMarks(),
       heroes: this.heroes.map((h) => {
         const [lr, la] = this.lotusOf(h);
         return [Math.round(h.x), Math.round(h.y), lr, la, h.down ? h.reviveT / REVIVE_TIME : -1, ...medRow(h.med)];
@@ -918,6 +921,7 @@ export class GameScene extends Phaser.Scene {
       case 'n': this.number(a[1], a[2], a[3], a[4], a[5], a[6]); break;
       case 'i': hud.inventory(a[1]); break;
       case 'nt': this.nightT = a[1]; this.nightMax = Math.max(1, a[1]); break;
+      case 'bz': this.lookAt(a[1], a[2]); break;
     }
   }
 
@@ -1249,7 +1253,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.eliteT -= dt;
     if (this.eliteT <= 0) { this.eliteT = 60; this.spawn(this.pickType(), 1); }
-    this.bossT -= dt;
+    // 场上还有 Boss 没打死时不倒计时，避免几个 Boss 叠在一起追人
+    if (!this.enemies.some((e) => e.boss && !e.dead && e.beast === undefined)) this.bossT -= dt;
     if (this.bossT <= 0) {
       this.bossT = 180;
       const def = BOSSES.find((b) => b.id === this.map.bosses[this.bosses % this.map.bosses.length])!;
@@ -1261,6 +1266,7 @@ export class GameScene extends Phaser.Scene {
       this.toast(`${def.tip}。${resistText(def.resist)}`, 5000);
       this.snd('boss');
       this.shake(400, 0.01);
+      this.bossIntro(e);
     }
     // swarm ring every 50s
     if (Math.floor((t - dt) / 50) !== Math.floor(t / 50) && t > 20) {
@@ -1471,10 +1477,13 @@ export class GameScene extends Phaser.Scene {
     const alive = this.alive();
     const h = near ?? alive[(R() * alive.length) | 0] ?? this.me;
     const v = this.viewOf(h);
-    const dist = Math.hypot(v.width, v.height) / 2 + 14 + R() * 16;
     const elite = kind === 1, boss = kind === 2;
+    // 小怪刷在画面外；Boss 刷在画面里、离人不远不近，一出场就看得见
+    const dist = boss ? Math.min(v.width, v.height) * 0.4 : Math.hypot(v.width, v.height) / 2 + 14 + R() * 16;
     if (boss) this.bosses++;
-    const hm = this.hpMul() * hpScale * (elite ? 14 : boss ? 1 + Math.floor((this.bosses - 1) / BOSSES.length) * 1.5 : 1);
+    // 地图加成对 Boss 只算一半：竹海古寺 Boss ×1.23，赤焰火山 ×1.55
+    const bossTier = (1 + (this.map.tier - 1) * 0.5) / this.map.tier;
+    const hm = this.hpMul() * hpScale * (elite ? 14 : boss ? (1 + Math.floor((this.bosses - 1) / BOSSES.length) * 1.5) * bossTier : 1);
     const scale = elite ? 1.7 : 1;
     const img = this.pool.get(d.sprite + '0').setScale(scale);
     if (elite) img.setTint(0xffe0a0);
@@ -1496,8 +1505,8 @@ export class GameScene extends Phaser.Scene {
       e.spd *= 1 + 0.04 * this.jie;
     }
     if (boss) {
-      // Boss 至少要扛住全队约 20 秒的实际输出，后期不会被秒
-      const need = this.teamDps() * 20 * hpScale;
+      // Boss 至少要扛住全队约 12 秒的总输出（含清小怪），后期不会被秒
+      const need = this.teamDps() * 12 * hpScale;
       if (need > e.mhp) e.hp = e.mhp = need;
     }
     if (elite) this.giveAffixes(e);
@@ -1597,6 +1606,8 @@ export class GameScene extends Phaser.Scene {
           if (this.bullets.filter((b) => b.tex === 'ebolt').length < 10) this.shoot(e.x, e.y, Math.atan2(dy, dx), 44, e.dmg * 0.6, 'ebolt');
         }
       }
+      // Boss 被甩到画面外太远时快步追回来，不会一直在屏幕外
+      if (e.boss && l > far * 0.7 && e.st !== 1) { const k = Math.max(e.spd * 2.2, 80); vx = (dx / l) * k; vy = (dy / l) * k; }
       if (e.cc && e.cc > 0) {
         e.cc -= dt;
         const k = e.boss ? Math.max(0.5, e.ccK ?? 1) : e.ccK ?? 1;
@@ -1630,7 +1641,7 @@ export class GameScene extends Phaser.Scene {
       else if (e.stun && e.stun > 0) { e.img.setTint(0xffe8a0); e.tinted = true; }
       else if (e.elite || armored || e.berserk) { e.img.setTint(e.berserk ? 0xff9090 : armored ? 0xb0c0d8 : 0xffe0a0); e.tinted = true; }
       else if (e.tinted) { e.img.clearTint(); e.tinted = false; }
-      e.img.setTexture(e.def.sprite + (Math.floor(e.an) % 2)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.y);
+      e.img.setTexture(e.def.sprite + (Math.floor(e.an) % 2)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.boss ? e.y + 400 : e.y);
       e.shadow.setPosition(Math.round(e.x), Math.round(e.y + e.hh - 1));
       e.label?.setPosition(Math.round(e.x), Math.round(e.y - e.hh - 2));
     }
@@ -1751,6 +1762,7 @@ export class GameScene extends Phaser.Scene {
         if (e.st === 0 && e.stT <= 0) {
           e.st = 1;
           e.stT = 1.8;
+          e.gulp = 0;
           this.pull = { e, t: 1.8 };
           this.addFx({ kind: 'vortex', x: e.x, y: e.y, r: 100, life: 1.8, ml: 1.8, color: 0x9a6ad0 });
           this.snd('dash');
@@ -1760,7 +1772,12 @@ export class GameScene extends Phaser.Scene {
             if (g.dead || g.pull) continue;
             const gx = e.x - g.x, gy = e.y - g.y, d = Math.hypot(gx, gy) || 1;
             if (d > 110) continue;
-            if (d < e.r + 4) { g.dead = true; e.hp = Math.min(e.mhp, e.hp + e.mhp * 0.002); }
+            if (d < e.r + 4) {
+              g.dead = true;
+              // 每颗回 0.1%，一口最多回 2%
+              const add = Math.min(e.mhp * 0.001, e.mhp * 0.02 - (e.gulp ?? 0));
+              if (add > 0) { e.hp = Math.min(e.mhp, e.hp + add); e.gulp = (e.gulp ?? 0) + add; }
+            }
             else { g.x += (gx / d) * 90 * dt; g.y += (gy / d) * 90 * dt; }
           }
           if (e.stT <= 0) { e.st = 2; e.stT = 0.45; e.cdx = nx; e.cdy = ny; this.snd('dash'); this.shake(120, 0.004); }
@@ -1865,6 +1882,91 @@ export class GameScene extends Phaser.Scene {
       const old = h.trail[0];
       if (old && h.trail.length >= 12) this.hazards.push({ kind: 'ember', x: old[0], y: old[1], r: 10, delay: 0.5, life: 3, dmg: this.nightDmg, tick: 0 });
     }
+  }
+
+  /** Boss 出场：光柱落下、震开身边小怪，每个人的镜头朝它看一眼 */
+  private bossIntro(e: Enemy): void {
+    const c = hex(e.def.color);
+    this.addFx({ kind: 'pillar', x: e.x, y: e.y, r: 16, life: 1, ml: 1, color: c });
+    this.addFx({ kind: 'flashRing', x: e.x, y: e.y, r: 70, life: 0.6, ml: 0.6, color: c });
+    this.burst(e.x, e.y, c, 24, 110);
+    this.query(e.x, e.y, 80, (o) => {
+      if (o.boss) return;
+      const dx = o.x - e.x, dy = o.y - e.y, l = Math.hypot(dx, dy) || 1;
+      o.kx += (dx / l) * 220; o.ky += (dy / l) * 220;
+    });
+    this.lookAt(e.x, e.y);
+    this.ev(['bz', Math.round(e.x), Math.round(e.y)]);
+  }
+
+  private lookTw: Phaser.Tweens.Tween | null = null;
+  /** 镜头朝 (x, y) 偏过去一会儿再回到自己身上；只动本机镜头 */
+  private lookAt(x: number, y: number): void {
+    const cam = this.cameras.main, p = this.me;
+    const mx = cam.width / 2 - 40, my = cam.height / 2 - 30;
+    const tx = Math.max(-mx, Math.min(mx, (x - p.x) * 0.5)), ty = Math.max(-my, Math.min(my, (y - p.y) * 0.5));
+    this.lookTw?.stop();
+    const o = { k: 0 };
+    this.lookTw = this.tweens.add({
+      targets: o, k: 1, duration: 380, ease: 'Sine.easeOut', yoyo: true, hold: 700,
+      onUpdate: () => cam.setFollowOffset(-tx * o.k, -ty * o.k),
+      onComplete: () => cam.setFollowOffset(0, 0),
+      onStop: () => cam.setFollowOffset(0, 0),
+    });
+  }
+
+  /** 活着的 Boss：位置、颜色、名字 */
+  private bossMarks(): [number, number, number, string, number][] {
+    // 颜色太深的（画中仙是墨色）换成印章红，箭头和字才看得清
+    const mark = (c: number) => (((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255) < 270 ? 0xe04848 : c);
+    return this.enemies.filter((e) => e.boss && !e.dead).map((e) => [Math.round(e.x), Math.round(e.y), mark(hex(e.def.color)), e.def.name, Math.round(e.hh)]);
+  }
+
+  private bossTags: Phaser.GameObjects.Text[] = [];
+  /** Boss 标记：画面里是脚下光晕和头顶跳动的箭头；画面外是贴着屏幕边的大箭头和距离 */
+  private drawBossMarks(u: Phaser.GameObjects.Graphics, o: Phaser.GameObjects.Graphics): void {
+    const marks = this.state === 'ready' ? [] : this.role === 'guest' ? this.gHead?.bp ?? [] : this.bossMarks();
+    const v = this.cameras.main.worldView, now = this.time.now / 1000, p = this.me;
+    marks.forEach(([x, y, c, name, hh = 9], i) => {
+      let tag = this.bossTags[i];
+      if (!tag) {
+        tag = this.add.text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '8px', color: '#ffffff', stroke: '#000000', strokeThickness: 2 })
+          .setOrigin(0.5).setResolution(6).setDepth(1e6 + 2);
+        this.bossTags[i] = tag;
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(now * 5);
+      if (v.contains(x, y)) {
+        tag.setVisible(false);
+        // 脚下光圈：深色底边 + 本色亮边，雪地、草地上都看得清
+        const fy = y + hh - 1, w = 40 + 5 * pulse, h = 16 + 2 * pulse;
+        u.fillStyle(c, 0.22 + 0.1 * pulse).fillEllipse(x, fy, w, h);
+        u.lineStyle(4, 0x000000, 0.28).strokeEllipse(x, fy, w, h);
+        u.lineStyle(2, c, 0.9).strokeEllipse(x, fy, w, h);
+        // 头顶跳动的箭头
+        const ty = y - hh - 5 - 3 * Math.abs(Math.sin(now * 4));
+        o.fillStyle(0x000000, 0.7).fillTriangle(x - 7, ty - 8, x + 7, ty - 8, x, ty + 1);
+        o.fillStyle(c, 1).fillTriangle(x - 5, ty - 7, x + 5, ty - 7, x, ty - 1);
+        return;
+      }
+      // 箭头沿一个椭圆贴边走：避开顶部的血条、计时，四角的按钮和功法栏
+      const cx = v.centerX, cy = v.centerY + 12, dx = x - cx, dy = y - cy;
+      const rx = v.width / 2 - 24, ry = v.height / 2 - 42;
+      const k = 1 / Math.max(1e-6, Math.hypot(dx / rx, dy / ry));
+      const ax = cx + dx * k, ay = cy + dy * k, a = Math.atan2(dy, dx);
+      const pt = (r: number, t: number) => [ax + Math.cos(a + t) * r, ay + Math.sin(a + t) * r];
+      const s = 1 + 0.15 * pulse;
+      const [x1, y1] = pt(13 * s, 0), [x2, y2] = pt(9 * s, 2.3), [x3, y3] = pt(9 * s, -2.3);
+      o.fillStyle(0x000000, 0.55).fillCircle(ax, ay, 9);
+      o.fillStyle(0x000000, 0.55).fillTriangle(x1 + 1, y1 + 1, x2 + 1, y2 + 1, x3 + 1, y3 + 1);
+      o.fillStyle(c, 1).fillTriangle(x1, y1, x2, y2, x3, y3);
+      o.lineStyle(1, 0x000000, 0.8).strokeTriangle(x1, y1, x2, y2, x3, y3);
+      o.lineStyle(3, 0x000000, 0.5).strokeCircle(ax, ay, 8);
+      o.lineStyle(2, c, 0.95).strokeCircle(ax, ay, 8);
+      const dist = Math.round(Math.hypot(x - p.x, y - p.y) / 10);
+      const inX = ax - Math.cos(a) * 24, inY = ay - Math.sin(a) * 16;
+      tag.setVisible(true).setText(`${name.replace(/^镇守·/, '')} ${dist}丈`).setColor('#' + c.toString(16).padStart(6, '0')).setPosition(Math.round(inX), Math.round(inY));
+    });
+    for (let i = marks.length; i < this.bossTags.length; i++) this.bossTags[i].setVisible(false);
   }
 
   private shoot(x: number, y: number, ang: number, speed: number, dmg: number, tex: 'ebolt' | 'foxfire'): void {
@@ -3884,6 +3986,8 @@ export class GameScene extends Phaser.Scene {
       this.darkRing(o, p.x, p.y, R0, R0 + 12, 0x140a24, 0.45 * k);
       o.lineStyle(1, 0xffb060, 0.35 * k).strokeCircle(p.x, p.y, R0 - 1);
     }
+    // Boss 标记画在入夜暗角之上，天黑也找得到它
+    this.drawBossMarks(u, o);
     // 连杀剑意：杀得够快，画面四周亮起金色剑意
     const heat = this.role === 'guest' ? this.gHead?.hud[13] ?? 0 : p.heat;
     if (this.state === 'play' && heat >= 30 && !fxLevel()) {
