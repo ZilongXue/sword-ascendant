@@ -5,10 +5,13 @@ import {
   majorRealm, realmName, type EnemyDef, type School, type StatKey, type Stats,
 } from './data';
 import { hud, type BuildItem, type CardOption } from '../ui/hud';
-import { sfx } from './sfx';
+import { lobby } from '../ui/lobby';
+import { sfx, type Sfx } from './sfx';
 import { duckMusic, playMusic } from './music';
 import { loadMeta, lv, saveMeta, settle, type Meta } from './meta';
 import { onKey, readInput, clearInput } from './input';
+import { getLink, setLink, type Link } from './net';
+import { decodeSnap, SnapWriter, type Rec } from './snap';
 
 const TAU = Math.PI * 2;
 const R = Math.random;
@@ -17,6 +20,11 @@ const MAX_SKILLS = 6;
 const MAX_PASSIVES = 6;
 const BEST_KEY = 'sword-ascendant-best';
 const RUN_KEY = 'sword-ascendant-run-v1';
+// co-op: enemy health and spawn rate with two players
+const COOP_HP = 1.7;
+const COOP_SPAWN = 1.4;
+const REVIVE_TIME = 3;
+const SNAP_MS = 66;
 
 interface RunSave {
   t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
@@ -27,21 +35,40 @@ interface RunSave {
 type Img = Phaser.GameObjects.Image;
 const FLAT = new Set(['pond', 'flowers', 'lava', 'weeds', 'bones']);
 type Tiers = Record<School, number>;
+type Opt = { kind: 'skill' | 'passive' | 'insight'; id: string };
 
-interface Src { tags: School[]; x: number; y: number; kb?: number; noProc?: boolean }
+interface HeroStats {
+  might: number; crit: number; critM: number; area: number; spd: number; mag: number; xpMul: number; cd: number; multi: number; armor: number; regen: number;
+  dr: number; shieldMax: number; shieldCd: number; steal: number;
+  fireArea: number; school: Record<School, number>;
+}
+
+/** One player. Everything a build changes lives here, so two players can level different schools. */
+interface Hero {
+  idx: number; remote: boolean; meta: Meta;
+  x: number; y: number; hp: number; mhp: number; inv: number; face: number; dx: number; dy: number; anim: number;
+  img: Img; shadow: Img;
+  skills: SkillRt[]; passives: Map<string, number>; S: HeroStats; counts: Record<School, number>; tier: Tiers; duals: Set<string>;
+  insight: number; ult: number; ultUses: number; rerolls: number; revives: number; swordStormT: number; lavaT: number;
+  pending: number; opts: Opt[] | null; down: boolean; reviveT: number;
+  inp: { x: number; y: number }; seq: number; vw: number; vh: number;
+  shieldN: number; shieldT: number; stealT: number; stealAcc: number;
+}
+
+interface Src { by: Hero; tags: School[]; x: number; y: number; kb?: number; noProc?: boolean }
 
 interface Enemy {
   def: EnemyDef; img: Img; x: number; y: number; hp: number; mhp: number; spd: number; dmg: number; xp: number;
   r: number; hh: number; kx: number; ky: number; flash: number; tinted: boolean; dead: boolean; elite: boolean; boss: boolean;
   ph: number; an: number; orbitCd: number; st: number; stT: number; cdx: number; cdy: number; scale: number; shadow: Img;
   resist: Resist; affixes: string[]; shield: number; label?: Phaser.GameObjects.Text; bossDef?: BossDef; atkT: number;
-  armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number; guardian?: boolean;
+  armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number; guardian?: boolean; tgt?: Hero;
 }
 interface Hazard { kind: 'strike' | 'pool' | 'slam'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number; follow?: Enemy; d0?: number }
 interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number; tex: string }
 interface Proj {
   kind: 'qi' | 'fire'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
-  pierce: number; hit: Set<Enemy>; tags: School[]; tx: number; ty: number; r: number; noProc?: boolean;
+  pierce: number; hit: Set<Enemy>; tags: School[]; tx: number; ty: number; r: number; noProc?: boolean; by: Hero;
 }
 interface Gem { img: Img; x: number; y: number; v: number; pull: boolean; sp: number; dead?: boolean }
 interface Item { kind: 'chest' | 'pill' | 'orb'; img: Img; x: number; y: number; big: boolean; dead?: boolean }
@@ -50,14 +77,37 @@ interface Num { t: Phaser.GameObjects.BitmapText; x: number; y: number; life: nu
 interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
 interface SkillRt { id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number }
 
+/** What the host tells the guest every snapshot, besides the sprites. */
+interface SnapHead {
+  ax: number; ay: number; st: GameScene['state']; ack: number; me: number[];
+  hud: number[]; boss: [number, string] | null;
+  heroes: number[][]; hz: number[][]; tl: number[][]; lab: [number, string][]; ev: unknown[][]; reset: boolean;
+}
+
+let netSeq = 0;
 class Pool {
   private free: Img[] = [];
+  /** sprites the guest should see; scenery and particles are drawn locally on each side */
+  readonly live = new Set<Img>();
+  readonly ids = new WeakMap<Img, number>();
   constructor(private scene: Phaser.Scene) {}
-  get(tex: string): Img {
+  get(tex: string, local = false): Img {
     const i = this.free.pop() ?? this.scene.add.image(0, 0, tex);
-    return i.setTexture(tex).setVisible(true).setActive(true).setAlpha(1).setScale(1).setRotation(0).clearTint().setFlipX(false);
+    i.setTexture(tex).setVisible(true).setActive(true).setAlpha(1).setScale(1).setRotation(0).clearTint().setFlipX(false);
+    if (!local) this.track(i);
+    return i;
+  }
+  private used = new Set<number>();
+  track(i: Img): void {
+    const old = this.ids.get(i);
+    if (old !== undefined && this.live.has(i)) this.used.delete(old);
+    do netSeq = (netSeq + 1) & 0xffff; while (this.used.has(netSeq) || netSeq === 0);
+    this.used.add(netSeq);
+    this.live.add(i);
+    this.ids.set(i, netSeq);
   }
   put(i: Img): void {
+    if (this.live.delete(i)) this.used.delete(this.ids.get(i)!);
     i.setVisible(false).setActive(false);
     this.free.push(i);
   }
@@ -74,43 +124,40 @@ const hash = (x: number, y: number) => {
   h ^= h >>> 16;
   return (h >>> 0) / 4294967296;
 };
+const baseStats = (): HeroStats => ({
+  might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0,
+  dr: 0, shieldMax: 0, shieldCd: 12, steal: 0,
+  fireArea: 1, school: { sword: 1, thunder: 1, fire: 1, body: 1, array: 1 },
+});
+const zeroSchools = (): Record<School, number> => ({ sword: 0, thunder: 0, fire: 0, body: 0, array: 0 });
+
+interface Ent { img: Img; fx: number; fy: number; tx: number; ty: number; fr: number; tr: number }
 
 export class GameScene extends Phaser.Scene {
-  private state: 'ready' | 'play' | 'menu' | 'pause' | 'over' = 'ready';
+  state: 'ready' | 'play' | 'menu' | 'pause' | 'over' = 'ready';
   private pool!: Pool;
   private numPool: Phaser.GameObjects.BitmapText[] = [];
   private bg!: Phaser.GameObjects.TileSprite;
   private under!: Phaser.GameObjects.Graphics;
   private over!: Phaser.GameObjects.Graphics;
 
-  private p = { x: 0, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, level: 1, xp: 0, next: xpNeed(1) };
-  private pImg!: Img;
-  private pShadow!: Img;
+  private heroes: Hero[] = [];
+  /** the hero this device controls */
+  private me!: Hero;
+  private team = { level: 1, xp: 0, next: xpNeed(1) };
   private t = 0;
   private stop = 0;
   private kills = 0;
-  private ult = 0;
-  private ultUses = 0;
-  private pending = 0;
-  private rerolls = 3;
-  private revives = 0;
   private bossKills = 0;
-  private shieldN = 0;
-  private shieldT = 0;
-  private stealT = 0;
-  private stealAcc = 0;
   private pillPity = 0;
   private meta: Meta = loadMeta();
   private map: MapDef = MAPS[0];
   private cleared = false;
   private clearBonus = 0;
-  private lavaT = 0;
-  private insight = 0;
   private spawnAcc = 0;
   private eliteT = 60;
   private bossT = 300;
   private bosses = 0;
-  private swordStormT = 6;
 
   private enemies: Enemy[] = [];
   private projs: Proj[] = [];
@@ -119,21 +166,39 @@ export class GameScene extends Phaser.Scene {
   private parts: Part[] = [];
   private nums: Num[] = [];
   private fx: Fx[] = [];
-  private skills: SkillRt[] = [];
-  private passives = new Map<string, number>();
   private grid = new Map<number, Enemy[]>();
   private hazards: Hazard[] = [];
   private bullets: Bullet[] = [];
   private props = new Map<number, Img>();
   private clouds: { img: Img; x: number; y: number; v: number }[] = [];
 
-  private S = {
-    might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0, dr: 0, shieldMax: 0, shieldCd: 12, steal: 0,
-    fireArea: 1, school: { sword: 1, thunder: 1, fire: 1, body: 1, array: 1 } as Record<School, number>,
-  };
-  private counts: Record<School, number> = { sword: 0, thunder: 0, fire: 0, body: 0, array: 0 };
-  private tier: Tiers = { sword: 0, thunder: 0, fire: 0, body: 0, array: 0 };
-  private duals = new Set<string>();
+  // ---- co-op
+  private role: 'solo' | 'host' | 'guest' = 'solo';
+  private link: Link | null = null;
+  private evq: unknown[][] = [];
+  private sfxSent = new Set<string>();
+  private snapT = 0;
+  private writer = new SnapWriter();
+  private guestReady = false;
+  private resync = false;
+  private texIdx = new Map<string, number>();
+  private texKeys: string[] = [];
+  private bossName = '';
+  // guest side
+  private ents = new Map<number, Ent>();
+  private labels = new Map<number, Phaser.GameObjects.Text>();
+  private gHead: SnapHead | null = null;
+  private gSnapAt = 0;
+  private gSnapGap = SNAP_MS;
+  private gSent: { s: number; x: number; y: number; at: number }[] = [];
+  private gSeq = 0;
+  private gLastIn = { x: 9, y: 9, at: 0 };
+  private gPred = { x: 0, y: 0, ok: false };
+  private gLotus: number[][] = [];
+  private gTele: number[][] = [];
+  private gBytes = 0;
+  private mateTag: Phaser.GameObjects.Text | null = null;
+  private hostWait: Phaser.Time.TimerEvent | null = null;
 
   constructor() {
     super('game');
@@ -143,76 +208,550 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.resetState();
     this.pool = new Pool(this);
+    this.texKeys = this.textures.getTextureKeys().sort();
+    this.texIdx = new Map(this.texKeys.map((k, i) => [k, i]));
     this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
     this.under = this.add.graphics().setDepth(-1e5);
     this.over = this.add.graphics().setDepth(1e6);
-    this.pShadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4);
-    this.pImg = this.add.image(0, 0, 'hero0');
     this.props = new Map();
     this.clouds = [];
     for (let i = 0; i < 4; i++) {
       const img = this.add.image(0, 0, 'cloud0').setDepth(5e5).setAlpha(0.55).setScale(2);
       this.clouds.push({ img, x: (R() - 0.5) * 500, y: (R() - 0.5) * 300, v: 5 + R() * 6 });
     }
+    this.me = this.mkHero(0, this.meta, false);
+    this.heroes = [this.me];
     this.applyMap(this.meta.map);
     if (DEBUG) (window as unknown as { __g: unknown }).__g = this;
-    this.cameras.main.startFollow(this.pImg, true, 1, 1);
+    this.cameras.main.startFollow(this.me.img, true, 1, 1);
     this.fitCamera();
     this.scale.on('resize', this.fitCamera, this);
-    this.events.once('shutdown', () => this.scale.off('resize', this.fitCamera, this));
+    this.events.once('shutdown', () => {
+      this.scale.off('resize', this.fitCamera, this);
+      this.link?.on({});
+    });
 
     onKey('pause', () => this.togglePause());
-    onKey('ult', () => this.castUlt());
+    onKey('ult', () => this.castUlt(this.me));
     // pointerdown, not click: browsers drop click events while another finger holds the joystick
     const tap = (id: string, fn: () => void) => {
       document.getElementById(id)!.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
     };
     tap('btn-pause', () => this.togglePause());
-    tap('ult', () => this.castUlt());
+    tap('ult', () => this.castUlt(this.me));
     document.onvisibilitychange = () => { if (document.hidden) { if (this.state === 'play') this.togglePause(); else this.saveRun(); } };
 
-    this.addSkill('swordQi');
-    this.recalc(true);
+    this.addSkill(this.me, 'swordQi');
+    this.recalc(this.me, true);
 
-    const label = () => { document.getElementById('btn-sect')!.textContent = `宗门 · 灵石 ${this.meta.stones}`; };
-    if (this.registry.get('autostart')) this.begin(true);
-    else {
-      const save = this.loadRun();
-      hud.showStart(
-        this.bestText(),
-        () => { this.clearRun(); this.begin(true); },
-        save ? { info: `${this.fmtTime(save.t)}，${realmName(save.level)}，斩妖 ${save.kills}`, onContinue: () => { this.restoreRun(save); this.begin(false); } } : undefined,
-        () => hud.showSect(this.meta, 'ov-start', label),
-      );
-      label();
-      const maps = () => hud.renderMaps(this.meta, (id) => { this.meta.map = id; saveMeta(this.meta); this.applyMap(id); maps(); });
-      maps();
-    }
+    const link = getLink();
+    const guestInit = this.registry.get('guestInit') as { map: string } | undefined;
+    this.registry.remove('guestInit');
+    if (link?.role === 'guest' && guestInit) { this.startGuest(link, guestInit); return; }
+    if (link?.role === 'host') this.bindHost(link);
+
+    if (this.registry.get('autostart')) {
+      this.registry.remove('autostart');
+      if (this.link?.peer && this.link.hello) this.beginCoop();
+      else this.begin(true);
+    } else this.showStart();
     this.time.addEvent({ delay: 5000, loop: true, callback: () => { if (this.state === 'play') this.saveRun(); } });
+  }
+
+  private showStart(): void {
+    const label = () => { document.getElementById('btn-sect')!.textContent = `宗门 · 灵石 ${this.meta.stones}`; };
+    const save = this.loadRun();
+    hud.showStart(
+      this.bestText(),
+      () => { this.clearRun(); this.begin(true); },
+      save ? { info: `${this.fmtTime(save.t)}，${realmName(save.level)}，斩妖 ${save.kills}`, onContinue: () => { this.restoreRun(save); this.begin(false); } } : undefined,
+      () => hud.showSect(this.meta, 'ov-start', label),
+    );
+    label();
+    const maps = () => hud.renderMaps(this.meta, (id) => { this.meta.map = id; saveMeta(this.meta); this.applyMap(id); maps(); });
+    maps();
+    lobby.mount({
+      mapName: () => this.map.name,
+      meta: () => this.meta,
+      view: () => this.viewSize(),
+      onHost: (l) => this.bindHost(l),
+      onHostStart: () => this.beginCoop(),
+      onGuestInit: (init) => { this.registry.set('guestInit', init); this.scene.restart(); },
+    });
+  }
+
+  private mkHero(idx: number, meta: Meta, remote: boolean): Hero {
+    const shadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4);
+    const img = this.add.image(0, 0, 'hero0');
+    if (idx === 1) img.setTint(0xc8e0ff);
+    this.pool?.track(shadow);
+    this.pool?.track(img);
+    return {
+      idx, remote, meta, x: idx * 24, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, img, shadow,
+      skills: [], passives: new Map(), S: baseStats(), counts: zeroSchools(), tier: zeroSchools(), duals: new Set(),
+      insight: 0, ult: 0, ultUses: 0, rerolls: 3, revives: 0, swordStormT: 6, lavaT: 0, pending: 0, opts: null, down: false, reviveT: 0,
+      shieldN: 0, shieldT: 0, stealT: 0, stealAcc: 0,
+      inp: { x: 0, y: 0 }, seq: 0, vw: 400, vh: 220,
+    };
   }
 
   private resetState(): void {
     this.state = 'ready';
-    this.p = { x: 0, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, level: 1, xp: 0, next: xpNeed(1) };
-    this.t = this.stop = this.kills = this.ult = this.ultUses = this.pending = this.insight = this.spawnAcc = this.bosses = this.revives = this.bossKills = this.clearBonus = this.lavaT = 0;
+    this.role = 'solo';
+    this.link = null;
+    this.team = { level: 1, xp: 0, next: xpNeed(1) };
+    this.t = this.stop = this.kills = this.spawnAcc = this.bosses = this.bossKills = this.clearBonus = 0;
     this.cleared = false;
     this.meta = loadMeta();
-    this.rerolls = 3;
     this.eliteT = 50;
     this.bossT = 180;
-    this.swordStormT = 6;
     this.enemies = []; this.hazards = []; this.bullets = []; this.projs = []; this.gems = []; this.items = []; this.parts = []; this.nums = []; this.fx = [];
-    this.skills = []; this.passives = new Map(); this.numPool = []; this.duals = new Set();
+    this.numPool = [];
+    this.evq = []; this.ents = new Map(); this.labels = new Map(); this.gHead = null; this.gSent = []; this.gPred = { x: 0, y: 0, ok: false };
+    this.gLotus = []; this.gTele = []; this.bossName = ''; this.mateTag = null;
   }
 
-  // ---------------------------------------------------------------- run save (local)
+  private alive(): Hero[] { return this.heroes.filter((h) => !h.down); }
+
+  private nearestHero(x: number, y: number): Hero {
+    let best = this.heroes[0], bd = Infinity;
+    for (const h of this.heroes) {
+      if (h.down && this.heroes.length > 1) continue;
+      const d = (h.x - x) ** 2 + (h.y - y) ** 2;
+      if (d < bd) { bd = d; best = h; }
+    }
+    return best;
+  }
+
+  private viewSize(): { w: number; h: number } {
+    const v = this.cameras.main.worldView;
+    return { w: Math.round(v.width), h: Math.round(v.height) };
+  }
+
+  /** the part of the world a hero's own screen shows */
+  private viewOf(h: Hero): Phaser.Geom.Rectangle {
+    if (!h.remote) return this.cameras.main.worldView;
+    return new Phaser.Geom.Rectangle(h.x - h.vw / 2, h.y - h.vh / 2, h.vw, h.vh);
+  }
+
+  // ---------------------------------------------------------------- co-op: events the guest should also see
+  private guest(): Hero | undefined { return this.role === 'host' ? this.heroes.find((h) => h.remote) : undefined; }
+
+  private seenBy(g: Hero, x: number, y: number, m = 60): boolean {
+    return Math.abs(x - g.x) < g.vw / 2 + m && Math.abs(y - g.y) < g.vh / 2 + m;
+  }
+
+  /** queue an event for the guest; `at` limits it to the guest's screen or to the guest's own hero */
+  private ev(e: unknown[], at?: { x: number; y: number } | Hero): void {
+    const g = this.guest();
+    if (!g || !this.link?.peer) return;
+    if (at && 'idx' in at) { if (at !== g) return; }
+    else if (at && !this.seenBy(g, at.x, at.y)) return;
+    this.evq.push(e);
+  }
+
+  private mine(h?: Hero): boolean { return !h || !h.remote; }
+
+  private banner(text: string, color = '#f0c060', ms = 2200, h?: Hero): void {
+    if (this.mine(h)) hud.banner(text, color, ms);
+    this.ev(['b', text, color, ms], h);
+  }
+
+  private toast(text: string, ms = 2600, h?: Hero): void {
+    if (this.mine(h)) hud.toast(text, ms);
+    this.ev(['o', text, ms], h);
+  }
+
+  private snd(name: Sfx, h?: Hero): void {
+    if (this.mine(h)) sfx(name);
+    if (!this.sfxSent.has(name)) { this.sfxSent.add(name); this.ev(['s', name], h); }
+  }
+
+  private shake(ms: number, k: number, h?: Hero): void {
+    if (this.mine(h)) this.cameras.main.shake(ms, k);
+    this.ev(['k', ms, k], h);
+  }
+
+  private flash(ms: number, r: number, g: number, b: number): void {
+    this.cameras.main.flash(ms, r, g, b);
+    this.ev(['l', ms, r, g, b]);
+  }
+
+  private music(name: string | null): void {
+    playMusic(name);
+    this.ev(['m', name]);
+  }
+
+  private addFx(f: Fx): void {
+    this.fx.push(f);
+    this.ev(['f', f], f.kind === 'flashRing' ? undefined : f);
+  }
+
+  // ---------------------------------------------------------------- co-op: host side
+  private bindHost(link: Link): void {
+    this.link = link;
+    link.on({
+      msg: (m) => this.onGuestMsg(m),
+      peer: (here) => {
+        if (!here && (this.state === 'ready' || this.state === 'over')) link.hello = null;
+        lobby.peer(here, !!link.hello);
+        if (!here) this.guestLeft();
+      },
+      state: (s) => {
+        if (s === 'reconnecting') hud.toast('联机断开，正在重连…', 4000);
+        if (s === 'lost') { hud.toast('联机已断开，转为单人', 4000); this.guestLeft(); this.role = 'solo'; this.link = null; setLink(null); }
+      },
+    });
+  }
+
+  private onGuestMsg(m: Record<string, unknown>): void {
+    const g = this.guest();
+    switch (m.t) {
+      case 'hello':
+        this.link!.hello = m;
+        lobby.peer(true, true);
+        if (g && this.state !== 'ready' && this.state !== 'over') {
+          // the guest came back: send them into the running game
+          g.remote = true;
+          if (m.vw) { g.vw = Number(m.vw); g.vh = Number(m.vh); }
+          this.sendInit();
+          hud.toast('队友回来了', 2500);
+        }
+        break;
+      case 'in':
+        if (g) { g.inp.x = Math.max(-1, Math.min(1, Number(m.x) || 0)); g.inp.y = Math.max(-1, Math.min(1, Number(m.y) || 0)); g.seq = Number(m.s) || 0; }
+        break;
+      case 'ready':
+        this.writer.reset();
+        this.resync = true;
+        this.guestReady = true;
+        this.snapT = 0;
+        if (g) { const items = [...this.buildLists(g).skills, ...this.buildLists(g).passives]; this.ev(['i', items], g); }
+        if (this.state === 'pause' && g) this.link?.send({ t: 'pause', build: { ...this.buildLists(g), counts: g.counts, duals: [...g.duals].map((id) => DUALS.find((d) => d.id === id)!.name) } });
+        if (g?.opts && this.state === 'menu') this.offerPick(g);
+        break;
+      case 'view':
+        if (g) { g.vw = Math.min(1200, Number(m.vw) || 400); g.vh = Math.min(1200, Number(m.vh) || 220); }
+        break;
+      case 'ult':
+        if (g) this.castUlt(g);
+        break;
+      case 'pick':
+        if (g?.opts) this.pick(g, Number(m.i));
+        break;
+      case 'reroll':
+        if (g?.opts && g.rerolls > 0) { g.rerolls--; this.offerPick(g, true); }
+        break;
+      case 'pause':
+        if (this.state === 'play') this.togglePause();
+        break;
+      case 'resume':
+        if (this.state === 'pause') this.togglePause();
+        break;
+      case 'bye':
+        this.guestLeft();
+        break;
+    }
+  }
+
+  private guestLeft(): void {
+    const g = this.guest();
+    if (!g) return;
+    g.inp.x = g.inp.y = 0;
+    if (this.state === 'ready' || this.state === 'over') return;
+    // never leave the host waiting on a menu the guest can't answer
+    while (g.pending > 0) { g.opts ??= this.rollOptions(g, 3); this.pick(g, 0); }
+    hud.toast('队友掉线了，可以等 Ta 用同一房间码回来', 4000);
+    if (this.state === 'play') this.togglePause();
+  }
+
+  /** host: start a run with the guest who is waiting in the room */
+  private beginCoop(): void {
+    const link = this.link;
+    if (!link?.hello) return;
+    const gm = loadMeta();
+    Object.assign(gm, (link.hello.meta as Partial<Meta>) ?? {});
+    const g = this.mkHero(1, gm, true);
+    g.vw = Number(link.hello.vw) || 400;
+    g.vh = Number(link.hello.vh) || 220;
+    this.heroes.push(g);
+    this.role = 'host';
+    this.sendInit();
+    lobby.closeAll();
+    this.begin(true);
+  }
+
+  /** (re)start the guest's screen; snapshots resume once it says it is ready */
+  private sendInit(): void {
+    this.guestReady = false;
+    this.link?.send({ t: 'init', map: this.map.id });
+  }
+
+  private sendSnap(): void {
+    const g = this.guest();
+    if (!g || !this.link?.peer || !this.guestReady) { this.evq = []; return; }
+    if (!this.link.canSend) return;
+    const now = this.time.now;
+    if (now - this.snapT < SNAP_MS) return;
+    this.snapT = now;
+    const ax = Math.round(g.x), ay = Math.round(g.y);
+    const hw = g.vw / 2 + 48, hh = g.vh / 2 + 48;
+    const imgs: Img[] = [];
+    for (const i of this.pool.live) if (i.visible && Math.abs(i.x - ax) < hw && Math.abs(i.y - ay) < hh) imgs.push(i);
+    const boss = this.enemies.find((e) => e.boss && !e.dead);
+    const head: SnapHead = {
+      ax, ay, st: this.state, ack: g.seq, me: [this.pool.ids.get(g.img) ?? 0, this.pool.ids.get(g.shadow) ?? 0],
+      hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd, g.down ? 1 : 0, g.idx],
+      boss: boss ? [boss.hp / boss.mhp, this.bossName] : null,
+      heroes: this.heroes.map((h) => {
+        const lotus = h.skills.find((s) => s.id === 'fireLotus');
+        return [Math.round(h.x), Math.round(h.y), lotus ? this.skillStats('fireLotus', lotus.l).r! * h.S.area * h.S.fireArea : 0, lotus?.a ?? 0, h.down ? h.reviveT / REVIVE_TIME : -1];
+      }),
+      hz: this.hazards.filter((z) => this.seenBy(g, z.x, z.y)).map((z) => [['strike', 'pool', 'slam'].indexOf(z.kind), Math.round(z.x), Math.round(z.y), z.r, +z.delay.toFixed(2), +(z.d0 ?? 1).toFixed(2), +z.life.toFixed(2)]),
+      tl: this.enemies.filter((e) => e.boss && e.st === 1 && e.tgt).map((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.tgt!.x), Math.round(e.tgt!.y)]),
+      lab: this.enemies.filter((e) => e.label && !e.dead && this.seenBy(g, e.x, e.y)).map((e) => [this.pool.ids.get(e.img) ?? 0, e.label!.text]),
+      ev: this.evq,
+      reset: this.resync,
+    };
+    this.resync = false;
+    this.link.sendBin(this.writer.encode(head, imgs, this.pool.ids, this.texIdx, ax, ay));
+    this.evq = [];
+    this.sfxSent.clear();
+  }
+
+  // ---------------------------------------------------------------- co-op: guest side
+  private startGuest(link: Link, init: { map: string }): void {
+    this.role = 'guest';
+    this.link = link;
+    this.applyMap(init.map);
+    this.me.img.setVisible(false);
+    this.me.shadow.setVisible(false);
+    this.pool.live.clear();
+    this.state = 'play';
+    clearInput();
+    lobby.closeAll();
+    hud.show(true);
+    hud.boss(false);
+    hud.inventory([]);
+    playMusic(this.map.id);
+    duckMusic(false);
+    const v = this.viewSize();
+    link.send({ t: 'view', vw: v.w, vh: v.h });
+    link.send({ t: 'ready' });
+    this.scale.on('resize', () => { const s = this.viewSize(); link.send({ t: 'view', vw: s.w, vh: s.h }); });
+    link.on({
+      bin: (b) => this.onSnap(b),
+      msg: (m) => this.onHostMsg(m),
+      peer: (here) => {
+        this.hostWait?.remove();
+        this.hostWait = null;
+        if (here) { hud.toast('房主回来了', 2000); link.send({ t: 'ready' }); return; }
+        hud.toast('房主掉线了，等 Ta 回来…', 30000);
+        this.hostWait = this.time.delayedCall(30000, () => this.hostLeft('房主没有回来'));
+      },
+      state: (s) => {
+        if (s === 'reconnecting') hud.toast('联机断开，正在重连…', 4000);
+        if (s === 'online') { hud.toast('已重新连上', 1500); link.send({ t: 'ready' }); }
+        if (s === 'lost') this.hostLeft('联机已断开');
+      },
+    });
+  }
+
+  private hostLeft(why: string): void {
+    hud.toast(why, 4000);
+    setLink(null);
+    this.time.delayedCall(1500, () => this.scene.restart());
+  }
+
+  private onHostMsg(m: Record<string, unknown>): void {
+    switch (m.t) {
+      case 'init':
+        this.registry.set('guestInit', m);
+        this.scene.restart();
+        break;
+      case 'lvl':
+        clearInput();
+        hud.showLevelUp(String(m.title), m.opts as CardOption[], Number(m.rerolls), m.counts as Record<School, number>, m.duals as string[],
+          (i) => { sfx('click'); this.link?.send({ t: 'pick', i }); },
+          () => { sfx('click'); this.link?.send({ t: 'reroll' }); });
+        break;
+      case 'wait':
+        hud.toast('等待队友选择功法…', 2500);
+        break;
+      case 'pause': {
+        clearInput();
+        duckMusic(true);
+        const b = m.build as { skills: BuildItem[]; passives: BuildItem[]; counts: Record<School, number>; duals: string[] };
+        hud.showPause(b.skills, b.passives, b.counts, b.duals, () => this.link?.send({ t: 'resume' }), () => this.leaveRoom());
+        break;
+      }
+      case 'bye':
+        this.hostLeft('房主解散了房间');
+        break;
+      case 'resume':
+        hud.hidePause();
+        duckMusic(false);
+        break;
+      case 'over': {
+        const o = m as unknown as { title: string; time: number; kills: number; bossKills: number; tier: number; bonus: number; rows: [string, string][] };
+        this.state = 'over';
+        playMusic(null);
+        const got = DEBUG ? 0 : settle(this.meta, o.time, o.kills, o.bossKills, o.tier, o.bonus);
+        const rows: [string, string][] = [...o.rows, ['灵石', `+${got}（共 ${this.meta.stones}）`]];
+        const show = () => hud.showGameOver(o.title, rows, () => { hud.toast('等房主再开一局', 3000); show(); }, () => this.leaveRoom());
+        show();
+        break;
+      }
+    }
+  }
+
+  private leaveRoom(): void {
+    this.link?.send({ t: 'bye' });
+    setLink(null);
+    this.scene.restart();
+  }
+
+  private onSnap(buf: ArrayBuffer): void {
+    const { head, gone, full, moves } = decodeSnap<SnapHead>(buf);
+    const now = this.time.now;
+    this.gBytes += buf.byteLength;
+    if (this.gHead) this.gSnapGap = Math.min(200, Math.max(30, this.gSnapGap * 0.8 + (now - this.gSnapAt) * 0.2));
+    this.gSnapAt = now;
+    this.gHead = head;
+    this.state = head.st;
+    if (head.reset) { for (const e of this.ents.values()) this.pool.put(e.img); this.ents.clear(); }
+    for (const e of this.ents.values()) { e.fx = e.img.x; e.fy = e.img.y; e.fr = e.img.rotation; }
+    for (const id of gone) { const e = this.ents.get(id); if (e) { this.pool.put(e.img); this.ents.delete(id); } }
+    for (const r of full) {
+      let e = this.ents.get(r.id);
+      const key = this.texKeys[r.tex];
+      if (!e) {
+        e = { img: this.pool.get(key, true).setPosition(r.x, r.y).setRotation(r.rot), fx: r.x, fy: r.y, tx: r.x, ty: r.y, fr: r.rot, tr: r.rot };
+        this.ents.set(r.id, e);
+      } else if (e.img.texture.key !== key) e.img.setTexture(key);
+      e.tx = r.x; e.ty = r.y; e.tr = r.rot;
+      if (Math.abs(e.tx - e.fx) + Math.abs(e.ty - e.fy) > 80) { e.fx = e.tx; e.fy = e.ty; e.fr = e.tr; }
+      this.styleEnt(e.img, r);
+    }
+    for (const m of moves) {
+      const e = this.ents.get(m.id);
+      if (!e) continue;
+      e.tx += m.dx; e.ty += m.dy;
+      if (m.rot >= 0) e.tr = m.rot;
+    }
+    // elite labels
+    const lab = new Set<number>();
+    for (const [id, text] of head.lab) {
+      lab.add(id);
+      let t = this.labels.get(id);
+      if (!t) {
+        t = this.add.text(0, 0, text, { fontFamily: 'system-ui, sans-serif', fontSize: '8px', color: '#ffe14a', stroke: '#000000', strokeThickness: 2 })
+          .setOrigin(0.5, 1).setResolution(6).setDepth(1e6 - 1);
+        this.labels.set(id, t);
+      } else if (t.text !== text) t.setText(text);
+    }
+    for (const [id, t] of this.labels) if (!lab.has(id)) { t.destroy(); this.labels.delete(id); }
+    // forget inputs the host has already applied
+    this.gSent = this.gSent.filter((s) => s.s > head.ack);
+    const myIdx = head.hud[10];
+    const hx = head.heroes[myIdx];
+    if (hx && !this.gPred.ok) { this.gPred = { x: hx[0], y: hx[1], ok: true }; }
+    this.hazards = head.hz.map(([k, x, y, r, delay, d0, life]) => ({ kind: (['strike', 'pool', 'slam'] as const)[k], x, y, r, delay, d0, life, dmg: 0, tick: 0 }));
+    this.gLotus = head.heroes;
+    this.gTele = head.tl;
+    for (const e of head.ev) this.playEvent(e);
+    const bossOn = !!head.boss;
+    hud.boss(bossOn, head.boss?.[0] ?? 1, head.boss?.[1] ?? '');
+    const [hp, mhp, xp, next, level, t, kills, ult] = head.hud;
+    hud.update({ hp, mhp, xp, next, realm: realmName(level), time: t, kills, ult });
+    this.t = t;
+  }
+
+  private styleEnt(img: Img, r: Rec): void {
+    img.setScale(r.scale).setFlipX(r.flip).setAlpha(r.alpha).setDepth(r.depth);
+    if (r.tint < 0) { if (img.isTinted) img.clearTint(); }
+    else if (r.fill) img.setTintFill(r.tint);
+    else img.setTint(r.tint);
+  }
+
+  private playEvent(e: unknown[]): void {
+    const a = e as [string, ...never[]];
+    switch (a[0]) {
+      case 'b': hud.banner(a[1], a[2], a[3]); break;
+      case 'o': hud.toast(a[1], a[2]); break;
+      case 's': sfx(a[1]); break;
+      case 'k': this.cameras.main.shake(a[1], a[2]); break;
+      case 'l': this.cameras.main.flash(a[1], a[2], a[3], a[4]); break;
+      case 'm': playMusic(a[1]); break;
+      case 'f': this.fx.push(a[1]); break;
+      case 'p': this.burst(a[1], a[2], a[3], a[4], a[5]); break;
+      case 'n': this.number(a[1], a[2], a[3], a[4], a[5]); break;
+      case 'i': hud.inventory(a[1]); break;
+    }
+  }
+
+  /** guest frame: send the joystick, predict our own hero, slide everything else toward the last snapshot */
+  private guestFrame(dt: number): void {
+    const now = this.time.now;
+    const head = this.gHead;
+    let inp = { x: 0, y: 0 };
+    if (this.state === 'play') inp = readInput();
+    const changed = Math.abs(inp.x - this.gLastIn.x) + Math.abs(inp.y - this.gLastIn.y) > 0.05;
+    if ((changed && now - this.gLastIn.at >= 33) || now - this.gLastIn.at >= 150) {
+      const s = ++this.gSeq;
+      this.link?.send({ t: 'in', x: +inp.x.toFixed(3), y: +inp.y.toFixed(3), s });
+      this.gSent.push({ s, x: inp.x, y: inp.y, at: now });
+      this.gLastIn = { x: inp.x, y: inp.y, at: now };
+    }
+    if (!head) return;
+    const k = Math.min(1, (now - this.gSnapAt) / this.gSnapGap);
+    for (const e of this.ents.values()) {
+      let dr = e.tr - e.fr;
+      if (dr > Math.PI) dr -= TAU; else if (dr < -Math.PI) dr += TAU;
+      e.img.setPosition(Math.round(e.fx + (e.tx - e.fx) * k), Math.round(e.fy + (e.ty - e.fy) * k)).setRotation(e.fr + dr * k);
+      if (e.img.texture.key === 'fireball0' && R() < 0.5) this.particle(e.img.x, e.img.y, 0xff8a3d, (R() - 0.5) * 20, (R() - 0.5) * 20, 0.3);
+    }
+    // own hero: last confirmed position plus the input the host hasn't applied yet
+    const myIdx = head.hud[10];
+    const srv = head.heroes[myIdx];
+    if (srv) {
+      let px = srv[0], py = srv[1];
+      if (!head.hud[9]) {
+        const spd = head.hud[8];
+        this.gSent.forEach((s, i) => {
+          const until = i + 1 < this.gSent.length ? this.gSent[i + 1].at : now;
+          const d = Math.min(0.5, (until - s.at) / 1000);
+          px += s.x * spd * d;
+          py += s.y * spd * d;
+        });
+      }
+      const f = Math.min(1, dt * 18);
+      this.gPred.x += (px - this.gPred.x) * f;
+      this.gPred.y += (py - this.gPred.y) * f;
+      if (Math.abs(px - this.gPred.x) + Math.abs(py - this.gPred.y) > 60) { this.gPred.x = px; this.gPred.y = py; }
+      const x = Math.round(this.gPred.x), y = Math.round(this.gPred.y);
+      this.me.x = x; this.me.y = y;
+      this.me.img.setPosition(x, y);
+      const mine = this.ents.get(head.me[0]), sh = this.ents.get(head.me[1]);
+      mine?.img.setPosition(x, y).setDepth(y + 8);
+      sh?.img.setPosition(x, y + 8);
+      this.me.hp = head.hud[0];
+      this.me.mhp = head.hud[1];
+    }
+    for (const [id, t] of this.labels) {
+      const e = this.ents.get(id);
+      if (e) t.setPosition(e.img.x, Math.round(e.img.y - e.img.displayHeight / 2 - 2));
+    }
+  }
+
+  // ---------------------------------------------------------------- run save (local, solo only)
   private saveRun(): void {
-    if (this.state === 'over' || this.state === 'ready') return;
-    const p = this.p;
+    if (this.state === 'over' || this.state === 'ready' || this.role !== 'solo') return;
+    const p = this.me;
     const save: RunSave = {
-      t: this.t, kills: this.kills, ult: this.ult, ultUses: this.ultUses, rerolls: this.rerolls, insight: this.insight,
-      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: this.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, hp: p.hp, level: p.level, xp: p.xp,
-      skills: this.skills.map((s) => [s.id, s.l]), passives: [...this.passives],
+      t: this.t, kills: this.kills, ult: p.ult, ultUses: p.ultUses, rerolls: p.rerolls, insight: p.insight,
+      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, hp: p.hp,
+      level: this.team.level, xp: this.team.xp, skills: p.skills.map((s) => [s.id, s.l]), passives: [...p.passives],
     };
     try { localStorage.setItem(RUN_KEY, JSON.stringify(save)); } catch { /* storage unavailable */ }
   }
@@ -229,16 +768,16 @@ export class GameScene extends Phaser.Scene {
   }
 
   private restoreRun(s: RunSave): void {
-    Object.assign(this, { t: s.t, kills: s.kills, ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, revives: s.revives ?? 0, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false });
+    const p = this.me;
+    Object.assign(this, { t: s.t, kills: s.kills, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false });
+    Object.assign(p, { ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, revives: s.revives ?? 0 });
     this.applyMap(s.map ?? 'qingyun');
-    this.skills = [];
-    for (const [id, l] of s.skills) if (SKILLS[id]) { this.addSkill(id); this.skills[this.skills.length - 1].l = l; }
-    this.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
-    this.p.level = s.level;
-    this.p.next = xpNeed(s.level);
-    this.p.xp = s.xp;
-    this.recalc(true);
-    this.p.hp = Math.min(this.p.mhp, Math.max(1, s.hp));
+    p.skills = [];
+    for (const [id, l] of s.skills) if (SKILLS[id]) { this.addSkill(p, id); p.skills[p.skills.length - 1].l = l; }
+    p.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
+    this.team = { level: s.level, xp: s.xp, next: xpNeed(s.level) };
+    this.recalc(p, true);
+    p.hp = Math.min(p.mhp, Math.max(1, s.hp));
   }
 
   private applyMap(id: string): void {
@@ -253,14 +792,16 @@ export class GameScene extends Phaser.Scene {
 
   private begin(fresh: boolean): void {
     if (fresh) {
-      const m = this.meta;
-      this.skills = [];
-      this.addSkill(m.start);
-      this.rerolls = 3 + lv(m, 'reroll');
-      this.revives = lv(m, 'revive');
-      this.recalc(true);
-      this.p.hp = this.p.mhp;
-      this.shieldN = this.S.shieldMax;
+      for (const h of this.heroes) {
+        for (const s of h.skills) for (const o of s.orbs) this.pool.put(o);
+        h.skills = [];
+        this.addSkill(h, h.meta.start);
+        h.rerolls = 3 + lv(h.meta, 'reroll');
+        h.revives = lv(h.meta, 'revive');
+        this.recalc(h, true);
+        h.hp = h.mhp;
+        h.shieldN = h.S.shieldMax;
+      }
     }
     if (DEBUG) {
       const dm = new URLSearchParams(location.search).get('map');
@@ -271,11 +812,11 @@ export class GameScene extends Phaser.Scene {
     }
     this.state = 'play';
     clearInput();
-    playMusic(this.enemies.some((e) => e.boss && !e.dead) ? 'boss' : this.map.id);
+    this.music(this.enemies.some((e) => e.boss && !e.dead) ? 'boss' : this.map.id);
     duckMusic(false);
     hud.show(true);
     hud.boss(false);
-    this.refreshInventory();
+    for (const h of this.heroes) this.refreshInventory(h);
   }
 
   private fitCamera(): void {
@@ -307,56 +848,92 @@ export class GameScene extends Phaser.Scene {
     this.bg.tilePositionX = bx;
     this.bg.tilePositionY = by;
 
+    if (this.role === 'guest') {
+      this.guestFrame(dt);
+      this.scenery(dt);
+      this.draw(dt);
+      return;
+    }
     if (this.state === 'play') {
       if (this.stop > 0) this.stop -= dt;
       else this.sim(dt);
-      hud.update({ hp: this.p.hp, mhp: this.p.mhp, xp: this.p.xp, next: this.p.next, realm: realmName(this.p.level), time: this.t, kills: this.kills, ult: this.ult / this.ultNeed() });
-      if (this.pending > 0 && this.state === 'play') this.openLevelUp();
+      const p = this.me;
+      hud.update({ hp: p.hp, mhp: p.mhp, xp: this.team.xp, next: this.team.next, realm: realmName(this.team.level), time: this.t, kills: this.kills, ult: p.ult / this.ultNeed(p) });
+      if (this.heroes.some((h) => h.pending > 0) && this.state === 'play') this.openLevelUp();
     }
     this.scenery(dt);
     this.draw(this.state === 'play' && this.stop <= 0 ? dt : 0);
+    if (this.role === 'host') this.sendSnap();
   }
 
   private sim(dt: number): void {
     this.t += dt;
-    const p = this.p;
-    const inp = readInput();
-    const sp = 76 * this.S.spd;
-    p.x += inp.x * sp * dt;
-    p.y += inp.y * sp * dt;
-    if (inp.x || inp.y) {
-      p.dx = inp.x; p.dy = inp.y;
-      p.anim += dt * 8;
-      if (Math.abs(inp.x) > 0.1) p.face = inp.x < 0 ? -1 : 1;
+    const local = readInput();
+    for (const p of this.heroes) {
+      const inp = p.remote ? p.inp : local;
+      const sp = 76 * p.S.spd;
+      if (!p.down) {
+        p.x += inp.x * sp * dt;
+        p.y += inp.y * sp * dt;
+        if (inp.x || inp.y) {
+          p.dx = inp.x; p.dy = inp.y;
+          p.anim += dt * 8;
+          if (Math.abs(inp.x) > 0.1) p.face = inp.x < 0 ? -1 : 1;
+        }
+        p.inv -= dt;
+        p.hp = Math.min(p.mhp, p.hp + p.S.regen * dt);
+        p.stealT -= dt;
+        if (p.stealT <= 0) { p.stealT = 1; p.stealAcc = 0; }
+        if (p.shieldN < p.S.shieldMax) {
+          p.shieldT -= dt;
+          if (p.shieldT <= 0) { p.shieldN++; p.shieldT = p.S.shieldCd; }
+        } else p.shieldT = p.S.shieldCd;
+      }
+      p.img.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
+      p.img.setRotation(p.down ? -Math.PI / 2 : 0);
+      p.img.setAlpha(p.down ? 0.6 : p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
+      if (p.down) p.img.setTint(0x808890);
+      else if (p.idx === 1) p.img.setTint(0xc8e0ff);
+      else p.img.clearTint();
+      p.shadow.setPosition(Math.round(p.x), Math.round(p.y) + 8);
     }
-    p.inv -= dt;
-    p.hp = Math.min(p.mhp, p.hp + this.S.regen * dt);
-    this.stealT -= dt;
-    if (this.stealT <= 0) { this.stealT = 1; this.stealAcc = 0; }
-    if (this.shieldN < this.S.shieldMax) {
-      this.shieldT -= dt;
-      if (this.shieldT <= 0) { this.shieldN++; this.shieldT = this.S.shieldCd; }
-    } else this.shieldT = this.S.shieldCd;
-    this.pImg.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
-    this.pImg.setAlpha(p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
-    this.pShadow.setPosition(Math.round(p.x), Math.round(p.y) + 8);
+    this.tickRevive(dt);
 
     this.spawner(dt);
     this.buildGrid();
     this.updateEnemies(dt);
-    this.updateSkills(dt);
+    for (const h of this.heroes) if (!h.down) this.updateSkills(h, dt);
     this.updateProjs(dt);
     this.updatePickups(dt);
     this.cleanup();
   }
 
+  /** co-op: stand next to a fallen partner to help them up */
+  private tickRevive(dt: number): void {
+    for (const h of this.heroes) {
+      if (!h.down) continue;
+      const near = this.heroes.some((o) => o !== h && !o.down && (o.x - h.x) ** 2 + (o.y - h.y) ** 2 < 26 * 26);
+      h.reviveT = near ? h.reviveT + dt : Math.max(0, h.reviveT - dt * 0.5);
+      if (h.reviveT >= REVIVE_TIME) {
+        h.down = false;
+        h.reviveT = 0;
+        h.hp = h.mhp * 0.5;
+        h.inv = 2;
+        this.banner(h.idx === 0 ? '房主被扶起来了' : '队友被扶起来了', '#7fffa0', 1800);
+        this.snd('level');
+        this.addFx({ kind: 'flashRing', x: h.x, y: h.y, r: 40, life: 0.4, ml: 0.4, color: 0x7fffa0 });
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- spawning
-  private hpMul(): number { return (1 + this.t / 45 + (this.t / 150) ** 2.2) * this.map.tier; }
+  private hpMul(): number { return (1 + this.t / 45 + (this.t / 150) ** 2.2) * this.map.tier * (this.heroes.length > 1 ? COOP_HP : 1); }
 
   private spawner(dt: number): void {
     const t = this.t;
-    const target = Math.min(MAX_ENEMIES, 10 + t * 0.7);
-    this.spawnAcc += dt * Math.min(45, 1.2 + t / 12);
+    const coop = this.heroes.length > 1 ? COOP_SPAWN : 1;
+    const target = Math.min(MAX_ENEMIES, (10 + t * 0.7) * coop);
+    this.spawnAcc += dt * Math.min(45 * coop, (1.2 + t / 12) * coop);
     while (this.spawnAcc >= 1) {
       this.spawnAcc--;
       if (this.enemies.length < target) this.spawn(this.pickType());
@@ -370,17 +947,17 @@ export class GameScene extends Phaser.Scene {
       const guard = this.bosses === 2 && !this.cleared;
       const e = this.spawn(def.id, 2, undefined, undefined, guard ? 2.2 : 1);
       if (guard) { e.guardian = true; e.def = { ...e.def, name: `镇守·${def.name}` }; }
-      playMusic('boss');
-      hud.banner(guard ? `${this.map.name}镇守 ${def.name} 现身` : `${def.name} 现身`, '#ff4d5e', 2600);
-      hud.toast(`${def.tip}。${resistText(def.resist)}`, 5000);
-      sfx('boss');
-      this.cameras.main.shake(400, 0.01);
+      this.music('boss');
+      this.banner(guard ? `${this.map.name}镇守 ${def.name} 现身` : `${def.name} 现身`, '#ff4d5e', 2600);
+      this.toast(`${def.tip}。${resistText(def.resist)}`, 5000);
+      this.snd('boss');
+      this.shake(400, 0.01);
     }
     // swarm ring every 50s
     if (Math.floor((t - dt) / 50) !== Math.floor(t / 50) && t > 20) {
       const n = Math.min(60, 18 + Math.floor(t / 15));
       const type = this.pickType();
-      for (let i = 0; i < n; i++) this.spawn(type, 0, (i / n) * TAU);
+      for (const h of this.alive()) for (let i = 0; i < n; i++) this.spawn(type, 0, (i / n) * TAU, undefined, 1, h);
     }
   }
 
@@ -391,12 +968,14 @@ export class GameScene extends Phaser.Scene {
     return list[0]?.[0] ?? 'wolf';
   }
 
-  private spawn(key: string, kind = 0, ang = R() * TAU, at?: { x: number; y: number }, hpScale = 1): Enemy {
+  private spawn(key: string, kind = 0, ang = R() * TAU, at?: { x: number; y: number }, hpScale = 1, near?: Hero): Enemy {
     const bossDef = kind === 2 ? BOSSES.find((b) => b.id === key)! : undefined;
     const d: EnemyDef = bossDef
       ? { name: bossDef.name, sprite: bossDef.sprite, hp: bossDef.hp, spd: bossDef.spd, dmg: bossDef.dmg, xp: 80, r: bossDef.r, color: bossDef.color, from: 1e9, weight: 0 }
       : ENEMIES[key];
-    const v = this.cameras.main.worldView;
+    const alive = this.alive();
+    const h = near ?? alive[(R() * alive.length) | 0] ?? this.me;
+    const v = this.viewOf(h);
     const dist = Math.hypot(v.width, v.height) / 2 + 14 + R() * 16;
     const elite = kind === 1, boss = kind === 2;
     if (boss) this.bosses++;
@@ -407,7 +986,7 @@ export class GameScene extends Phaser.Scene {
     const sz = size(SPRITES[d.sprite][0]);
     const shadow = this.pool.get('shadow0').setDepth(-5000).setScale(scale * (boss ? 2.4 : d.r / 4));
     const e: Enemy = {
-      def: d, img, x: at ? at.x : this.p.x + Math.cos(ang) * dist, y: at ? at.y : this.p.y + Math.sin(ang) * dist,
+      def: d, img, x: at ? at.x : h.x + Math.cos(ang) * dist, y: at ? at.y : h.y + Math.sin(ang) * dist,
       hp: d.hp * hm, mhp: d.hp * hm, spd: d.spd * (1 + Math.min(0.35, this.t / 1500)) * (0.9 + R() * 0.2) * (elite ? 0.9 : 1),
       dmg: d.dmg * (1 + this.t / 200) * (elite ? 1.8 : 1), xp: d.xp * (elite ? 12 : 1), r: d.r * scale, hh: (sz.h * scale) / 2,
       kx: 0, ky: 0, flash: 0, tinted: elite, dead: false, elite, boss, ph: R() * TAU, an: R() * 2, orbitCd: 0,
@@ -476,22 +1055,23 @@ export class GameScene extends Phaser.Scene {
     return best;
   }
 
-  private randomVisible(): Enemy | null {
-    const v = this.cameras.main.worldView;
+  private randomVisible(h: Hero): Enemy | null {
+    const v = this.viewOf(h);
     for (let i = 0; i < 16 && this.enemies.length; i++) {
       const e = this.enemies[(R() * this.enemies.length) | 0];
       if (!e.dead && v.contains(e.x, e.y)) return e;
     }
-    return this.nearest(this.p.x, this.p.y, 200);
+    return this.nearest(h.x, h.y, 200);
   }
 
   private updateEnemies(dt: number): void {
-    const p = this.p;
-    const v = this.cameras.main.worldView;
-    const far = Math.hypot(v.width, v.height) * 0.85;
     const dec = Math.exp(-dt * 9);
     for (const e of this.enemies) {
       if (e.dead) continue;
+      const p = this.nearestHero(e.x, e.y);
+      e.tgt = p;
+      const v = this.viewOf(p);
+      const far = Math.hypot(v.width, v.height) * 0.85;
       const dx = p.x - e.x, dy = p.y - e.y, l = Math.hypot(dx, dy) || 1;
       let vx = (dx / l) * e.spd, vy = (dy / l) * e.spd;
       if (e.def.wobble) {
@@ -501,7 +1081,7 @@ export class GameScene extends Phaser.Scene {
         vy += (dx / l) * w;
       }
       if (e.berserk) { vx *= 1.8; vy *= 1.8; }
-      if (e.boss) [vx, vy] = this.bossAI(e, dt, dx / l, dy / l, l, vx, vy);
+      if (e.boss) [vx, vy] = this.bossAI(e, p, dt, dx / l, dy / l, l, vx, vy);
       else if (e.def.ranged) {
         e.atkT -= dt;
         if (e.atkT <= 0 && l < 120) {
@@ -520,7 +1100,7 @@ export class GameScene extends Phaser.Scene {
         e.x = p.x + (dx / l) * far * 0.9;
         e.y = p.y + (dy / l) * far * 0.9;
       }
-      if (l < e.r + 5) this.hurtPlayer(e.dmg);
+      if (l < e.r + 5) this.hurtPlayer(p, e.dmg);
 
       const flash = e.flash > 0 || (e.boss && e.st === 1 && Math.floor(this.t * 16) % 2 === 0);
       const armored = e.bossDef?.id === 'stoneGeneral' && e.armorT <= 0;
@@ -550,14 +1130,14 @@ export class GameScene extends Phaser.Scene {
     const boss = this.enemies.find((e) => e.boss && !e.dead);
     if (boss) {
       const st = boss.bossDef!.id === 'stoneGeneral' ? (boss.armorT > 0 ? '　破甲！' : '　重甲') : '';
-      hud.boss(true, boss.hp / boss.mhp, `${boss.def.name}${boss.enraged ? '（狂怒）' : ''}${st}　${resistText(boss.resist)}`);
+      this.bossName = `${boss.def.name}${boss.enraged ? '（狂怒）' : ''}${st}　${resistText(boss.resist)}`;
+      hud.boss(true, boss.hp / boss.mhp, this.bossName);
     } else hud.boss(false);
     this.updateHazards(dt);
   }
 
   // ---------------------------------------------------------------- bosses
-  private bossAI(e: Enemy, dt: number, nx: number, ny: number, l: number, vx: number, vy: number): [number, number] {
-    const p = this.p;
+  private bossAI(e: Enemy, p: Hero, dt: number, nx: number, ny: number, l: number, vx: number, vy: number): [number, number] {
     e.age += dt;
     e.stT -= dt;
     e.armorT -= dt;
@@ -565,14 +1145,14 @@ export class GameScene extends Phaser.Scene {
       e.enraged = true;
       e.dmg *= 1.5;
       e.spd *= 1.3;
-      hud.banner(`${e.def.name} 狂怒了`, '#ff4d5e', 1800);
+      this.banner(`${e.def.name} 狂怒了`, '#ff4d5e', 1800);
     }
     switch (e.bossDef!.id) {
       case 'bloodDemon': {
         if (e.st === 0 && e.stT <= 0) { e.st = 1; e.stT = 0.8; }
         else if (e.st === 1) {
           vx = vy = 0;
-          if (e.stT <= 0) { e.st = 2; e.stT = 0.6; e.cdx = nx; e.cdy = ny; sfx('dash'); this.cameras.main.shake(150, 0.004); }
+          if (e.stT <= 0) { e.st = 2; e.stT = 0.6; e.cdx = nx; e.cdy = ny; this.snd('dash'); this.shake(150, 0.004); }
         } else if (e.st === 2) {
           vx = e.cdx * 160; vy = e.cdy * 160;
           e.poolT -= dt;
@@ -586,7 +1166,7 @@ export class GameScene extends Phaser.Scene {
           e.stT = e.enraged ? 1.8 : 2.6;
           const n = 14, off = R() * TAU;
           for (let i = 3; i < n; i++) this.shoot(e.x, e.y, off + (i * TAU) / n, 46, e.dmg * 0.6, 'foxfire');
-          sfx('zap');
+          this.snd('zap');
         }
         if (!e.cloned && e.hp < e.mhp * 0.5) {
           e.cloned = true;
@@ -597,7 +1177,7 @@ export class GameScene extends Phaser.Scene {
             c.hh = e.hh;
             c.r = 7;
           }
-          hud.toast('九尾妖狐分出了分身');
+          this.toast('九尾妖狐分出了分身');
         }
         if (l < 50) { vx = -vx * 0.5; vy = -vy * 0.5; }
         break;
@@ -606,9 +1186,11 @@ export class GameScene extends Phaser.Scene {
         if (e.stT <= 0) {
           e.stT = e.enraged ? 1.6 : 2.4;
           const n = e.enraged ? 6 : 4;
+          // in co-op it takes turns striking at each player
+          const tg = this.alive()[(e.age * 7) % this.alive().length | 0] ?? p;
           for (let i = 0; i < n; i++) {
             const a = R() * TAU, d = i === 0 ? 0 : 20 + R() * 40;
-            this.hazards.push({ kind: 'strike', x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 15, delay: 0.9 + i * 0.12, life: 0, dmg: e.dmg, tick: 0 });
+            this.hazards.push({ kind: 'strike', x: tg.x + Math.cos(a) * d, y: tg.y + Math.sin(a) * d, r: 15, delay: 0.9 + i * 0.12, life: 0, dmg: e.dmg, tick: 0 });
           }
         }
         // circle the player at mid range
@@ -631,9 +1213,9 @@ export class GameScene extends Phaser.Scene {
             e.st = 0;
             e.stT = e.enraged ? 4 : 5.5;
             e.armorT = 4;
-            this.cameras.main.shake(300, 0.012);
-            this.fx.push({ kind: 'ring', x: e.x, y: e.y, r: 62, life: 0.4, ml: 0.4, color: 0xc0c8d6 });
-            hud.toast('石魔将破甲了，快输出！', 1800);
+            this.shake(300, 0.012);
+            this.addFx({ kind: 'ring', x: e.x, y: e.y, r: 62, life: 0.4, ml: 0.4, color: 0xc0c8d6 });
+            this.toast('石魔将破甲了，快输出！', 1800);
           }
         }
         break;
@@ -648,29 +1230,32 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateHazards(dt: number): void {
-    const p = this.p;
+    const heroes = this.alive();
     for (const h of this.hazards) {
       if (h.d0 === undefined) h.d0 = h.delay;
       if (h.follow && !h.follow.dead && h.delay > 0) { h.x = h.follow.x; h.y = h.follow.y; }
-      const inside = (h.x - p.x) ** 2 + ((h.y - p.y) * 1.25) ** 2 < h.r * h.r;
+      const inside = (p: Hero) => (h.x - p.x) ** 2 + ((h.y - p.y) * 1.25) ** 2 < h.r * h.r;
       if (h.delay > 0) {
         h.delay -= dt;
         if (h.delay <= 0 && h.kind !== 'pool') {
-          if (inside) this.hurtPlayer(h.dmg);
+          for (const p of heroes) if (inside(p)) this.hurtPlayer(p, h.dmg);
           if (h.kind === 'strike') {
             const pts: number[][] = [];
             let cx = h.x;
             for (let yy = h.y - 90; yy < h.y; yy += 10) { pts.push([cx, yy]); cx += (R() - 0.5) * 10; }
             pts.push([h.x, h.y]);
-            this.fx.push({ kind: 'strike', x: h.x, y: h.y, r: h.r, life: 0.2, ml: 0.2, color: 0x8ad8ff, pts });
-            sfx('strike');
-          } else sfx('boom');
+            this.addFx({ kind: 'strike', x: h.x, y: h.y, r: h.r, life: 0.2, ml: 0.2, color: 0x8ad8ff, pts });
+            this.snd('strike');
+          } else this.snd('boom');
           h.life = -1;
         }
       } else if (h.kind === 'pool') {
         h.life -= dt;
         h.tick -= dt;
-        if (inside && h.tick <= 0) { h.tick = 0.5; this.hurtPlayer(h.dmg); }
+        if (h.tick <= 0) {
+          const hit = heroes.filter(inside);
+          if (hit.length) { h.tick = 0.5; for (const p of hit) this.hurtPlayer(p, h.dmg); }
+        }
       }
     }
     this.hazards = this.hazards.filter((h) => h.delay > 0 || h.life > 0);
@@ -680,7 +1265,7 @@ export class GameScene extends Phaser.Scene {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.img.setPosition(Math.round(b.x), Math.round(b.y));
-      if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 25) { this.hurtPlayer(b.dmg); b.life = 0; }
+      for (const p of heroes) if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 25) { this.hurtPlayer(p, b.dmg); b.life = 0; break; }
       if (b.life <= 0) this.pool.put(b.img);
     }
     this.bullets = this.bullets.filter((b) => b.life > 0);
@@ -689,7 +1274,7 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- damage
   private hurt(e: Enemy, base: number, src: Src): void {
     if (e.dead) return;
-    const S = this.S;
+    const h = src.by, S = h.S;
     let m = S.might, rm = 1;
     for (const t of src.tags) { m *= S.school[t]; rm *= e.resist[t] ?? 1; }
     if (e.bossDef?.id === 'stoneGeneral' && e.armorT <= 0) rm *= 0.2;
@@ -711,10 +1296,10 @@ export class GameScene extends Phaser.Scene {
       e.ky += (dy / l) * f;
     }
     this.number(e.x + (R() - 0.5) * 6, e.y - e.hh - 2, d, col, crit);
-    sfx(crit ? 'crit' : 'hit');
+    this.snd(crit ? 'crit' : 'hit');
     if (!src.noProc) {
-      if (crit && this.tier.thunder >= 3) this.strike(e.x, e.y, 14, base * 0.6);
-      else if (src.tags.includes('sword') && this.duals.has('thunderSword') && R() < 0.15) this.strike(e.x, e.y, 12, base * 0.8);
+      if (crit && h.tier.thunder >= 3) this.strike(h, e.x, e.y, 14, base * 0.6);
+      else if (src.tags.includes('sword') && h.duals.has('thunderSword') && R() < 0.15) this.strike(h, e.x, e.y, 12, base * 0.8);
     }
     if (e.hp <= 0) this.kill(e, src);
   }
@@ -722,104 +1307,112 @@ export class GameScene extends Phaser.Scene {
   private kill(e: Enemy, src: Src): void {
     e.dead = true;
     this.kills++;
-    this.ult = Math.min(this.ultNeed(), this.ult + (e.boss ? 40 : e.elite ? 8 : 1));
+    const h = src.by;
+    h.ult = Math.min(this.ultNeed(h), h.ult + (e.boss ? 40 : e.elite ? 8 : 1));
+    if (e.boss || e.elite) for (const o of this.heroes) if (o !== h) o.ult = Math.min(this.ultNeed(o), o.ult + (e.boss ? 40 : 8));
     this.burst(e.x, e.y, hex(e.def.color), e.boss ? 60 : e.elite ? 24 : 7, e.boss ? 120 : 60);
-    sfx('die');
+    this.snd('die');
     const v = e.xp * (1 + this.t / 300);
     this.dropGem(e.x, e.y, v);
-    if (this.S.steal) this.heal(e.elite || e.boss ? 8 * this.S.steal : 0.4 * this.S.steal, 1.5 * this.S.steal);
+    if (h.S.steal) this.heal(h, e.elite || e.boss ? 8 * h.S.steal : 0.4 * h.S.steal, 1.5 * h.S.steal);
     this.pillPity++;
     if (e.elite || e.boss) { this.dropItem('chest', e.x, e.y, e.boss); this.dropItem('pill', e.x + 8, e.y); }
-    else if (R() < 0.015 * (1 + 0.2 * lv(this.meta, 'pill')) || this.pillPity >= 180) { this.pillPity = 0; this.dropItem('pill', e.x, e.y); }
+    else if (R() < 0.015 * (1 + 0.2 * lv(h.meta, 'pill')) || this.pillPity >= 180) { this.pillPity = 0; this.dropItem('pill', e.x, e.y); }
     else if (R() < 0.0025) this.dropItem('orb', e.x, e.y);
-    if (this.tier.fire >= 3 && src.tags.includes('fire') && !src.noProc) this.explode(e.x, e.y, 18, 8 + 2 * this.p.level, true);
+    if (h.tier.fire >= 3 && src.tags.includes('fire') && !src.noProc) this.explode(h, e.x, e.y, 18, 8 + 2 * this.team.level, true);
     e.label?.destroy();
+    e.label = undefined;
     if (e.affixes.includes('split')) {
       const key = Object.keys(ENEMIES).find((k) => ENEMIES[k] === e.def) ?? 'wolf';
       for (let i = 0; i < 3; i++) this.spawn(key, 0, 0, { x: e.x + (R() - 0.5) * 16, y: e.y + (R() - 0.5) * 16 }, 3);
     }
     if (e.boss) {
       this.stop = 0.25;
-      this.cameras.main.shake(500, 0.015);
-      this.cameras.main.flash(300, 255, 220, 160);
-      this.hazards = this.hazards.filter((h) => h.kind === 'pool');
+      this.shake(500, 0.015);
+      this.flash(300, 255, 220, 160);
+      this.hazards = this.hazards.filter((z) => z.kind === 'pool');
       this.bossKills++;
-      hud.banner(`斩杀 ${e.def.name}`, '#f0c060');
+      this.banner(`斩杀 ${e.def.name}`, '#f0c060');
       if (e.guardian) this.onClear();
-      if (!this.enemies.some((o) => o !== e && o.boss && !o.dead)) playMusic(this.map.id);
-      sfx('realm');
+      if (!this.enemies.some((o) => o !== e && o.boss && !o.dead)) this.music(this.map.id);
+      this.snd('realm');
     } else if (e.elite) {
       this.stop = 0.06;
-      this.cameras.main.shake(150, 0.006);
+      this.shake(150, 0.006);
     }
   }
 
-  private hurtPlayer(dmg: number): void {
-    const p = this.p;
-    if (p.inv > 0 || this.state !== 'play' || DEBUG) return;
-    if (this.shieldN > 0) {
-      this.shieldN--;
+  private hurtPlayer(p: Hero, dmg: number): void {
+    if (p.inv > 0 || p.down || this.state !== 'play' || DEBUG) return;
+    if (p.shieldN > 0) {
+      p.shieldN--;
       p.inv = 0.5;
-      this.fx.push({ kind: 'flashRing', x: p.x, y: p.y, r: 22, life: 0.3, ml: 0.3, color: 0x8ad8ff });
-      sfx('zap');
+      this.addFx({ kind: 'flashRing', x: p.x, y: p.y, r: 22, life: 0.3, ml: 0.3, color: 0x8ad8ff });
+      this.snd('zap', p);
       return;
     }
-    const d = Math.max(1, Math.round((dmg - this.S.armor) * (1 - this.S.dr)));
+    const d = Math.max(1, Math.round((dmg - p.S.armor) * (1 - p.S.dr)));
     p.hp -= d;
     p.inv = 0.6;
     this.stop = 0.05;
-    this.cameras.main.shake(140, 0.008);
-    sfx('hurt');
+    this.shake(140, 0.008, p);
+    this.snd('hurt', p);
     this.number(p.x, p.y - 12, d, 0xff4d5e, false);
     this.burst(p.x, p.y, 0xff4d5e, 8, 50);
-    if (this.tier.body >= 3) this.shockwave(p.x, p.y, 40, 10 + 3 * p.level, 3, ['body'], true);
-    if (p.hp <= 0) {
-      if (this.revives > 0) {
-        this.revives--;
-        p.hp = p.mhp * 0.6;
-        p.inv = 2.5;
-        hud.banner('续命 · 浴火重生', '#ff8a9a', 2200);
-        sfx('ult');
-        this.shockwave(p.x, p.y, 120, 200 + 20 * p.level, 30, ['body'], true);
-        for (const b of this.bullets) b.life = 0;
-        this.hazards = [];
-      } else this.gameOver(false);
-    }
+    if (p.tier.body >= 3) this.shockwave(p, p.x, p.y, 40, 10 + 3 * this.team.level, 3, ['body'], true);
+    if (p.hp > 0) return;
+    if (p.revives > 0) {
+      p.revives--;
+      p.hp = p.mhp * 0.6;
+      p.inv = 2.5;
+      this.banner('续命 · 浴火重生', '#ff8a9a', 2200, p);
+      this.snd('ult');
+      this.shockwave(p, p.x, p.y, 120, 200 + 20 * this.team.level, 30, ['body'], true);
+      for (const b of this.bullets) b.life = 0;
+      this.hazards = [];
+    } else if (this.alive().length > 1) {
+      p.down = true;
+      p.hp = 0;
+      p.reviveT = 0;
+      p.inv = 0;
+      this.banner(p.idx === 0 ? '房主倒下了！靠近 3 秒扶起' : '队友倒下了！靠近 3 秒扶起', '#ff8a9a', 2600);
+      this.burst(p.x, p.y, 0xe8eef5, 30, 100);
+    } else this.gameOver(false);
   }
 
   // ---------------------------------------------------------------- effects that deal damage
-  private strike(x: number, y: number, r: number, dmg: number): void {
+  private strike(by: Hero, x: number, y: number, r: number, dmg: number): void {
     const pts: number[][] = [];
     let cx = x + (R() - 0.5) * 10;
     for (let yy = y - 90; yy < y; yy += 10) { pts.push([cx, yy]); cx += (R() - 0.5) * 10; }
     pts.push([x, y]);
-    this.fx.push({ kind: 'strike', x, y, r, life: 0.2, ml: 0.2, color: 0xc8b0ff, pts });
-    this.query(x, y, r, (e) => this.hurt(e, dmg, { tags: ['thunder'], x, y, kb: 0.6, noProc: true }));
+    this.addFx({ kind: 'strike', x, y, r, life: 0.2, ml: 0.2, color: 0xc8b0ff, pts });
+    this.query(x, y, r, (e) => this.hurt(e, dmg, { by, tags: ['thunder'], x, y, kb: 0.6, noProc: true }));
     this.burst(x, y, 0xe0d0ff, 6, 60);
-    sfx('strike');
+    this.snd('strike');
   }
 
-  private explode(x: number, y: number, r: number, dmg: number, noProc = false): void {
-    this.fx.push({ kind: 'boom', x, y, r, life: 0.3, ml: 0.3, color: 0xff8a3d });
-    this.query(x, y, r, (e) => this.hurt(e, dmg, { tags: ['fire'], x, y, kb: 2, noProc }));
+  private explode(by: Hero, x: number, y: number, r: number, dmg: number, noProc = false): void {
+    this.addFx({ kind: 'boom', x, y, r, life: 0.3, ml: 0.3, color: 0xff8a3d });
+    this.query(x, y, r, (e) => this.hurt(e, dmg, { by, tags: ['fire'], x, y, kb: 2, noProc }));
     this.burst(x, y, 0xff8a3d, 14, 90);
     this.burst(x, y, 0xfff0a0, 6, 50);
-    this.cameras.main.shake(90, 0.003);
-    sfx('boom');
-    if (this.duals.has('thunderFire') && !noProc) {
+    this.shake(90, 0.003, by);
+    this.snd('boom');
+    if (by.duals.has('thunderFire') && !noProc) {
       const first = this.nearest(x, y, r + 30);
-      if (first) this.chain(first, x, y, 3, dmg * 0.4, true);
+      if (first) this.chain(by, first, x, y, 3, dmg * 0.4, true);
     }
   }
 
-  private chain(first: Enemy, x: number, y: number, jumps: number, dmg: number, noProc = false): void {
+  private chain(by: Hero, first: Enemy, x: number, y: number, jumps: number, dmg: number, noProc = false): void {
     const hit = new Set<Enemy>();
     const pts: number[][] = [[x, y]];
     let cur: Enemy | null = first;
     for (let i = 0; i <= jumps && cur; i++) {
       hit.add(cur);
       pts.push([cur.x, cur.y]);
-      this.hurt(cur, dmg, { tags: ['thunder'], x: cur.x, y: cur.y, kb: 0.3, noProc });
+      this.hurt(cur, dmg, { by, tags: ['thunder'], x: cur.x, y: cur.y, kb: 0.3, noProc });
       const c: Enemy = cur;
       cur = null;
       let bd = 60 * 60;
@@ -829,30 +1422,30 @@ export class GameScene extends Phaser.Scene {
         if (d < bd) { bd = d; cur = e; }
       });
     }
-    this.fx.push({ kind: 'bolt', x, y, r: 0, life: 0.16, ml: 0.16, color: 0xb48cff, pts });
-    sfx('zap');
+    this.addFx({ kind: 'bolt', x, y, r: 0, life: 0.16, ml: 0.16, color: 0xb48cff, pts });
+    this.snd('zap');
   }
 
-  private shockwave(x: number, y: number, r: number, dmg: number, kb: number, tags: School[], noProc = false): void {
-    this.fx.push({ kind: 'ring', x, y, r, life: 0.3, ml: 0.3, color: 0xf0d080 });
-    this.query(x, y, r, (e) => this.hurt(e, dmg, { tags, x, y, kb, noProc }));
+  private shockwave(by: Hero, x: number, y: number, r: number, dmg: number, kb: number, tags: School[], noProc = false): void {
+    this.addFx({ kind: 'ring', x, y, r, life: 0.3, ml: 0.3, color: 0xf0d080 });
+    this.query(x, y, r, (e) => this.hurt(e, dmg, { by, tags, x, y, kb, noProc }));
   }
 
-  private fireQi(x: number, y: number, ang: number, dmg: number, pierce: number, noProc = false): void {
+  private fireQi(by: Hero, x: number, y: number, ang: number, dmg: number, pierce: number, noProc = false): void {
     const img = this.pool.get('qi0').setRotation(ang);
-    this.projs.push({ kind: 'qi', img, x, y, vx: Math.cos(ang) * 230, vy: Math.sin(ang) * 230, life: 0.9, dmg, pierce, hit: new Set(), tags: ['sword'], tx: 0, ty: 0, r: 4, noProc });
+    this.projs.push({ kind: 'qi', img, x, y, vx: Math.cos(ang) * 230, vy: Math.sin(ang) * 230, life: 0.9, dmg, pierce, hit: new Set(), tags: ['sword'], tx: 0, ty: 0, r: 4, noProc, by });
   }
 
   // ---------------------------------------------------------------- skills
   private skillStats(id: string, l: number): Stats { return SKILLS[id].stats(l); }
 
-  private addSkill(id: string): void {
-    this.skills.push({ id, l: 1, cd: 0.3, a: 0, orbs: [], tick: 0 });
+  private addSkill(h: Hero, id: string): void {
+    h.skills.push({ id, l: 1, cd: 0.3, a: 0, orbs: [], tick: 0 });
   }
 
-  private updateSkills(dt: number): void {
-    const p = this.p, S = this.S, T = this.tier;
-    for (const w of this.skills) {
+  private updateSkills(p: Hero, dt: number): void {
+    const S = p.S, T = p.tier;
+    for (const w of p.skills) {
       const st = this.skillStats(w.id, w.l);
       w.cd -= dt;
       switch (w.id) {
@@ -869,7 +1462,7 @@ export class GameScene extends Phaser.Scene {
             this.query(x, y, 4, (e) => {
               if (e.orbitCd > 0) return;
               e.orbitCd = 0.3;
-              this.hurt(e, st.dmg!, { tags: ['sword'], x: p.x, y: p.y, kb: 1 });
+              this.hurt(e, st.dmg!, { by: p, tags: ['sword'], x: p.x, y: p.y, kb: 1 });
             });
           });
           break;
@@ -881,8 +1474,8 @@ export class GameScene extends Phaser.Scene {
           w.cd = st.cd! * S.cd;
           const n = Math.min(20, st.cnt! + S.multi + (T.sword >= 1 ? 1 : 0));
           const a0 = Math.atan2(tg.y - p.y, tg.x - p.x);
-          for (let i = 0; i < n; i++) this.fireQi(p.x, p.y, a0 + (i - (n - 1) / 2) * 0.16, st.dmg!, st.pierce!);
-          sfx('qi');
+          for (let i = 0; i < n; i++) this.fireQi(p, p.x, p.y, a0 + (i - (n - 1) / 2) * 0.16, st.dmg!, st.pierce!);
+          this.snd('qi');
           break;
         }
         case 'palmThunder': {
@@ -890,7 +1483,7 @@ export class GameScene extends Phaser.Scene {
           const tg = this.nearest(p.x, p.y, 140);
           if (!tg) break;
           w.cd = st.cd! * S.cd;
-          this.chain(tg, p.x, p.y - 4, st.jumps! + (T.thunder >= 1 ? 2 : 0), st.dmg!);
+          this.chain(p, tg, p.x, p.y - 4, st.jumps! + (T.thunder >= 1 ? 2 : 0), st.dmg!);
           break;
         }
         case 'thunderTalisman': {
@@ -898,8 +1491,8 @@ export class GameScene extends Phaser.Scene {
           w.cd = st.cd! * S.cd;
           const n = st.cnt! + Math.floor(S.multi / 2);
           for (let i = 0; i < n; i++) {
-            const tg = this.randomVisible();
-            if (tg) this.time.delayedCall(i * 90, () => this.strike(tg.x, tg.y, st.r! * S.area, st.dmg!));
+            const tg = this.randomVisible(p);
+            if (tg) this.time.delayedCall(i * 90, () => this.strike(p, tg.x, tg.y, st.r! * S.area, st.dmg!));
           }
           break;
         }
@@ -908,11 +1501,11 @@ export class GameScene extends Phaser.Scene {
           w.cd = st.cd! * S.cd;
           const n = st.cnt! + Math.floor(S.multi / 2);
           for (let i = 0; i < n; i++) {
-            const tg = this.randomVisible();
+            const tg = this.randomVisible(p);
             const tx = tg ? tg.x : p.x + (R() - 0.5) * 120, ty = tg ? tg.y : p.y + (R() - 0.5) * 80;
             const a = Math.atan2(ty - p.y, tx - p.x);
             const img = this.pool.get('fireball0');
-            this.projs.push({ kind: 'fire', img, x: p.x, y: p.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, life: 3, dmg: st.dmg!, pierce: 0, hit: new Set(), tags: ['fire'], tx, ty, r: st.r! * S.area * S.fireArea });
+            this.projs.push({ kind: 'fire', img, x: p.x, y: p.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, life: 3, dmg: st.dmg!, pierce: 0, hit: new Set(), tags: ['fire'], tx, ty, r: st.r! * S.area * S.fireArea, by: p });
           }
           break;
         }
@@ -922,27 +1515,27 @@ export class GameScene extends Phaser.Scene {
           if (w.tick > 0) break;
           w.tick = 0.45;
           const r = st.r! * S.area * S.fireArea;
-          this.query(p.x, p.y, r, (e) => this.hurt(e, st.dmg!, { tags: ['fire'], x: p.x, y: p.y, kb: 0.2 }));
+          this.query(p.x, p.y, r, (e) => this.hurt(e, st.dmg!, { by: p, tags: ['fire'], x: p.x, y: p.y, kb: 0.2 }));
           break;
         }
         case 'vajraFist': {
           if (w.cd > 0) break;
           if (!this.nearest(p.x, p.y, st.r! * S.area + 10)) break;
           w.cd = st.cd! * S.cd;
-          this.shockwave(p.x, p.y, st.r! * S.area, st.dmg!, 2.6, ['body']);
-          this.cameras.main.shake(80, 0.004);
-          sfx('boom');
-          if (this.duals.has('swordBody')) for (let i = 0; i < 8; i++) this.fireQi(p.x, p.y, (i * TAU) / 8, st.dmg! * 0.6, 3, true);
+          this.shockwave(p, p.x, p.y, st.r! * S.area, st.dmg!, 2.6, ['body']);
+          this.shake(80, 0.004, p);
+          this.snd('boom');
+          if (p.duals.has('swordBody')) for (let i = 0; i < 8; i++) this.fireQi(p, p.x, p.y, (i * TAU) / 8, st.dmg! * 0.6, 3, true);
           break;
         }
       }
     }
     if (T.sword >= 3) {
-      this.swordStormT -= dt;
-      if (this.swordStormT <= 0) {
-        this.swordStormT = 6;
-        for (let i = 0; i < 24; i++) this.fireQi(p.x, p.y, (i * TAU) / 24, 12 + 2.5 * p.level, 4, true);
-        sfx('ult');
+      p.swordStormT -= dt;
+      if (p.swordStormT <= 0) {
+        p.swordStormT = 6;
+        for (let i = 0; i < 24; i++) this.fireQi(p, p.x, p.y, (i * TAU) / 24, 12 + 2.5 * this.team.level, 4, true);
+        this.snd('ult');
       }
     }
   }
@@ -958,13 +1551,13 @@ export class GameScene extends Phaser.Scene {
           if (pr.pierce <= 0 || pr.hit.has(e)) return;
           pr.hit.add(e);
           pr.pierce--;
-          this.hurt(e, pr.dmg, { tags: pr.tags, x: pr.x - pr.vx * 0.05, y: pr.y - pr.vy * 0.05, kb: 1, noProc: pr.noProc });
+          this.hurt(e, pr.dmg, { by: pr.by, tags: pr.tags, x: pr.x - pr.vx * 0.05, y: pr.y - pr.vy * 0.05, kb: 1, noProc: pr.noProc });
         });
         if (pr.pierce <= 0) pr.life = 0;
       } else {
         pr.img.setRotation(pr.img.rotation + dt * 10);
         if (R() < 0.5) this.particle(pr.x, pr.y, 0xff8a3d, (R() - 0.5) * 20, (R() - 0.5) * 20, 0.3);
-        if ((pr.tx - pr.x) ** 2 + (pr.ty - pr.y) ** 2 < 25) { this.explode(pr.tx, pr.ty, pr.r, pr.dmg); pr.life = 0; }
+        if ((pr.tx - pr.x) ** 2 + (pr.ty - pr.y) ** 2 < 25) { this.explode(pr.by, pr.tx, pr.ty, pr.r, pr.dmg); pr.life = 0; }
       }
     }
   }
@@ -988,112 +1581,118 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updatePickups(dt: number): void {
-    const p = this.p;
-    const mr = 24 * this.S.mag;
+    const heroes = this.alive();
+    if (!heroes.length) return;
     for (const g of this.gems) {
+      const p = heroes.length > 1 ? this.nearestHero(g.x, g.y) : heroes[0];
       const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 1;
-      if (g.pull || d < mr) {
+      if (g.pull || d < 24 * p.S.mag) {
         g.pull = true;
         g.sp += dt * 520;
         g.x += (dx / d) * Math.min(d, g.sp * dt);
         g.y += (dy / d) * Math.min(d, g.sp * dt);
-        if (d < 6) { g.dead = true; this.gainXp(g.v); }
+        if (d < 6) { g.dead = true; this.gainXp(p, g.v); }
       }
       g.img.setPosition(Math.round(g.x), Math.round(g.y + Math.sin(this.t * 4 + g.x) * 1));
     }
     for (const it of this.items) {
+      const p = heroes.length > 1 ? this.nearestHero(it.x, it.y) : heroes[0];
       const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy) || 1;
-      if (d < mr * 0.6) { it.x += (dx / d) * 90 * dt; it.y += (dy / d) * 90 * dt; }
+      if (d < 24 * p.S.mag * 0.6) { it.x += (dx / d) * 90 * dt; it.y += (dy / d) * 90 * dt; }
       it.img.setPosition(Math.round(it.x), Math.round(it.y + Math.sin(this.t * 3) * 1.5));
-      if (d < 9) { it.dead = true; this.collect(it); }
+      if (d < 9) { it.dead = true; this.collect(p, it); }
     }
   }
 
-  private collect(it: Item): void {
+  private collect(p: Hero, it: Item): void {
     if (it.kind === 'pill') {
-      const h = this.p.mhp * 0.3 * (1 + 0.25 * lv(this.meta, 'pill'));
-      this.p.hp = Math.min(this.p.mhp, this.p.hp + h);
-      this.number(this.p.x, this.p.y - 14, Math.round(h), 0x7fffa0, false);
-      hud.toast('服下回春丹，恢复生命');
-      sfx('level');
+      const h = p.mhp * 0.3 * (1 + 0.25 * lv(p.meta, 'pill'));
+      p.hp = Math.min(p.mhp, p.hp + h);
+      this.number(p.x, p.y - 14, Math.round(h), 0x7fffa0, false);
+      this.toast('服下回春丹，恢复生命', 2600, p);
+      this.snd('level', p);
     } else if (it.kind === 'orb') {
       for (const g of this.gems) g.pull = true;
-      hud.toast('聚灵珠：吸取全场灵气');
-      sfx('chest');
+      this.toast('聚灵珠：吸取全场灵气');
+      this.snd('chest');
     } else {
       const n = it.big ? 3 : 1;
       const got: string[] = [];
       for (let i = 0; i < n; i++) {
-        const opts = this.rollOptions(1, true);
+        const opts = this.rollOptions(p, 1, true);
         if (!opts.length) break;
-        got.push(this.applyOption(opts[0]));
+        got.push(this.applyOption(p, opts[0]));
       }
-      this.cameras.main.flash(200, 255, 230, 160);
+      this.flash(200, 255, 230, 160);
       this.burst(it.x, it.y, 0xf0c060, 30, 110);
-      hud.toast('宝箱：' + got.join('、'));
-      sfx('chest');
+      this.toast((this.heroes.length > 1 ? (p.idx === 0 ? '房主得宝箱：' : '队友得宝箱：') : '宝箱：') + got.join('、'));
+      this.snd('chest');
     }
   }
 
-  private gainXp(v: number): void {
-    const p = this.p;
-    p.xp += v * this.S.xpMul * (DEBUG ? 5 : 1);
-    sfx('pick');
-    while (p.xp >= p.next) {
-      p.xp -= p.next;
-      p.level++;
-      p.next = xpNeed(p.level);
-      this.pending++;
-      p.hp = Math.min(p.mhp, p.hp + p.mhp * 0.04);
-      if (p.level % 10 === 0) this.breakthrough();
+  /** spirit goes into one shared pool: the realm rises for both players, each then picks for their own build */
+  private gainXp(by: Hero, v: number): void {
+    const L = this.team;
+    L.xp += v * by.S.xpMul * (DEBUG ? 5 : 1);
+    this.snd('pick', by);
+    while (L.xp >= L.next) {
+      L.xp -= L.next;
+      L.level++;
+      L.next = xpNeed(L.level);
+      for (const h of this.heroes) { h.pending++; if (!h.down) h.hp = Math.min(h.mhp, h.hp + h.mhp * 0.04); }
+      if (L.level % 10 === 0) this.breakthrough();
       else {
-        this.fx.push({ kind: 'flashRing', x: p.x, y: p.y, r: 50, life: 0.4, ml: 0.4, color: 0x8affd0 });
-        this.query(p.x, p.y, 50, (e) => { if (!e.boss) { const dx = e.x - p.x, dy = e.y - p.y, l = Math.hypot(dx, dy) || 1; e.kx += (dx / l) * 160; e.ky += (dy / l) * 160; } });
-        sfx('level');
+        for (const p of this.alive()) {
+          this.addFx({ kind: 'flashRing', x: p.x, y: p.y, r: 50, life: 0.4, ml: 0.4, color: 0x8affd0 });
+          this.query(p.x, p.y, 50, (e) => { if (!e.boss) { const dx = e.x - p.x, dy = e.y - p.y, l = Math.hypot(dx, dy) || 1; e.kx += (dx / l) * 160; e.ky += (dy / l) * 160; } });
+        }
+        this.snd('level');
       }
     }
   }
 
   private breakthrough(): void {
-    const p = this.p;
-    const v = this.cameras.main.worldView;
-    hud.banner(`突破 · ${majorRealm(p.level)}`, '#f0c060', 2600);
-    p.hp = p.mhp;
-    this.cameras.main.flash(400, 200, 240, 255);
-    this.cameras.main.shake(300, 0.01);
+    this.banner(`突破 · ${majorRealm(this.team.level)}`, '#f0c060', 2600);
+    for (const h of this.heroes) if (!h.down) h.hp = h.mhp;
+    this.flash(400, 200, 240, 255);
+    this.shake(300, 0.01);
     this.stop = 0.15;
-    this.fx.push({ kind: 'flashRing', x: p.x, y: p.y, r: Math.max(v.width, v.height), life: 0.6, ml: 0.6, color: 0xf0c060 });
-    for (const e of this.enemies) if (!e.dead && v.contains(e.x, e.y)) this.hurt(e, 30 + 10 * p.level, { tags: [], x: p.x, y: p.y, kb: 3, noProc: true });
-    sfx('realm');
+    const hit = new Set<Enemy>();
+    for (const p of this.alive()) {
+      const v = this.viewOf(p);
+      this.addFx({ kind: 'flashRing', x: p.x, y: p.y, r: Math.max(v.width, v.height), life: 0.6, ml: 0.6, color: 0xf0c060 });
+      for (const e of this.enemies) if (!e.dead && !hit.has(e) && v.contains(e.x, e.y)) { hit.add(e); this.hurt(e, 30 + 10 * this.team.level, { by: p, tags: [], x: p.x, y: p.y, kb: 3, noProc: true }); }
+    }
+    this.snd('realm');
   }
 
   // ---------------------------------------------------------------- ultimate
-  private ultNeed(): number { return Math.min(320, 100 + 25 * this.ultUses); }
+  private ultNeed(h: Hero): number { return Math.min(320, 100 + 25 * h.ultUses); }
 
-  private castUlt(): void {
-    if (this.state !== 'play' || this.ult < this.ultNeed()) return;
-    this.ult = 0;
-    this.ultUses++;
-    const p = this.p;
-    hud.banner('神通 · 万剑归宗', '#4fd6e0', 1600);
-    this.cameras.main.flash(250, 160, 240, 255);
-    sfx('ult');
-    const dmg = 30 + 8 * p.level;
+  private castUlt(p: Hero): void {
+    if (this.role === 'guest') { if (this.state === 'play') this.link?.send({ t: 'ult' }); return; }
+    if (this.state !== 'play' || p.down || p.ult < this.ultNeed(p)) return;
+    p.ult = 0;
+    p.ultUses++;
+    this.banner(this.heroes.length > 1 ? (p.idx === 0 ? '房主 · 万剑归宗' : '队友 · 万剑归宗') : '神通 · 万剑归宗', '#4fd6e0', 1600);
+    this.flash(250, 160, 240, 255);
+    this.snd('ult');
+    const dmg = 30 + 8 * this.team.level;
     for (let i = 0; i < 40; i++) {
       this.time.delayedCall(i * 22, () => {
         if (this.state === 'over') return;
-        const tg = this.randomVisible();
-        const v = this.cameras.main.worldView;
+        const tg = this.randomVisible(p);
+        const v = this.viewOf(p);
         const tx = tg ? tg.x : v.x + R() * v.width, ty = tg ? tg.y : v.y + R() * v.height;
         const img = this.pool.get('sword0').setRotation(Math.PI).setScale(2).setDepth(1e5).setPosition(tx, ty - 80);
         this.tweens.add({
           targets: img, y: ty, duration: 120, ease: 'Quad.easeIn',
           onComplete: () => {
             this.pool.put(img);
-            this.fx.push({ kind: 'ring', x: tx, y: ty, r: 16, life: 0.2, ml: 0.2, color: 0x4fd6e0 });
+            this.addFx({ kind: 'ring', x: tx, y: ty, r: 16, life: 0.2, ml: 0.2, color: 0x4fd6e0 });
             this.burst(tx, ty, 0x4fd6e0, 6, 70);
-            this.query(tx, ty, 16, (e) => this.hurt(e, dmg, { tags: ['sword'], x: tx, y: ty, kb: 2, noProc: true }));
-            this.cameras.main.shake(40, 0.003);
+            this.query(tx, ty, 16, (e) => this.hurt(e, dmg, { by: p, tags: ['sword'], x: tx, y: ty, kb: 2, noProc: true }));
+            this.shake(40, 0.003, p);
           },
         });
       });
@@ -1101,22 +1700,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- level up & build
-  private rollOptions(n: number, ownedOnly = false): { kind: 'skill' | 'passive' | 'insight'; id: string }[] {
+  private rollOptions(h: Hero, n: number, ownedOnly = false): Opt[] {
     const owned = new Set<School>();
-    for (const s of this.skills) SKILLS[s.id].tags.forEach((t) => owned.add(t));
-    for (const id of this.passives.keys()) PASSIVES[id].tags.forEach((t) => owned.add(t));
+    for (const s of h.skills) SKILLS[s.id].tags.forEach((t) => owned.add(t));
+    for (const id of h.passives.keys()) PASSIVES[id].tags.forEach((t) => owned.add(t));
     const syn = (tags: School[]) => (tags.some((t) => owned.has(t)) ? 1.6 : 1);
     const pool: { kind: 'skill' | 'passive'; id: string; w: number }[] = [];
     for (const id of Object.keys(SKILLS)) {
-      const have = this.skills.some((s) => s.id === id);
+      const have = h.skills.some((s) => s.id === id);
       if (have) pool.push({ kind: 'skill', id, w: 2 });
-      else if (!ownedOnly && this.skills.length < MAX_SKILLS) pool.push({ kind: 'skill', id, w: 3 * syn(SKILLS[id].tags) });
+      else if (!ownedOnly && h.skills.length < MAX_SKILLS) pool.push({ kind: 'skill', id, w: 3 * syn(SKILLS[id].tags) });
     }
     for (const id of Object.keys(PASSIVES)) {
-      if (this.passives.has(id)) pool.push({ kind: 'passive', id, w: 1.5 });
-      else if (!ownedOnly && this.passives.size < MAX_PASSIVES) pool.push({ kind: 'passive', id, w: 2 * syn(PASSIVES[id].tags) });
+      if (h.passives.has(id)) pool.push({ kind: 'passive', id, w: 1.5 });
+      else if (!ownedOnly && h.passives.size < MAX_PASSIVES) pool.push({ kind: 'passive', id, w: 2 * syn(PASSIVES[id].tags) });
     }
-    const out: { kind: 'skill' | 'passive' | 'insight'; id: string }[] = [];
+    const out: Opt[] = [];
     while (out.length < n && pool.length) {
       let r = pool.reduce((s, o) => s + o.w, 0) * R();
       const i = pool.findIndex((o) => (r -= o.w) <= 0);
@@ -1127,32 +1726,32 @@ export class GameScene extends Phaser.Scene {
     return out;
   }
 
-  private synergyHint(tags: School[]): { text: string; strong: boolean } | undefined {
+  private synergyHint(h: Hero, tags: School[]): { text: string; strong: boolean } | undefined {
     if (!tags.length) return undefined;
-    const after = { ...this.tier };
+    const after = { ...h.tier };
     const msgs: string[] = [];
     for (const t of tags) {
-      const n = this.counts[t] + 1;
+      const n = h.counts[t] + 1;
       const i = TIER_AT.indexOf(n);
       if (i >= 0) { msgs.push(`${SCHOOLS[t].name}共鸣 ${n}：${SCHOOLS[t].tiers[i]}`); after[t] = i + 1; }
     }
-    for (const d of DUALS) if (!this.duals.has(d.id) && after[d.need[0]] >= 1 && after[d.need[1]] >= 1) msgs.push(`双修·${d.name}：${d.desc}`);
+    for (const d of DUALS) if (!h.duals.has(d.id) && after[d.need[0]] >= 1 && after[d.need[1]] >= 1) msgs.push(`双修·${d.name}：${d.desc}`);
     if (msgs.length) return { text: '选它会激活 ' + msgs.join('；'), strong: true };
     const prog = tags.map((t) => {
-      const n = this.counts[t] + 1, next = TIER_AT.find((x) => x > n);
+      const n = h.counts[t] + 1, next = TIER_AT.find((x) => x > n);
       return next ? `${SCHOOLS[t].name} ${n}/${next}` : `${SCHOOLS[t].name} ${n}`;
     });
     return { text: `流派进度 ${prog.join('，')}`, strong: false };
   }
 
-  private describe(o: { kind: 'skill' | 'passive' | 'insight'; id: string }): CardOption {
-    if (o.kind === 'insight') return { icon: 'insight', name: '悟道', tags: [], level: `第 ${this.insight + 1} 次`, isNew: false, desc: '所有伤害 +3%，可无限叠加' };
+  private describe(h: Hero, o: Opt): CardOption {
+    if (o.kind === 'insight') return { icon: 'insight', name: '悟道', tags: [], level: `第 ${h.insight + 1} 次`, isNew: false, desc: '所有伤害 +3%，可无限叠加' };
     if (o.kind === 'skill') {
       const def = SKILLS[o.id];
-      const cur = this.skills.find((s) => s.id === o.id);
+      const cur = h.skills.find((s) => s.id === o.id);
       if (!cur) {
         const s = def.stats(1);
-        return { icon: o.id, name: def.name, tags: def.tags, level: '新功法', isNew: true, hint: this.synergyHint(def.tags), desc: `${def.desc}。伤害 ${Math.round(s.dmg!)}${s.cd ? `，冷却 ${s.cd.toFixed(1)}s` : ''}` };
+        return { icon: o.id, name: def.name, tags: def.tags, level: '新功法', isNew: true, hint: this.synergyHint(h, def.tags), desc: `${def.desc}。伤害 ${Math.round(s.dmg!)}${s.cd ? `，冷却 ${s.cd.toFixed(1)}s` : ''}` };
       }
       const a = def.stats(cur.l), b = def.stats(cur.l + 1);
       const fmt = (k: StatKey, v: number) => (k === 'cd' ? v.toFixed(2) + 's' : String(Math.round(v)));
@@ -1162,78 +1761,90 @@ export class GameScene extends Phaser.Scene {
       return { icon: o.id, name: def.name, tags: def.tags, level: `Lv ${cur.l} → ${cur.l + 1}`, isNew: false, desc: diffs.join('，') };
     }
     const def = PASSIVES[o.id];
-    const l = this.passives.get(o.id) ?? 0;
-    return { icon: o.id, name: def.name, tags: def.tags, level: l ? `Lv ${l} → ${l + 1}` : '新心法', isNew: !l, desc: def.desc(l + 1), hint: l ? undefined : this.synergyHint(def.tags) };
+    const l = h.passives.get(o.id) ?? 0;
+    return { icon: o.id, name: def.name, tags: def.tags, level: l ? `Lv ${l} → ${l + 1}` : '新心法', isNew: !l, desc: def.desc(l + 1), hint: l ? undefined : this.synergyHint(h, def.tags) };
   }
 
-  private applyOption(o: { kind: 'skill' | 'passive' | 'insight'; id: string }): string {
+  private applyOption(h: Hero, o: Opt): string {
     let label: string;
-    if (o.kind === 'insight') { this.insight++; label = '悟道'; }
+    if (o.kind === 'insight') { h.insight++; label = '悟道'; }
     else if (o.kind === 'skill') {
-      const cur = this.skills.find((s) => s.id === o.id);
+      const cur = h.skills.find((s) => s.id === o.id);
       if (cur) cur.l++;
-      else this.addSkill(o.id);
+      else this.addSkill(h, o.id);
       label = `${SKILLS[o.id].name} Lv${cur ? cur.l : 1}`;
     } else {
-      const l = (this.passives.get(o.id) ?? 0) + 1;
-      this.passives.set(o.id, l);
+      const l = (h.passives.get(o.id) ?? 0) + 1;
+      h.passives.set(o.id, l);
       label = `${PASSIVES[o.id].name} Lv${l}`;
     }
-    this.recalc();
-    this.refreshInventory();
+    this.recalc(h);
+    this.refreshInventory(h);
     return label;
   }
 
+  /** everyone picks at once; the run resumes when both players are done */
   private openLevelUp(): void {
     this.state = 'menu';
     clearInput();
-    let opts = this.rollOptions(3);
-    const show = () =>
-      hud.showLevelUp(
-        `境界提升 · ${realmName(this.p.level - this.pending + 1)}`,
-        opts.map((o) => this.describe(o)),
-        this.rerolls,
-        this.counts,
-        [...this.duals].map((id) => DUALS.find((d) => d.id === id)!.name),
-        (i) => {
-          sfx('click');
-          this.applyOption(opts[i]);
-          this.pending--;
-          this.state = 'play';
-          this.saveRun();
-        },
-        () => {
-          if (this.rerolls <= 0) return;
-          this.rerolls--;
-          sfx('click');
-          opts = this.rollOptions(3);
-          show();
-        },
-      );
-    show();
+    for (const h of this.heroes) if (h.pending > 0 && !h.opts) this.offerPick(h);
   }
 
-  private recalc(silent = false): void {
-    const P = (id: string) => this.passives.get(id) ?? 0;
-    const counts: Record<School, number> = { sword: 0, thunder: 0, fire: 0, body: 0, array: 0 };
-    for (const s of this.skills) for (const t of SKILLS[s.id].tags) counts[t]++;
-    for (const id of this.passives.keys()) for (const t of PASSIVES[id].tags) counts[t]++;
+  private offerPick(h: Hero, reroll = false): void {
+    if (!h.opts || reroll) h.opts = this.rollOptions(h, 3);
+    const title = `境界提升 · ${realmName(this.team.level - h.pending + 1)}`;
+    const opts = h.opts.map((o) => this.describe(h, o));
+    const duals = [...h.duals].map((id) => DUALS.find((d) => d.id === id)!.name);
+    if (h.remote) {
+      if (this.link?.peer) this.link.send({ t: 'lvl', title, opts, rerolls: h.rerolls, counts: h.counts, duals });
+      else while (h.pending > 0) { h.opts ??= this.rollOptions(h, 3); this.pick(h, 0); }
+      return;
+    }
+    hud.showLevelUp(title, opts, h.rerolls, h.counts, duals,
+      (i) => { sfx('click'); this.pick(h, i); },
+      () => {
+        if (h.rerolls <= 0) return;
+        h.rerolls--;
+        sfx('click');
+        this.offerPick(h, true);
+      });
+  }
+
+  private pick(h: Hero, i: number): void {
+    const o = h.opts?.[i] ?? h.opts?.[0];
+    if (!o) return;
+    this.applyOption(h, o);
+    h.opts = null;
+    h.pending--;
+    if (h.pending > 0) { this.offerPick(h); return; }
+    if (this.heroes.every((x) => x.pending <= 0)) {
+      if (this.state === 'menu') this.state = 'play';
+      this.saveRun();
+    } else if (!h.remote) hud.toast('等待队友选择功法…', 2500);
+    else this.link?.send({ t: 'wait' });
+  }
+
+  private recalc(h: Hero, silent = false): void {
+    const P = (id: string) => h.passives.get(id) ?? 0;
+    const counts = zeroSchools();
+    for (const s of h.skills) for (const t of SKILLS[s.id].tags) counts[t]++;
+    for (const id of h.passives.keys()) for (const t of PASSIVES[id].tags) counts[t]++;
     const tier = {} as Tiers;
     for (const s of SCHOOL_ORDER) tier[s] = TIER_AT.filter((n) => counts[s] >= n).length;
     const duals = new Set(DUALS.filter((d) => tier[d.need[0]] >= 1 && tier[d.need[1]] >= 1).map((d) => d.id));
 
     if (!silent) {
       const msgs: string[] = [];
-      for (const s of SCHOOL_ORDER) if (tier[s] > this.tier[s]) msgs.push(`${SCHOOLS[s].name}共鸣 ${TIER_AT[tier[s] - 1]}：${SCHOOLS[s].tiers[tier[s] - 1]}`);
-      for (const d of DUALS) if (duals.has(d.id) && !this.duals.has(d.id)) msgs.push(`双修·${d.name}：${d.desc}`);
-      if (msgs.length) { hud.toast(msgs.join('　'), 3600); sfx('chest'); }
+      for (const s of SCHOOL_ORDER) if (tier[s] > h.tier[s]) msgs.push(`${SCHOOLS[s].name}共鸣 ${TIER_AT[tier[s] - 1]}：${SCHOOLS[s].tiers[tier[s] - 1]}`);
+      for (const d of DUALS) if (duals.has(d.id) && !h.duals.has(d.id)) msgs.push(`双修·${d.name}：${d.desc}`);
+      if (msgs.length) { this.toast(msgs.join('　'), 3600, h); this.snd('chest', h); }
     }
-    this.counts = counts;
-    this.tier = tier;
-    this.duals = duals;
+    h.counts = counts;
+    h.tier = tier;
+    h.duals = duals;
 
-    const S = this.S;
-    S.might = (1 + 0.1 * P('swordHeart')) * (1 + 0.03 * this.insight);
+    const S = h.S;
+    S.might = (1 + 0.1 * P('swordHeart')) * (1 + 0.03 * h.insight);
     S.crit = 0.05 + 0.06 * P('thunderRoot') + (tier.thunder >= 2 ? 0.1 : 0);
     S.critM = 1.8 + 0.1 * P('thunderRoot');
     S.area = (1 + 0.1 * P('fireHeart')) * (tier.array >= 3 ? 1.15 : 1);
@@ -1246,7 +1857,7 @@ export class GameScene extends Phaser.Scene {
     S.regen = 0.4 * P('immortalBody');
     S.fireArea = tier.fire >= 1 ? 1.2 : 1;
     S.school = { sword: tier.sword >= 2 ? 1.25 : 1, thunder: tier.thunder >= 2 ? 1.25 : 1, fire: tier.fire >= 2 ? 1.3 : 1, body: 1, array: 1 };
-    const M = (id: string) => lv(this.meta, id);
+    const M = (id: string) => lv(h.meta, id);
     S.might *= 1 + 0.06 * M('might');
     S.spd *= 1 + 0.04 * M('spd');
     S.mag *= 1 + 0.2 * M('mag');
@@ -1258,38 +1869,49 @@ export class GameScene extends Phaser.Scene {
     S.shieldMax = Math.ceil(P('gangQi') / 2) + M('guard');
     S.shieldCd = P('gangQi') ? Math.max(4, 10 - 1.2 * P('gangQi')) : 12;
     const mhp = Math.round((100 + 25 * P('immortalBody')) * (tier.body >= 1 ? 1.2 : 1) * (1 + 0.1 * M('body')));
-    this.p.hp += Math.max(0, mhp - this.p.mhp);
-    this.p.mhp = mhp;
-    this.p.hp = Math.min(this.p.hp, mhp);
+    h.hp += Math.max(0, mhp - h.mhp);
+    h.mhp = mhp;
+    h.hp = Math.min(h.hp, mhp);
   }
 
-  private buildLists(): { skills: BuildItem[]; passives: BuildItem[] } {
+  private buildLists(h: Hero): { skills: BuildItem[]; passives: BuildItem[] } {
     return {
-      skills: this.skills.map((s) => ({ id: s.id, name: SKILLS[s.id].name, level: s.l })),
-      passives: [...this.passives].map(([id, l]) => ({ id, name: PASSIVES[id].name, level: l })),
+      skills: h.skills.map((s) => ({ id: s.id, name: SKILLS[s.id].name, level: s.l })),
+      passives: [...h.passives].map(([id, l]) => ({ id, name: PASSIVES[id].name, level: l })),
     };
   }
 
-  private refreshInventory(): void {
-    const b = this.buildLists();
-    hud.inventory([...b.skills, ...b.passives]);
+  private refreshInventory(h: Hero): void {
+    const b = this.buildLists(h);
+    const items = [...b.skills, ...b.passives];
+    if (!h.remote) hud.inventory(items);
+    else this.ev(['i', items], h);
   }
 
   private togglePause(): void {
+    if (this.role === 'guest') { if (this.state === 'play') this.link?.send({ t: 'pause' }); return; }
+    const dualNames = (h: Hero) => [...h.duals].map((id) => DUALS.find((d) => d.id === id)!.name);
     if (this.state === 'play') {
       this.saveRun();
       this.state = 'pause';
       duckMusic(true);
       clearInput();
-      const b = this.buildLists();
-      hud.showPause(b.skills, b.passives, this.counts, [...this.duals].map((id) => DUALS.find((d) => d.id === id)!.name),
-        () => { this.state = 'play'; duckMusic(false); },
+      const b = this.buildLists(this.me);
+      hud.showPause(b.skills, b.passives, this.me.counts, dualNames(this.me),
+        () => this.resume(),
         () => this.gameOver(true));
+      const g = this.guest();
+      if (g && this.link?.peer) this.link.send({ t: 'pause', build: { ...this.buildLists(g), counts: g.counts, duals: dualNames(g) } });
     } else if (this.state === 'pause') {
       hud.hidePause();
-      this.state = 'play';
-      duckMusic(false);
+      this.resume();
     }
+  }
+
+  private resume(): void {
+    this.state = 'play';
+    duckMusic(false);
+    if (this.guest()) this.link?.send({ t: 'resume' });
   }
 
   private onClear(): void {
@@ -1302,6 +1924,7 @@ export class GameScene extends Phaser.Scene {
       if (this.state !== 'play') { this.time.delayedCall(500, show); return; }
       this.state = 'menu';
       clearInput();
+      if (this.guest()) this.toast('通关！房主正在选择继续无尽还是凯旋下山', 4000, this.guest());
       hud.showClear(this.map.name, first && next ? next.name : '', this.clearBonus,
         () => { this.state = 'play'; },
         () => this.gameOver(true));
@@ -1312,28 +1935,33 @@ export class GameScene extends Phaser.Scene {
   private gameOver(quit: boolean): void {
     this.state = 'over';
     this.clearRun();
-    playMusic(null);
+    this.music(null);
     if (!quit) {
-      this.cameras.main.shake(400, 0.015);
-      this.burst(this.p.x, this.p.y, 0xe8eef5, 40, 120);
-      this.pImg.setVisible(false);
+      this.shake(400, 0.015);
+      for (const h of this.heroes) { this.burst(h.x, h.y, 0xe8eef5, 40, 120); h.img.setVisible(false); }
     }
     const got = DEBUG ? 0 : settle(this.meta, this.t, this.kills, this.bossKills, this.map.tier, this.clearBonus);
-    const realm = realmName(this.p.level);
+    const realm = realmName(this.team.level);
     try {
       const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null');
       if (!b || this.t > b.time) localStorage.setItem(BEST_KEY, JSON.stringify({ time: this.t, realm, kills: this.kills }));
     } catch { /* storage unavailable */ }
-    const rows: [string, string][] = [
+    const title = quit ? (this.cleared ? '凯旋下山' : '下山歇息') : '身死道消';
+    const rows = (h: Hero): [string, string][] => [
       ['地图', this.map.name + (this.cleared ? '（已通关）' : '')],
       ['坚持时间', this.fmtTime(this.t)],
       ['境界', realm],
       ['斩妖', String(this.kills)],
       ['斩杀 Boss', String(this.bossKills)],
-      ['功法', this.skills.map((s) => `${SKILLS[s.id].name} ${s.l}`).join('、') || '无'],
-      ['灵石', `+${got}（共 ${this.meta.stones}）`],
+      ['功法', h.skills.map((s) => `${SKILLS[s.id].name} ${s.l}`).join('、') || '无'],
     ];
-    this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(quit ? (this.cleared ? '凯旋下山' : '下山歇息') : '身死道消', rows, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {})));
+    const g = this.guest();
+    if (g && this.link?.peer) {
+      this.sendSnap();
+      this.link.send({ t: 'over', title, kills: this.kills, bossKills: this.bossKills, tier: this.map.tier, bonus: this.clearBonus, rows: rows(g), time: this.t });
+    }
+    const mine: [string, string][] = [...rows(this.me), ['灵石', `+${got}（共 ${this.meta.stones}）`]];
+    this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(title, mine, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {})));
   }
 
   private restart(): void {
@@ -1346,27 +1974,27 @@ export class GameScene extends Phaser.Scene {
   // ---------------------------------------------------------------- visuals
   private particle(x: number, y: number, color: number, vx: number, vy: number, life: number): void {
     if (this.parts.length > 700) return;
-    const img = this.pool.get('px').setTint(color).setDepth(1e5).setScale(R() < 0.3 ? 1 : 0.5);
+    const img = this.pool.get('px', true).setTint(color).setDepth(1e5).setScale(R() < 0.3 ? 1 : 0.5);
     this.parts.push({ img, x, y, vx, vy, life, ml: life });
   }
 
   private burst(x: number, y: number, color: number, n: number, speed: number): void {
+    if (this.role === 'host') this.ev(['p', Math.round(x), Math.round(y), color, n, speed], { x, y });
     for (let i = 0; i < n; i++) {
       const a = R() * TAU, s = speed * (0.3 + R() * 0.7);
       this.particle(x, y, R() < 0.25 ? 0xffffff : color, Math.cos(a) * s, Math.sin(a) * s, 0.3 + R() * 0.3);
     }
   }
 
-  private heal(v: number, capPerSec: number): void {
-    const p = this.p;
-    const room = Math.max(0, capPerSec - this.stealAcc);
-    const h = Math.min(v, room, p.mhp - p.hp);
-    if (h <= 0) return;
-    this.stealAcc += h;
+  private heal(p: Hero, v: number, capPerSec: number): void {
+    const h = Math.min(v, Math.max(0, capPerSec - p.stealAcc), p.mhp - p.hp);
+    if (h <= 0 || p.down) return;
+    p.stealAcc += h;
     p.hp += h;
   }
 
   private number(x: number, y: number, n: number, color: number, big: boolean): void {
+    if (this.role === 'host') this.ev(['n', Math.round(x), Math.round(y), n, color, big], { x, y });
     if (this.nums.length > 110 && !big) return;
     const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setLetterSpacing(-1);
     t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(Math.round(x), Math.round(y));
@@ -1389,7 +2017,7 @@ export class GameScene extends Phaser.Scene {
         for (const [k, w] of this.map.props) { acc += w; if (h < acc) { kind = k; break; } }
         if (!kind) { this.props.set(k, null as unknown as Img); continue; }
         const ox = hash(cy, cx + 7) * (C - 16) + 8, oy = hash(cx + 3, cy - 5) * (C - 16) + 8;
-        const img = this.pool.get(kind + '0').setOrigin(0.5, 1).setPosition(cx * C + ox, cy * C + oy);
+        const img = this.pool.get(kind + '0', true).setOrigin(0.5, 1).setPosition(cx * C + ox, cy * C + oy);
         img.setDepth(FLAT.has(kind) ? -3000 : cy * C + oy).setFlipX(hash(cx * 3, cy) < 0.5);
         this.props.set(k, img);
       }
@@ -1410,16 +2038,17 @@ export class GameScene extends Phaser.Scene {
       this.particle(v.x + R() * v.width, v.y + R() * v.height, mc[R() < 0.5 ? 0 : 1], (R() - 0.5) * 6, (hot ? -18 : -8) - R() * 8, 1.6);
     }
     // lava burns
-    if (this.map.hazard === 'lava' && this.state === 'play') {
-      this.lavaT -= dt;
-      const p = this.p;
-      for (const img of this.props.values()) {
-        if (!img || img.texture.key !== 'lava0') continue;
-        const dx = (p.x - img.x) / 18, dy = (p.y - (img.y - 9)) / 8;
-        if (dx * dx + dy * dy < 1 && this.lavaT <= 0) {
-          this.lavaT = 0.5;
-          this.hurtPlayer(6 + this.t / 40);
-          this.burst(p.x, p.y + 4, 0xff6a2a, 6, 30);
+    if (this.map.hazard === 'lava' && this.state === 'play' && this.role !== 'guest') {
+      for (const p of this.alive()) {
+        p.lavaT -= dt;
+        for (const img of this.props.values()) {
+          if (!img || img.texture.key !== 'lava0') continue;
+          const dx = (p.x - img.x) / 18, dy = (p.y - (img.y - 9)) / 8;
+          if (dx * dx + dy * dy < 1 && p.lavaT <= 0) {
+            p.lavaT = 0.5;
+            this.hurtPlayer(p, 6 + this.t / 40);
+            this.burst(p.x, p.y + 4, 0xff6a2a, 6, 30);
+          }
         }
       }
     }
@@ -1429,23 +2058,38 @@ export class GameScene extends Phaser.Scene {
     const u = this.under, o = this.over;
     u.clear();
     o.clear();
-    const p = this.p;
+    const p = this.me;
 
-    // fire lotus aura
-    const lotus = this.skills.find((s) => s.id === 'fireLotus');
-    if (lotus) {
-      const r = this.skillStats('fireLotus', lotus.l).r! * this.S.area * this.S.fireArea;
-      u.fillStyle(0xff8a3d, 0.1).fillEllipse(p.x, p.y + 2, r * 2, r * 1.6);
-      u.lineStyle(1, 0xffb050, 0.6).strokeEllipse(p.x, p.y + 2, r * 2, r * 1.6);
-      for (let i = 0; i < 8; i++) {
-        const a = lotus.a * 0.8 + (i * TAU) / 8;
-        u.fillStyle(0xffb050, 0.5).fillRect(Math.round(p.x + Math.cos(a) * r * 0.85), Math.round(p.y + 2 + Math.sin(a) * r * 0.68), 2, 2);
-      }
-    }
     // 护体罡气
-    for (let i = 0; i < this.shieldN; i++) {
-      const r = 11 + i * 3, a = 0.45 + 0.15 * Math.sin(this.time.now / 200 + i);
-      o.lineStyle(1, 0x8ad8ff, a).strokeEllipse(p.x, p.y - 2, r * 2, r * 2.2);
+    if (this.role !== 'guest')
+      for (const h of this.heroes)
+        for (let i = 0; i < h.shieldN; i++) {
+          const r = 11 + i * 3, a = 0.45 + 0.15 * Math.sin(this.time.now / 200 + i);
+          o.lineStyle(1, 0x8ad8ff, a).strokeEllipse(h.x, h.y - 2, r * 2, r * 2.2);
+        }
+    // fire lotus auras: [x, y, radius, angle, reviveProgress]
+    const auras = this.role === 'guest'
+      ? this.gLotus.map((a, i) => (i === this.gHead?.hud[10] ? [this.me.x, this.me.y, a[2], a[3], a[4]] : a))
+      : this.heroes.map((h) => {
+        const lotus = h.skills.find((s) => s.id === 'fireLotus');
+        return [h.x, h.y, lotus ? this.skillStats('fireLotus', lotus.l).r! * h.S.area * h.S.fireArea : 0, lotus?.a ?? 0, h.down ? h.reviveT / REVIVE_TIME : -1];
+      });
+    for (const [hx, hy, r, la, rev] of auras) {
+      if (r > 0 && rev < 0) {
+        u.fillStyle(0xff8a3d, 0.1).fillEllipse(hx, hy + 2, r * 2, r * 1.6);
+        u.lineStyle(1, 0xffb050, 0.6).strokeEllipse(hx, hy + 2, r * 2, r * 1.6);
+        for (let i = 0; i < 8; i++) {
+          const a = la * 0.8 + (i * TAU) / 8;
+          u.fillStyle(0xffb050, 0.5).fillRect(Math.round(hx + Math.cos(a) * r * 0.85), Math.round(hy + 2 + Math.sin(a) * r * 0.68), 2, 2);
+        }
+      }
+      // downed partner: revive circle and progress arc
+      if (rev >= 0) {
+        u.lineStyle(1, 0x7fffa0, 0.5).strokeEllipse(hx, hy + 2, 52, 40);
+        o.lineStyle(2, 0x7fffa0, 0.95).beginPath();
+        o.arc(hx, hy - 14, 7, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.02, rev), false);
+        o.strokePath();
+      }
     }
     // hazards: pools and telegraphs
     const now = this.time.now / 1000;
@@ -1466,10 +2110,9 @@ export class GameScene extends Phaser.Scene {
     }
     // magnet hint & boss telegraph
     for (const e of this.enemies) {
-      if (e.boss && e.st === 1) {
-        u.lineStyle(2, 0xff2020, 0.5).lineBetween(e.x, e.y, p.x, p.y);
-      }
+      if (e.boss && e.st === 1 && e.tgt) u.lineStyle(2, 0xff2020, 0.5).lineBetween(e.x, e.y, e.tgt.x, e.tgt.y);
     }
+    for (const [x1, y1, x2, y2] of this.role === 'guest' ? this.gTele : []) u.lineStyle(2, 0xff2020, 0.5).lineBetween(x1, y1, x2, y2);
 
     for (const f of this.fx) {
       f.life -= dt;
@@ -1521,8 +2164,32 @@ export class GameScene extends Phaser.Scene {
     }
     this.nums = this.nums.filter((n) => n.life > 0);
 
+    // partner: name tag over them, arrow at the screen edge while they are off screen
+    const mates = this.role === 'guest'
+      ? (this.gHead?.heroes ?? []).filter((_, i) => i !== this.gHead!.hud[10])
+      : this.heroes.filter((h) => h !== this.me).map((h) => [h.x, h.y]);
+    if (mates.length && this.state !== 'ready') {
+      const v = this.cameras.main.worldView;
+      const [mx, my] = mates[0];
+      if (!this.mateTag) {
+        this.mateTag = this.add.text(0, 0, this.role === 'guest' ? '房主' : '队友', { fontFamily: 'system-ui, sans-serif', fontSize: '8px', color: '#c8f0ff', stroke: '#000000', strokeThickness: 2 })
+          .setOrigin(0.5, 1).setResolution(6).setDepth(1e6 - 1);
+      }
+      const inside = v.contains(mx, my);
+      this.mateTag.setVisible(inside).setPosition(Math.round(mx), Math.round(my - 11));
+      if (!inside) {
+        const cx = v.centerX, cy = v.centerY, dx = mx - cx, dy = my - cy;
+        const k = Math.min((v.width / 2 - 10) / Math.abs(dx || 1e-6), (v.height / 2 - 10) / Math.abs(dy || 1e-6));
+        const ax = cx + dx * k, ay = cy + dy * k, a = Math.atan2(dy, dx);
+        const pt = (r: number, t: number) => [ax + Math.cos(a + t) * r, ay + Math.sin(a + t) * r];
+        const [x1, y1] = pt(7, 0), [x2, y2] = pt(5, 2.4), [x3, y3] = pt(5, -2.4);
+        o.fillStyle(0x000000, 0.5).fillTriangle(x1 + 1, y1 + 1, x2 + 1, y2 + 1, x3 + 1, y3 + 1);
+        o.fillStyle(0x8ad8ff, 0.95).fillTriangle(x1, y1, x2, y2, x3, y3);
+      }
+    } else this.mateTag?.setVisible(false);
+
     // low health vignette
-    if (this.state === 'play' && p.hp < p.mhp * 0.3) {
+    if (this.state === 'play' && p.hp < p.mhp * 0.3 && !p.down) {
       const v = this.cameras.main.worldView;
       o.lineStyle(6, 0xff2030, 0.25 + 0.15 * Math.sin(this.t * 8)).strokeRect(v.x + 3, v.y + 3, v.width - 6, v.height - 6);
     }

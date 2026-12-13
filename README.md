@@ -18,6 +18,33 @@
 - 无上限等级和境界，每 10 级突破大境界；怪物强度随时间无限增长
 - 精英怪与宝箱、每 5 分钟一个 Boss、神通大招、回春丹和聚灵珠
 
+## 双人联机
+
+开始界面点「双人联机」：一人「创建房间」得到 4 位房间码，另一人在自己手机上输入房间码加入，房主点「开始同修」。
+
+- 境界和灵气共享；每次升级两人各自三选一，构筑各管各的，两人都选完才继续
+- 怪物血量 ×1.7、刷怪 ×1.4；每只怪追离它最近的人
+- 气血归零先消耗宗门续命，没有续命就倒地，队友站旁边 3 秒可扶起；两人都倒下才结束
+- 掉线后用同一个房间码重新加入即可回到这一局；联机局不做本地存档
+- 灵石各自结算到自己手机的宗门
+
+实现：房主的浏览器跑完整游戏，队友只上传摇杆输入、接收画面快照（约每秒 15 次，增量编码），自己的角色在本地预测移动。`server/` 是一个 Cloudflare Worker + Durable Object，只负责按房间码配对两个 WebSocket 并原样转发消息。
+
+### 部署联机服务
+
+```bash
+cd server
+npm install
+npx wrangler login
+npx wrangler deploy      # 输出 https://sword-ascendant-coop.<你的子域>.workers.dev
+```
+
+现在用的地址是 `wss://sword-ascendant-coop.xiaowo-nest.workers.dev`，写在 `src/game/net.ts` 的 `DEFAULT_SERVER`。要换地址，改这里，或者在仓库 Actions Variables 里设 `VITE_COOP_SERVER` 覆盖。
+
+以后想让 `server/` 的改动自动部署：加 Actions secrets `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，再把变量 `COOP_AUTO_DEPLOY` 设为 `true`（也可以在 Actions 页手动运行「Deploy co-op relay to Cloudflare」）。
+
+本地联调：`cd server && npx wrangler dev` 起在 8787 端口，游戏地址加 `?server=http://localhost:8787`，开两个浏览器窗口即可。
+
 ## 开发
 
 ```bash
