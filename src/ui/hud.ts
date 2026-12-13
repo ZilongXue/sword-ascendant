@@ -278,11 +278,14 @@ class Hud {
     if ($('ov-pause').classList.contains('on')) this.overlay(null);
   }
 
-  showGameOver(title: string, rows: [string, string][], onAgain: () => void, onSect: () => void) {
+  /** 结算：「再入轮回」原地图直接再开一局，「回到首页」回开始界面换地图 */
+  showGameOver(title: string, rows: [string, string][], onAgain: () => void, onSect: () => void, onHome: () => void, againNote = '') {
     $('over-title').textContent = title;
     $('over-stats').innerHTML = rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('');
+    $('over-map').textContent = againNote;
     this.overlay('ov-over');
     $('btn-again').onclick = () => { this.overlay(null); onAgain(); };
+    $('btn-home').onclick = () => { this.overlay(null); onHome(); };
     $('btn-sect2').onclick = () => onSect();
   }
 
