@@ -13,6 +13,7 @@ import { onKey, readInput, clearInput } from './input';
 import { getLink, setLink, type Link } from './net';
 import { decodeSnap, SnapWriter, type Rec } from './snap';
 import { Stage } from './stage';
+import { fxLevel, fxScale, isLite, onSettings, perf, settings, shakeOn, showNum, type NumMode } from './perf';
 import {
   SeizeSystem, applySeize, applySouls, describeSeize, seizeActions, soulMight, soulSpeed, MOVES, SOULS, SOUL_DROP, SKIP_STONES,
   type MoveId, type SeizeAction, type SeizeCtx, type SeizeOffer, type SeizeSlot,
@@ -286,6 +287,9 @@ export class GameScene extends Phaser.Scene {
   private gBytes = 0;
   private mateTag: Phaser.GameObjects.Text | null = null;
   private hostWait: Phaser.Time.TimerEvent | null = null;
+  /** the guest's own effect settings, so the host does not send what they would not draw */
+  private prefsHooked = false;
+  private gPrefs: { nums: NumMode; lite: boolean } = { nums: 'all', lite: false };
 
   constructor() {
     super('game');
@@ -356,6 +360,22 @@ export class GameScene extends Phaser.Scene {
       else lobby.restore();
     }
     this.time.addEvent({ delay: 5000, loop: true, callback: () => { if (this.state === 'play') this.saveRun(); } });
+    this.watchPerf();
+  }
+
+  /** feed the performance monitor: what is on screen, and whether a run is going */
+  private watchPerf(): void {
+    if (!perf.bootMs) perf.bootMs = performance.now();
+    perf.playing = () => this.scene.isActive() && this.state === 'play';
+    perf.setCounter(() => {
+      let vis = 0;
+      for (const o of this.children.list) if ((o as Img).visible) vis++;
+      return { 敌: this.enemies.length, 弹: this.projs.length + this.bullets.length, 粒: this.parts.length, 字: this.nums.length, 效: this.fx.length, 物: vis, 总: this.children.list.length };
+    });
+    perf.extra = () => ({ 地图: this.map.id, 局况: this.stage.name, 角色: this.role, 状态: this.state, 时间: Math.round(this.t), 等级: this.team.level, 镜头缩放: this.cameras.main.zoom, 天气预算: this.stage.q });
+    perf.roleOf = () => this.role;
+    perf.onDowngrade = (lvl) => hud.toast(lvl >= 2 ? '帧率偏低，已自动切到简约特效（设置里可关）' : '帧率偏低，已自动减少特效', 3000);
+    if (!this.prefsHooked) { this.prefsHooked = true; onSettings(() => this.sendPrefs()); }
   }
 
   /** primitives the 夺取神通 module casts with; all host-side, synced to the guest like any other effect */
@@ -504,7 +524,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shake(ms: number, k: number, h?: Hero): void {
-    if (this.mine(h)) this.cameras.main.shake(ms, k);
+    if (this.mine(h) && shakeOn()) this.cameras.main.shake(ms, k);
     this.ev(['k', ms, k], h);
   }
 
@@ -566,6 +586,9 @@ export class GameScene extends Phaser.Scene {
         if (g) { const items = [...this.buildLists(g).skills, ...this.buildLists(g).passives]; this.ev(['i', items], g); }
         if (this.state === 'pause' && g) this.link?.send({ t: 'pause', build: { ...this.buildLists(g), counts: g.counts, duals: [...g.duals].map((id) => DUALS.find((d) => d.id === id)!.name) } });
         if ((g?.opts || g?.fuseOpen) && this.state === 'menu') this.offerPick(g!);
+        break;
+      case 'prefs':
+        this.gPrefs = { nums: (['all', 'crit', 'off'] as const).find((x) => x === m.nums) ?? 'all', lite: !!m.lite };
         break;
       case 'view':
         if (g) { g.vw = Math.min(1200, Number(m.vw) || 400); g.vh = Math.min(1200, Number(m.vh) || 220); }
@@ -682,6 +705,7 @@ export class GameScene extends Phaser.Scene {
     duckMusic(false);
     const v = this.viewSize();
     link.send({ t: 'view', vw: v.w, vh: v.h });
+    this.sendPrefs();
     link.send({ t: 'ready' });
     this.scale.on('resize', () => { const s = this.viewSize(); link.send({ t: 'view', vw: s.w, vh: s.h }); });
     link.on({
@@ -760,6 +784,10 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private sendPrefs(): void {
+    if (this.role === 'guest') this.link?.send({ t: 'prefs', nums: settings.nums, lite: isLite() });
+  }
+
   private leaveRoom(): void {
     this.link?.send({ t: 'bye' });
     setLink(null);
@@ -770,6 +798,7 @@ export class GameScene extends Phaser.Scene {
     const { head, gone, full, moves } = decodeSnap<SnapHead>(buf);
     const now = this.time.now;
     this.gBytes += buf.byteLength;
+    perf.snap(buf.byteLength);
     if (this.gHead) this.gSnapGap = Math.min(200, Math.max(30, this.gSnapGap * 0.8 + (now - this.gSnapAt) * 0.2));
     this.gSnapAt = now;
     this.gHead = head;
@@ -807,6 +836,8 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, t] of this.labels) if (!lab.has(id)) { t.destroy(); this.labels.delete(id); }
     // forget inputs the host has already applied
+    const acked = this.gSent.find((s) => s.s === head.ack);
+    if (acked) perf.inputRtt = perf.inputRtt ? perf.inputRtt * 0.8 + (now - acked.at) * 0.2 : now - acked.at;
     this.gSent = this.gSent.filter((s) => s.s > head.ack);
     const myIdx = head.hud[10];
     const hx = head.heroes[myIdx];
@@ -838,12 +869,12 @@ export class GameScene extends Phaser.Scene {
       case 'b': hud.banner(a[1], a[2], a[3]); break;
       case 'o': hud.toast(a[1], a[2]); break;
       case 's': sfx(a[1]); break;
-      case 'k': this.cameras.main.shake(a[1], a[2]); break;
+      case 'k': if (shakeOn()) this.cameras.main.shake(a[1], a[2]); break;
       case 'l': this.cameras.main.flash(a[1], a[2], a[3], a[4]); break;
       case 'm': playMusic(a[1]); break;
       case 'f': this.fx.push(a[1]); break;
       case 'p': this.burst(a[1], a[2], a[3], a[4], a[5]); break;
-      case 'n': this.number(a[1], a[2], a[3], a[4], a[5]); break;
+      case 'n': this.number(a[1], a[2], a[3], a[4], a[5], a[6]); break;
       case 'i': hud.inventory(a[1]); break;
       case 'nt': this.nightT = a[1]; this.nightMax = Math.max(1, a[1]); break;
     }
@@ -1017,10 +1048,17 @@ export class GameScene extends Phaser.Scene {
     this.bg.tilePositionX = bx;
     this.bg.tilePositionY = by;
 
+    this.stage.lite = isLite();
+    if (fxLevel() === 1) this.stage.q = Math.min(this.stage.q, 0.35);
+    for (const c of this.clouds) c.img.setVisible(!this.stage.lite);
+    const t0 = performance.now();
     if (this.role === 'guest') {
       this.guestFrame(dt);
+      const t1 = performance.now();
       this.scenery(dt);
+      const t2 = performance.now();
       this.draw(dt);
+      perf.segments(t1 - t0, t2 - t1, performance.now() - t2);
       return;
     }
     if (this.state === 'play') {
@@ -1032,9 +1070,12 @@ export class GameScene extends Phaser.Scene {
       karmaHud(p.karma.v, p.karma.path, karmaLabel(p.karma));
       if (this.heroes.some((h) => this.owes(h)) && this.state === 'play') this.openLevelUp();
     }
+    const t1 = performance.now();
     this.scenery(dt);
+    const t2 = performance.now();
     this.draw(this.state === 'play' && this.stop <= 0 ? dt : 0);
     if (this.role === 'host') this.sendSnap();
+    perf.segments(t1 - t0, t2 - t1, performance.now() - t2);
   }
 
   private sim(dt: number): void {
@@ -1985,7 +2026,7 @@ export class GameScene extends Phaser.Scene {
     this.stop = 0.05;
     this.shake(140, 0.008, p);
     this.snd('hurt', p);
-    this.number(p.x, p.y - 12, d, 0xff4d5e, false);
+    this.number(p.x, p.y - 12, d, 0xff4d5e, false, true);
     this.burst(p.x, p.y, 0xff4d5e, 8, 50);
     if (p.tier.body >= 3) this.shockwave(p, p.x, p.y, 40, 10 + 3 * this.team.level, 3, ['body'], true);
     if (p.hp > 0) return;
@@ -2871,7 +2912,7 @@ export class GameScene extends Phaser.Scene {
     if (demon) {
       const cost = Math.floor(p.hp * 0.2);
       p.hp -= cost;
-      this.number(p.x, p.y - 12, cost, 0xff4d5e, false);
+      this.number(p.x, p.y - 12, cost, 0xff4d5e, false, true);
     }
     const dmg = (30 + 8 * this.team.level) * (demon ? 3 : 2);
     let killed = 0;
@@ -2936,7 +2977,7 @@ export class GameScene extends Phaser.Scene {
     if (it.kind === 'pill') {
       const h = p.mhp * 0.3 * (1 + 0.25 * lv(p.meta, 'pill'));
       p.hp = Math.min(p.mhp, p.hp + h);
-      this.number(p.x, p.y - 14, Math.round(h), 0x7fffa0, false);
+      this.number(p.x, p.y - 14, Math.round(h), 0x7fffa0, false, true);
       this.toast('服下回春丹，恢复生命', 2600, p);
       this.snd('level', p);
     } else if (it.kind === 'soul' && it.aff) {
@@ -3476,13 +3517,14 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- visuals
   private particle(x: number, y: number, color: number, vx: number, vy: number, life: number): void {
-    if (this.parts.length > 700) return;
+    if (this.parts.length > (isLite() ? 120 : 700)) return;
     const img = this.pool.get('px', true).setTint(color).setDepth(1e5).setScale(R() < 0.3 ? 1 : 0.5);
     this.parts.push({ img, x, y, vx, vy, life, ml: life });
   }
 
   private burst(x: number, y: number, color: number, n: number, speed: number): void {
-    if (this.role === 'host') this.ev(['p', Math.round(x), Math.round(y), color, n, speed], { x, y });
+    if (this.role === 'host' && !this.gPrefs.lite) this.ev(['p', Math.round(x), Math.round(y), color, n, speed], { x, y });
+    n = Math.ceil(n * fxScale());
     for (let i = 0; i < n; i++) {
       const a = R() * TAU, s = speed * (0.3 + R() * 0.7);
       this.particle(x, y, R() < 0.25 ? 0xffffff : color, Math.cos(a) * s, Math.sin(a) * s, 0.3 + R() * 0.3);
@@ -3496,9 +3538,11 @@ export class GameScene extends Phaser.Scene {
     p.hp += h;
   }
 
-  private number(x: number, y: number, n: number, color: number, big: boolean): void {
-    if (this.role === 'host') this.ev(['n', Math.round(x), Math.round(y), n, color, big], { x, y });
-    if (this.nums.length > 110 && !big) return;
+  /** self: a hero's own hp change, still shown when damage numbers are set to crits only */
+  private number(x: number, y: number, n: number, color: number, big: boolean, self = false): void {
+    if (this.role === 'host' && showNum(this.gPrefs.nums, big, self)) this.ev(['n', Math.round(x), Math.round(y), n, color, big, self], { x, y });
+    if (!showNum(settings.nums, big, self)) return;
+    if (this.nums.length > (fxLevel() ? 40 : 110) && !big) return;
     const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setLetterSpacing(-1);
     t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(Math.round(x), Math.round(y));
     this.nums.push({ t, x, y, life: big ? 0.8 : 0.6 });

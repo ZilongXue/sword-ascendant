@@ -38,6 +38,16 @@
   <div id="joy"><div id="knob"></div></div>
   <div id="banner"></div>
   <div id="toast"></div>
+  <pre id="perf"></pre>
+  <div class="ov" id="ov-settings">
+    <div class="box">
+      <h2>设置</h2>
+      <div id="set-rows" class="set-rows"></div>
+      <div class="row"><button id="btn-set-copy">复制诊断日志</button><button id="btn-set-close" class="big">完成</button></div>
+      <p id="set-note" class="best"></p>
+      <textarea id="set-log" readonly hidden></textarea>
+    </div>
+  </div>
 
   <div class="ov scenic" id="ov-start">
     <div class="box start">
@@ -56,7 +66,7 @@
         <div id="maps" class="maps"></div>
         <div class="row"><button id="btn-continue" class="big" hidden>继续修行</button><button id="btn-start" class="big">开始修行</button></div>
         <p id="cont-info" class="best"></p>
-        <div class="row"><button id="btn-sect" class="sect-btn">宗门 · 修炼与藏经阁</button></div>
+        <div class="row"><button id="btn-sect" class="sect-btn">宗门 · 修炼与藏经阁</button><button class="sect-btn btn-settings">设置</button></div>
       </div>
     </div>
   </div>
@@ -84,7 +94,7 @@
     <div class="box wide">
       <h2>调息中</h2>
       <div id="pause-build"></div>
-      <div class="row"><button id="btn-resume" class="big">继续</button><button id="btn-quit">重新开始</button></div>
+      <div class="row"><button id="btn-resume" class="big">继续</button><button class="btn-settings">设置</button><button id="btn-quit">重新开始</button></div>
     </div>
   </div>
 

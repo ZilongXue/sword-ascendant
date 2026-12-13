@@ -1,0 +1,18 @@
+/* 设置面板 + 性能诊断浮层 */
+#ov-settings { z-index: 12; }
+#ov-settings .box { width: min(420px, 100%); }
+.set-rows { display: grid; gap: 10px; margin: 6px 0 12px; }
+.set-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; text-align: left; }
+.set-row b { font-size: 15px; }
+.set-row small { grid-column: 1 / -1; color: var(--ink2); font-size: 12px; line-height: 1.4; }
+.set-row .seg { display: flex; gap: 4px; }
+.set-row .seg button { min-height: 36px; min-width: 0; padding: 4px 10px 6px; font-size: 13px; }
+.set-row .seg button.sel { background: var(--jade); color: #fff; }
+#set-log { width: 100%; height: 140px; margin-top: 8px; font: 10px/1.3 ui-monospace, Menlo, monospace; user-select: text; -webkit-user-select: text; }
+#perf { position: fixed; left: 4px; top: calc(76px + env(safe-area-inset-top)); z-index: 9; margin: 0; padding: 4px 6px; display: none;
+  font: 10px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #e8ffe8; background: #000a; pointer-events: none; white-space: pre; max-width: 96vw; overflow: hidden; }
+#perf.on { display: block; }
+/* 简约模式：去掉持续重绘的 CSS 动画和毛玻璃 */
+body.lite #ult.ready { animation: none; }
+body.lite .ov { -webkit-backdrop-filter: none; backdrop-filter: none; }
+body.lite .ov.on, body.lite .ov.on > .box { animation: none; }
