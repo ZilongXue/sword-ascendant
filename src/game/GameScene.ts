@@ -96,7 +96,7 @@ interface Enemy {
   /** 因果业力：灵兽的放生进度、正道追兵、被金钟定住的剩余秒数 */
   beast?: number; hunter?: boolean; stun?: number; life?: number;
   /** 饕餮腹中的功法，和吞下之后挨的伤害；麻痹（受伤 +25%）剩余秒数 */
-  belly?: { h: Hero; w: SkillRt }[]; bellyDmg?: number; vuln?: number;
+  belly?: { h: Hero; w: SkillRt }[]; bellyDmg?: number; gulp?: number; vuln?: number;
 }
 interface Hazard {
   kind: 'strike' | 'pool' | 'slam' | 'beam' | 'zone' | 'ember' | 'ink' | 'scroll'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number;
@@ -1253,7 +1253,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.eliteT -= dt;
     if (this.eliteT <= 0) { this.eliteT = 60; this.spawn(this.pickType(), 1); }
-    this.bossT -= dt;
+    // 场上还有 Boss 没打死时不倒计时，避免几个 Boss 叠在一起追人
+    if (!this.enemies.some((e) => e.boss && !e.dead && e.beast === undefined)) this.bossT -= dt;
     if (this.bossT <= 0) {
       this.bossT = 180;
       const def = BOSSES.find((b) => b.id === this.map.bosses[this.bosses % this.map.bosses.length])!;
@@ -1445,6 +1446,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** team damage per second over the last 30 s */
+  /** 前中期加成：开局伤害 +25%，6 分钟后逐渐减少，12 分钟归零，不影响后期难度 */
+  private earlyMight(): number { return 1 + 0.25 * Math.min(1, Math.max(0, (720 - this.t) / 360)); }
+
   private teamDps(): number {
     let sum = 0;
     for (const h of this.heroes) sum += h.win.length ? h.win.reduce((a, b) => a + b, 0) / h.win.length : 0;
@@ -1480,7 +1484,9 @@ export class GameScene extends Phaser.Scene {
     // 小怪刷在画面外；Boss 刷在画面里、离人不远不近，一出场就看得见
     const dist = boss ? Math.min(v.width, v.height) * 0.4 : Math.hypot(v.width, v.height) / 2 + 14 + R() * 16;
     if (boss) this.bosses++;
-    const hm = this.hpMul() * hpScale * (elite ? 14 : boss ? 1 + Math.floor((this.bosses - 1) / BOSSES.length) * 1.5 : 1);
+    // 地图加成对 Boss 只算一半：竹海古寺 Boss ×1.23，赤焰火山 ×1.55
+    const bossTier = (1 + (this.map.tier - 1) * 0.5) / this.map.tier;
+    const hm = this.hpMul() * hpScale * (elite ? 14 : boss ? (1 + Math.floor((this.bosses - 1) / BOSSES.length) * 1.5) * bossTier : 1);
     const scale = elite ? 1.7 : 1;
     const img = this.pool.get(d.sprite + '0').setScale(scale);
     if (elite) img.setTint(0xffe0a0);
@@ -1502,8 +1508,8 @@ export class GameScene extends Phaser.Scene {
       e.spd *= 1 + 0.04 * this.jie;
     }
     if (boss) {
-      // Boss 至少要扛住全队约 20 秒的实际输出，后期不会被秒
-      const need = this.teamDps() * 20 * hpScale;
+      // Boss 至少要扛住全队约 12 秒的总输出（含清小怪），后期不会被秒
+      const need = this.teamDps() * 12 * hpScale;
       if (need > e.mhp) e.hp = e.mhp = need;
     }
     if (elite) this.giveAffixes(e);
@@ -1759,6 +1765,7 @@ export class GameScene extends Phaser.Scene {
         if (e.st === 0 && e.stT <= 0) {
           e.st = 1;
           e.stT = 1.8;
+          e.gulp = 0;
           this.pull = { e, t: 1.8 };
           this.addFx({ kind: 'vortex', x: e.x, y: e.y, r: 100, life: 1.8, ml: 1.8, color: 0x9a6ad0 });
           this.snd('dash');
@@ -1768,7 +1775,12 @@ export class GameScene extends Phaser.Scene {
             if (g.dead || g.pull) continue;
             const gx = e.x - g.x, gy = e.y - g.y, d = Math.hypot(gx, gy) || 1;
             if (d > 110) continue;
-            if (d < e.r + 4) { g.dead = true; e.hp = Math.min(e.mhp, e.hp + e.mhp * 0.002); }
+            if (d < e.r + 4) {
+              g.dead = true;
+              // 每颗回 0.1%，一口最多回 2%
+              const add = Math.min(e.mhp * 0.001, e.mhp * 0.02 - (e.gulp ?? 0));
+              if (add > 0) { e.hp = Math.min(e.mhp, e.hp + add); e.gulp = (e.gulp ?? 0) + add; }
+            }
             else { g.x += (gx / d) * 90 * dt; g.y += (gy / d) * 90 * dt; }
           }
           if (e.stT <= 0) { e.st = 2; e.stT = 0.45; e.cdx = nx; e.cdy = ny; this.snd('dash'); this.shake(120, 0.004); }
@@ -2040,7 +2052,7 @@ export class GameScene extends Phaser.Scene {
     if (e.invulnT && e.invulnT > 0) { e.flash = 0.04; return; }
     if (e.beast !== undefined && e.beast > 0) return;
     const h = src.by, S = h.S;
-    let m = S.might * soulMight(h), rm = 1;
+    let m = S.might * soulMight(h) * this.earlyMight(), rm = 1;
     for (const t of src.tags) { m *= S.school[t]; rm *= e.resist[t] ?? 1; }
     if (e.boss || e.elite) m *= S.eliteM;
     if (e.vuln && e.vuln > 0) m *= 1.25;
