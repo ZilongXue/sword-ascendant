@@ -20,6 +20,13 @@ export function unlock(): void {
   }
 }
 
+export function audioCtx(): AudioContext | null {
+  return ac;
+}
+export function noiseBuffer(): AudioBuffer | null {
+  return noiseBuf;
+}
+
 export function setMuted(m: boolean): void {
   muted = m;
 }

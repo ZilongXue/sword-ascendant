@@ -6,6 +6,7 @@ import {
 } from './data';
 import { hud, type BuildItem, type CardOption } from '../ui/hud';
 import { sfx } from './sfx';
+import { duckMusic, playMusic } from './music';
 import { loadMeta, lv, saveMeta, settle, type Meta } from './meta';
 import { onKey, readInput, clearInput } from './input';
 
@@ -264,6 +265,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.state = 'play';
     clearInput();
+    playMusic(this.enemies.some((e) => e.boss && !e.dead) ? 'boss' : this.map.id);
+    duckMusic(false);
     hud.show(true);
     hud.boss(false);
     this.refreshInventory();
@@ -355,6 +358,7 @@ export class GameScene extends Phaser.Scene {
       const guard = this.bosses === 2 && !this.cleared;
       const e = this.spawn(def.id, 2, undefined, undefined, guard ? 2.2 : 1);
       if (guard) { e.guardian = true; e.def = { ...e.def, name: `镇守·${def.name}` }; }
+      playMusic('boss');
       hud.banner(guard ? `${this.map.name}镇守 ${def.name} 现身` : `${def.name} 现身`, '#ff4d5e', 2600);
       hud.toast(`${def.tip}。${resistText(def.resist)}`, 5000);
       sfx('boss');
@@ -725,6 +729,7 @@ export class GameScene extends Phaser.Scene {
       this.bossKills++;
       hud.banner(`斩杀 ${e.def.name}`, '#f0c060');
       if (e.guardian) this.onClear();
+      if (!this.enemies.some((o) => o !== e && o.boss && !o.dead)) playMusic(this.map.id);
       sfx('realm');
     } else if (e.elite) {
       this.stop = 0.06;
@@ -1244,14 +1249,16 @@ export class GameScene extends Phaser.Scene {
     if (this.state === 'play') {
       this.saveRun();
       this.state = 'pause';
+      duckMusic(true);
       clearInput();
       const b = this.buildLists();
       hud.showPause(b.skills, b.passives, this.counts, [...this.duals].map((id) => DUALS.find((d) => d.id === id)!.name),
-        () => { this.state = 'play'; },
+        () => { this.state = 'play'; duckMusic(false); },
         () => this.gameOver(true));
     } else if (this.state === 'pause') {
       hud.hidePause();
       this.state = 'play';
+      duckMusic(false);
     }
   }
 
@@ -1275,6 +1282,7 @@ export class GameScene extends Phaser.Scene {
   private gameOver(quit: boolean): void {
     this.state = 'over';
     this.clearRun();
+    playMusic(null);
     if (!quit) {
       this.cameras.main.shake(400, 0.015);
       this.burst(this.p.x, this.p.y, 0xe8eef5, 40, 120);
