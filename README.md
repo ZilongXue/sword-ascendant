@@ -2,7 +2,7 @@
 
 像素风修仙割草游戏（Survivors-like / bullet heaven）。走位，功法自动释放，吸收灵气升级三选一，自由拼出剑修、雷法、火法、体修、阵符的流派组合，看你能飞升到第几重天。
 
-**在线试玩：** https://zilongxue.github.io/sword-ascendant/
+**在线试玩：** https://game.hizilo.com
 
 在 Android 手机上用 Chrome 打开，菜单里选「添加到主屏幕」，就能像 App 一样全屏玩，支持离线。
 
@@ -30,20 +30,23 @@
 
 实现：房主的浏览器跑完整游戏，队友只上传摇杆输入、接收画面快照（约每秒 15 次，增量编码），自己的角色在本地预测移动。`server/` 是一个 Cloudflare Worker + Durable Object，只负责按房间码配对两个 WebSocket 并原样转发消息。
 
-### 部署联机服务
+### 部署（game.hizilo.com）
+
+国内访问 github.io 和 workers.dev 都不稳定，所以游戏和联机服务都放在 Cloudflare 上的同一个 Worker（`server/`）里：
+
+- https://game.hizilo.com ：游戏网页（`VITE_BASE=/` 构建的 `dist/`）
+- wss://coop.hizilo.com ：联机房间（`/room/<房间码>`），地址写在 `src/game/net.ts` 的 `DEFAULT_SERVER`
+
+旧地址 https://zilongxue.github.io/sword-ascendant/ 打开后会自动跳到 game.hizilo.com，并把宗门、最佳记录、局内存档一起带过去（只在新地址的进度比旧的少时才导入）。旧地址加 `?stay` 可以不跳。
+
+推送到 `main` 后，`.github/workflows/deploy-coop.yml` 会自动构建并部署，需要仓库 secrets `CLOUDFLARE_API_TOKEN`（用「Edit Cloudflare Workers」模板创建）和 `CLOUDFLARE_ACCOUNT_ID`。手动部署：
 
 ```bash
-cd server
-npm install
-npx wrangler login
-npx wrangler deploy      # 输出 https://sword-ascendant-coop.<你的子域>.workers.dev
+VITE_BASE=/ npm run build
+cd server && npm install && npx wrangler deploy
 ```
 
-现在用的地址是 `wss://sword-ascendant-coop.xiaowo-nest.workers.dev`，写在 `src/game/net.ts` 的 `DEFAULT_SERVER`。要换地址，改这里，或者在仓库 Actions Variables 里设 `VITE_COOP_SERVER` 覆盖。
-
-以后想让 `server/` 的改动自动部署：加 Actions secrets `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，再把变量 `COOP_AUTO_DEPLOY` 设为 `true`（也可以在 Actions 页手动运行「Deploy co-op relay to Cloudflare」）。
-
-本地联调：`cd server && npx wrangler dev` 起在 8787 端口，游戏地址加 `?server=http://localhost:8787`，开两个浏览器窗口即可。
+本地联调：先 `VITE_BASE=/ npm run build`，再 `cd server && npx wrangler dev` 起在 8787 端口，游戏地址加 `?server=http://localhost:8787`，开两个浏览器窗口即可。
 
 ## 开发
 

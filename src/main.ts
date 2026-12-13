@@ -1,3 +1,4 @@
+import { moveOrImport } from './move';
 import Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
 import './style.css';
@@ -20,7 +21,9 @@ muteBtn.onpointerdown = (e) => {
   muteBtn.classList.toggle('muted', isMuted());
 };
 
-new Phaser.Game({
+const moving = moveOrImport();
+
+if (!moving) new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#9cd08a',

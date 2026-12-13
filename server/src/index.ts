@@ -4,7 +4,7 @@
 // browser runs the game. Control messages from this server are JSON with t = "sys".
 import { DurableObject } from 'cloudflare:workers';
 
-interface Env { ROOM: DurableObjectNamespace<Room> }
+interface Env { ROOM: DurableObjectNamespace<Room>; ASSETS: Fetcher }
 type Role = 'host' | 'guest';
 interface Tag { role: Role; token: string }
 
@@ -14,7 +14,10 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const m = url.pathname.match(/^\/room\/([A-Za-z0-9]{4})$/);
-    if (!m) return new Response('sword-ascendant co-op relay', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    if (!m) {
+      if (url.pathname === '/health') return new Response('sword-ascendant co-op relay', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      return env.ASSETS.fetch(req);
+    }
     const code = m[1].toUpperCase();
     if (!CODE.test(code)) return new Response('bad code', { status: 400 });
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 426 });
