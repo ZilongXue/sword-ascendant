@@ -1,5 +1,5 @@
 import { ICONS, paint, size } from '../game/art';
-import { SCHOOLS, SCHOOL_ORDER, TIER_AT, type School } from '../game/data';
+import { DUALS, SCHOOLS, SCHOOL_ORDER, TIER_AT, type School } from '../game/data';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -26,6 +26,7 @@ export interface CardOption {
   level: string;
   isNew: boolean;
   desc: string;
+  hint?: { text: string; strong: boolean };
 }
 
 export interface BuildItem {
@@ -37,16 +38,45 @@ export interface BuildItem {
 const tagHTML = (tags: School[]) =>
   tags.map((t) => `<span class="tag" style="color:${SCHOOLS[t].color}">${SCHOOLS[t].name}</span>`).join('');
 
-function resonanceHTML(counts: Record<School, number>, duals: string[]): string {
-  const parts = SCHOOL_ORDER.map((s) => {
+function chipsHTML(counts: Record<School, number>): string {
+  return SCHOOL_ORDER.map((s) => {
     const n = counts[s] || 0;
-    const next = TIER_AT.find((t) => n < t);
-    const on = n >= TIER_AT[0];
-    const style = on ? `background:${SCHOOLS[s].color}` : '';
-    return `<span class="${on ? 'on' : ''}" style="${style}">${SCHOOLS[s].name} ${n}${next ? '/' + next : ''}</span>`;
+    const reached = TIER_AT.filter((t) => n >= t).length;
+    const pips = TIER_AT.map((_, i) => (i < reached ? '●' : '○')).join('');
+    const style = reached ? `background:${SCHOOLS[s].color};border-color:${SCHOOLS[s].color}` : `color:${SCHOOLS[s].color}`;
+    return `<button class="chip ${reached ? 'on' : ''}" data-s="${s}" style="${style}">${SCHOOLS[s].name} ×${n} <i>${pips}</i></button>`;
+  }).join('');
+}
+
+function detailHTML(s: School, counts: Record<School, number>, duals: string[]): string {
+  const n = counts[s] || 0;
+  const rows = TIER_AT.map((t, i) => {
+    const ok = n >= t;
+    return `<li class="${ok ? 'ok' : ''}"><b>${t} 个</b>${ok ? '已激活' : `还差 ${t - n} 个`}：${esc(SCHOOLS[s].tiers[i])}</li>`;
   });
-  for (const d of duals) parts.push(`<span class="on" style="background:#f0c060">双修·${esc(d)}</span>`);
-  return parts.join('');
+  for (const d of DUALS.filter((d) => d.need.includes(s))) {
+    const other = SCHOOLS[d.need[0] === s ? d.need[1] : d.need[0]].name;
+    const ok = duals.includes(d.name);
+    rows.push(`<li class="${ok ? 'ok' : ''}"><b>双修·${esc(d.name)}</b>${ok ? '已激活' : `本流派和${other}各凑 2 个`}：${esc(d.desc)}</li>`);
+  }
+  return `<div class="dh" style="color:${SCHOOLS[s].color}">${SCHOOLS[s].name}：现有 ${n} 个标签</div><ul>${rows.join('')}</ul>`;
+}
+
+function renderResonance(root: HTMLElement, counts: Record<School, number>, duals: string[]): void {
+  const dualLine = duals.length ? `<div class="duals">已激活双修：${duals.map((d) => `<b>${esc(d)}</b>`).join('、')}</div>` : '';
+  root.innerHTML = `<div class="res-head">流派共鸣<small>每个功法、心法都带流派标签（卡片上的彩色小字）。同一流派凑满 2 / 4 / 6 个就自动激活加成。点下面的流派查看详情。</small></div>
+    <div class="res">${chipsHTML(counts)}</div>${dualLine}<div class="res-detail" hidden></div>`;
+  const detail = root.querySelector<HTMLElement>('.res-detail')!;
+  let open: string | null = null;
+  for (const b of root.querySelectorAll<HTMLButtonElement>('.chip')) {
+    b.onclick = () => {
+      const s = b.dataset.s as School;
+      open = open === s ? null : s;
+      root.querySelectorAll('.chip').forEach((c) => c.classList.toggle('sel', (c as HTMLElement).dataset.s === open));
+      detail.hidden = !open;
+      if (open) detail.innerHTML = detailHTML(s, counts, duals);
+    };
+  }
 }
 
 class Hud {
@@ -134,14 +164,14 @@ class Hud {
     onReroll: () => void,
   ) {
     $('lv-title').textContent = title;
-    $('res').innerHTML = resonanceHTML(counts, duals);
+    renderResonance($('res'), counts, duals);
     $('cards').innerHTML = opts
       .map(
         (o, i) => `<button class="card" data-i="${i}"><img alt="" src="${iconURL(o.icon)}">
         <div class="nm">${esc(o.name)}</div>
         <div class="lv ${o.isNew ? 'new' : ''}">${esc(o.level)}</div>
         <div class="tags">${tagHTML(o.tags)}</div>
-        <div class="ds">${esc(o.desc)}</div></button>`,
+        <div class="ds">${esc(o.desc)}</div>${o.hint ? `<div class="hint ${o.hint.strong ? 'strong' : ''}">${esc(o.hint.text)}</div>` : ''}</button>`,
       )
       .join('');
     const rr = $<HTMLButtonElement>('btn-reroll');
@@ -163,9 +193,10 @@ class Hud {
 
   showPause(skills: BuildItem[], passives: BuildItem[], counts: Record<School, number>, duals: string[], onResume: () => void, onQuit: () => void) {
     const list = (a: BuildItem[]) => (a.length ? a.map((i) => `<span>${esc(i.name)} Lv${i.level}</span>`).join('') : '<span>暂无</span>');
-    $('pause-build').innerHTML = `<div><h3>流派</h3><div class="res">${resonanceHTML(counts, duals)}</div></div>
+    $('pause-build').innerHTML = `<div id="pause-res"></div>
       <div><h3>功法</h3><div class="pb-list">${list(skills)}</div></div>
       <div><h3>心法</h3><div class="pb-list">${list(passives)}</div></div>`;
+    renderResonance($('pause-res'), counts, duals);
     this.overlay('ov-pause');
     $('btn-resume').onclick = () => { this.overlay(null); onResume(); };
     $('btn-quit').onclick = () => { this.overlay(null); onQuit(); };

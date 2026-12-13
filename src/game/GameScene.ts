@@ -196,7 +196,7 @@ export class GameScene extends Phaser.Scene {
     this.t += dt;
     const p = this.p;
     const inp = readInput();
-    const sp = 70 * this.S.spd;
+    const sp = 76 * this.S.spd;
     p.x += inp.x * sp * dt;
     p.y += inp.y * sp * dt;
     if (inp.x || inp.y) {
@@ -268,7 +268,7 @@ export class GameScene extends Phaser.Scene {
     const sz = size(SPRITES[d.sprite][0]);
     const e: Enemy = {
       def: d, img, x: this.p.x + Math.cos(ang) * dist, y: this.p.y + Math.sin(ang) * dist,
-      hp: d.hp * hm, mhp: d.hp * hm, spd: d.spd * (1 + Math.min(0.45, this.t / 1300)) * (0.9 + R() * 0.2) * (elite ? 0.9 : 1),
+      hp: d.hp * hm, mhp: d.hp * hm, spd: d.spd * (1 + Math.min(0.35, this.t / 1500)) * (0.9 + R() * 0.2) * (elite ? 0.9 : 1),
       dmg: d.dmg * (1 + this.t / 240) * (elite ? 1.8 : 1), xp: d.xp * (elite ? 12 : 1), r: d.r * scale, hh: (sz.h * scale) / 2,
       kx: 0, ky: 0, flash: 0, tinted: elite, dead: false, elite, boss, ph: R() * TAU, an: R() * 2, orbitCd: 0,
       st: 0, stT: 3, cdx: 0, cdy: 0, scale,
@@ -347,7 +347,7 @@ export class GameScene extends Phaser.Scene {
           vx = vy = 0;
           if (e.stT <= 0) { e.st = 2; e.stT = 0.55; e.cdx = dx / l; e.cdy = dy / l; sfx('dash'); this.cameras.main.shake(150, 0.004); }
         } else if (e.st === 2) {
-          vx = e.cdx * 200; vy = e.cdy * 200;
+          vx = e.cdx * 150; vy = e.cdy * 150;
           if (e.stT <= 0) { e.st = 0; e.stT = 2.5 + R() * 2; }
         }
       }
@@ -790,6 +790,24 @@ export class GameScene extends Phaser.Scene {
     return out;
   }
 
+  private synergyHint(tags: School[]): { text: string; strong: boolean } | undefined {
+    if (!tags.length) return undefined;
+    const after = { ...this.tier };
+    const msgs: string[] = [];
+    for (const t of tags) {
+      const n = this.counts[t] + 1;
+      const i = TIER_AT.indexOf(n);
+      if (i >= 0) { msgs.push(`${SCHOOLS[t].name}共鸣 ${n}：${SCHOOLS[t].tiers[i]}`); after[t] = i + 1; }
+    }
+    for (const d of DUALS) if (!this.duals.has(d.id) && after[d.need[0]] >= 1 && after[d.need[1]] >= 1) msgs.push(`双修·${d.name}：${d.desc}`);
+    if (msgs.length) return { text: '选它会激活 ' + msgs.join('；'), strong: true };
+    const prog = tags.map((t) => {
+      const n = this.counts[t] + 1, next = TIER_AT.find((x) => x > n);
+      return next ? `${SCHOOLS[t].name} ${n}/${next}` : `${SCHOOLS[t].name} ${n}`;
+    });
+    return { text: `流派进度 ${prog.join('，')}`, strong: false };
+  }
+
   private describe(o: { kind: 'skill' | 'passive' | 'insight'; id: string }): CardOption {
     if (o.kind === 'insight') return { icon: 'insight', name: '悟道', tags: [], level: `第 ${this.insight + 1} 次`, isNew: false, desc: '所有伤害 +3%，可无限叠加' };
     if (o.kind === 'skill') {
@@ -797,7 +815,7 @@ export class GameScene extends Phaser.Scene {
       const cur = this.skills.find((s) => s.id === o.id);
       if (!cur) {
         const s = def.stats(1);
-        return { icon: o.id, name: def.name, tags: def.tags, level: '新功法', isNew: true, desc: `${def.desc}。伤害 ${Math.round(s.dmg!)}${s.cd ? `，冷却 ${s.cd.toFixed(1)}s` : ''}` };
+        return { icon: o.id, name: def.name, tags: def.tags, level: '新功法', isNew: true, hint: this.synergyHint(def.tags), desc: `${def.desc}。伤害 ${Math.round(s.dmg!)}${s.cd ? `，冷却 ${s.cd.toFixed(1)}s` : ''}` };
       }
       const a = def.stats(cur.l), b = def.stats(cur.l + 1);
       const fmt = (k: StatKey, v: number) => (k === 'cd' ? v.toFixed(2) + 's' : String(Math.round(v)));
@@ -808,7 +826,7 @@ export class GameScene extends Phaser.Scene {
     }
     const def = PASSIVES[o.id];
     const l = this.passives.get(o.id) ?? 0;
-    return { icon: o.id, name: def.name, tags: def.tags, level: l ? `Lv ${l} → ${l + 1}` : '新心法', isNew: !l, desc: def.desc(l + 1) };
+    return { icon: o.id, name: def.name, tags: def.tags, level: l ? `Lv ${l} → ${l + 1}` : '新心法', isNew: !l, desc: def.desc(l + 1), hint: l ? undefined : this.synergyHint(def.tags) };
   }
 
   private applyOption(o: { kind: 'skill' | 'passive' | 'insight'; id: string }): string {

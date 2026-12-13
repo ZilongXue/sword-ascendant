@@ -108,12 +108,12 @@ export interface EnemyDef {
 }
 
 export const ENEMIES: Record<string, EnemyDef> = {
-  wolf: { name: '小妖狼', sprite: 'wolf', hp: 10, spd: 32, dmg: 5, xp: 1, r: 5, color: '#a4a2b8', from: 0, weight: 10 },
-  bee: { name: '毒蜂', sprite: 'bee', hp: 6, spd: 46, dmg: 5, xp: 1, r: 4, color: '#f0c040', from: 30, weight: 8, wobble: true },
-  ghost: { name: '鬼火', sprite: 'ghost', hp: 9, spd: 40, dmg: 6, xp: 1, r: 4, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
-  golem: { name: '石傀儡', sprite: 'golem', hp: 42, spd: 18, dmg: 11, xp: 3, r: 6, color: '#8a8076', from: 110, weight: 4 },
-  demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 32, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 180, weight: 5 },
-  boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 26, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
+  wolf: { name: '小妖狼', sprite: 'wolf', hp: 10, spd: 22, dmg: 5, xp: 1, r: 5, color: '#a4a2b8', from: 0, weight: 10 },
+  bee: { name: '毒蜂', sprite: 'bee', hp: 6, spd: 32, dmg: 5, xp: 1, r: 4, color: '#f0c040', from: 30, weight: 8, wobble: true },
+  ghost: { name: '鬼火', sprite: 'ghost', hp: 9, spd: 28, dmg: 6, xp: 1, r: 4, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
+  golem: { name: '石傀儡', sprite: 'golem', hp: 42, spd: 14, dmg: 11, xp: 3, r: 6, color: '#8a8076', from: 110, weight: 4 },
+  demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 24, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 180, weight: 5 },
+  boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
 };
 
 export const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫'];

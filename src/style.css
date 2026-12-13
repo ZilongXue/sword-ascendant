@@ -79,16 +79,29 @@ h2 { font: 900 26px/1.1 var(--serif); margin: 0 0 10px; color: var(--gold); }
 .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
 .card { text-align: left; display: grid; grid-template-columns: 52px 1fr; gap: 2px 12px; padding: 12px; background: #0e1428; }
-.card img { width: 52px; height: 52px; image-rendering: pixelated; grid-row: span 4; background: #0008; border: 1px solid var(--line); padding: 6px; }
+.card img { width: 52px; height: 52px; image-rendering: pixelated; grid-row: span 5; background: #0008; border: 1px solid var(--line); padding: 6px; }
 .card .nm { font: 700 18px/1.2 var(--serif); color: var(--gold); }
 .card .lv { font-size: 13px; color: var(--jade); }
 .card .lv.new { color: #8affb0; }
 .card .ds { font-size: 14px; line-height: 1.45; }
 .tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .tag { font-size: 11px; padding: 0 6px; border: 1px solid currentColor; line-height: 18px; }
-.res { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 10px; font-size: 12px; }
-.res span { padding: 2px 8px; border: 1px solid #ffffff22; color: var(--dim); }
-.res span.on { color: #000; font-weight: 700; }
+.resbox { margin-bottom: 10px; text-align: left; }
+.res-head { font: 700 15px var(--serif); color: var(--jade); margin-bottom: 6px; }
+.res-head small { display: block; font: 400 12px/1.4 var(--sans); color: var(--dim); margin-top: 2px; }
+.res { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 34px; min-width: 0; padding: 2px 10px; font-size: 13px; background: #0e1428; border: 1px solid currentColor; }
+.chip i { font-style: normal; font-size: 10px; letter-spacing: 1px; margin-left: 2px; }
+.chip.on { color: #06101a; font-weight: 700; }
+.chip.sel { outline: 2px solid #fff; outline-offset: 1px; }
+.duals { font-size: 13px; color: var(--gold); margin-top: 6px; }
+.res-detail { margin-top: 8px; background: #0b1020; border: 1px solid var(--line); padding: 8px 12px; font-size: 13px; }
+.res-detail .dh { font-weight: 700; margin-bottom: 4px; }
+.res-detail ul { margin: 0; padding-left: 18px; color: var(--dim); }
+.res-detail li.ok { color: var(--ink); }
+.res-detail li b { margin-right: 6px; color: inherit; }
+.card .hint { grid-column: 2; font-size: 12px; color: var(--dim); margin-top: 2px; }
+.card .hint.strong { color: var(--gold); font-weight: 700; }
 .stats { display: grid; grid-template-columns: auto auto; gap: 4px 18px; justify-content: center; text-align: left; font-size: 15px; }
 .stats b { color: var(--gold); font-weight: 700; }
 #pause-build { text-align: left; font-size: 14px; display: grid; gap: 10px; }
@@ -105,3 +118,10 @@ h2 { font: 900 26px/1.1 var(--serif); margin: 0 0 10px; color: var(--gold); }
   #time { font-size: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { #ult.ready { animation: none; } }
+#ov-level .box { display: flex; flex-direction: column; }
+@media (max-height: 520px) {
+  /* short landscape phones: cards first, the resonance explainer below them */
+  #ov-level #cards { order: 1; }
+  #ov-level .resbox { order: 2; margin: 10px 0 0; }
+  #ov-level .row { order: 3; }
+}
