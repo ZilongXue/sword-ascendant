@@ -184,6 +184,11 @@ export const ICONS: Record<string, Sprite> = {
   gatherQi: ic(['..aaaa..', '.a....a.', 'a..bb..a', 'a.b..b.a', 'a.b.bb.a', 'a..b...a', '.a....a.', '..aaaa..'], AR[0], AR[1]),
   cycle: ic(['..aaaa..', '.abbbba.', 'abb.cbba', 'ab..c.ba', 'ab..ccba', 'abb...ba', '.abbbba.', '..aaaa..'], AR[0], AR[1], AR[2]),
   splitLight: ic(['a..a..a.', 'b..b..b.', 'b..b..b.', 'b..b..b.', 'b..b..b.', 'c..c..c.', '........', '........'], SW[0], SW[1], SW[2]),
+  stone: ic(['...a....', '..aba...', '.abbba..', 'abbcbba.', '.abbba..', '..aba...', '...a....', '........'], '#2aa080', '#7ff0c8', '#ffffff'),
+  revive: ic(['........', '.aa..aa.', 'abbaabba', 'abbbbcba', '.abbbba.', '..abba..', '...aa...', '........'], '#a01830', '#ff5a6a', '#ffffff'),
+  reroll: ic(['.aaaaaa.', 'abbbbbba', 'abcbbcba', 'abbbbbba', 'abbbbbba', 'abcbbcba', 'abbbbbba', '.aaaaaa.'], '#8a6a2a', '#f3e08a', '#3a2a10'),
+  armor: ic(['.aaaaaa.', 'abbbbbba', 'abbccbba', 'abccccba', 'abbccbba', '.abbbba.', '..abba..', '...aa...'], '#5a6a80', '#c0d0e0', '#ffffff'),
+  luck: ic(['...aa...', '..abba..', '.abccba.', '.abccba.', '..abba..', '.a.aa.a.', 'aba..aba', '.a....a.'], '#c08020', '#ffe080', '#ffffff'),
   insight: ic(['...a....', '..aba...', '.abcba..', 'abcccba.', '.abcba..', '..aba...', '...a....', '........'], '#c0a0ff', '#f0e8ff', '#ffffff'),
 };
 

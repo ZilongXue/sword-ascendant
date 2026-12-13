@@ -1,5 +1,6 @@
 import { ICONS, paint, size } from '../game/art';
-import { DUALS, SCHOOLS, SCHOOL_ORDER, TIER_AT, type School } from '../game/data';
+import { DUALS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
+import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -148,8 +149,9 @@ class Hud {
     for (const o of document.querySelectorAll('.ov')) o.classList.toggle('on', o.id === id);
   }
 
-  showStart(best: string, onStart: () => void, cont?: { info: string; onContinue: () => void }) {
+  showStart(best: string, onStart: () => void, cont: { info: string; onContinue: () => void } | undefined, onSect: () => void) {
     $('best').textContent = best;
+    $('btn-sect').onclick = () => onSect();
     const cb = $('btn-continue');
     cb.hidden = !cont;
     $('cont-info').textContent = cont ? `上次的修行：${cont.info}` : '';
@@ -212,10 +214,47 @@ class Hud {
     if ($('ov-pause').classList.contains('on')) this.overlay(null);
   }
 
-  showGameOver(rows: [string, string][], onAgain: () => void) {
+  showGameOver(title: string, rows: [string, string][], onAgain: () => void, onSect: () => void) {
+    $('over-title').textContent = title;
     $('over-stats').innerHTML = rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('');
     this.overlay('ov-over');
     $('btn-again').onclick = () => { this.overlay(null); onAgain(); };
+    $('btn-sect2').onclick = () => onSect();
+  }
+
+  /** 宗门界面：修炼（永久强化）+ 藏经阁（起手功法）。back 回到打开它的那个界面。 */
+  showSect(m: Meta, back: string, onClose: () => void) {
+    const render = () => {
+      $('sect-stones').textContent = String(m.stones);
+      $('sect-ups').innerHTML = UPGRADES.map((u) => {
+        const l = lv(m, u.id), maxed = l >= u.max, cost = upCost(u, l);
+        return `<div class="up"><img alt="" src="${iconURL(u.icon)}"><div><b>${esc(u.name)}</b> <small>${l}/${u.max}</small>
+          <p>${esc(l ? u.desc(l) : '未修炼')}${maxed ? '' : `　<span class="nx">→ ${esc(u.desc(l + 1))}</span>`}</p></div>
+          <button data-up="${u.id}" ${maxed || m.stones < cost ? 'disabled' : ''}>${maxed ? '圆满' : `${cost} 灵石`}</button></div>`;
+      }).join('');
+      $('sect-skills').innerHTML = START_SKILLS.map((id) => {
+        const own = m.owned.includes(id), on = m.start === id;
+        return `<button class="sk ${on ? 'on' : ''}" data-sk="${id}" ${!own && m.stones < UNLOCK_COST ? 'disabled' : ''}>
+          <img alt="" src="${iconURL(id)}"><b>${esc(SKILLS[id].name)}</b><small>${on ? '起手中' : own ? '点选起手' : `${UNLOCK_COST} 灵石解锁`}</small></button>`;
+      }).join('');
+      for (const b of $('sect-ups').querySelectorAll<HTMLButtonElement>('[data-up]')) {
+        b.onclick = () => {
+          const u = UPGRADES.find((x) => x.id === b.dataset.up)!, l = lv(m, u.id), cost = upCost(u, l);
+          if (l >= u.max || m.stones < cost) return;
+          m.stones -= cost; m.up[u.id] = l + 1; saveMeta(m); render();
+        };
+      }
+      for (const b of $('sect-skills').querySelectorAll<HTMLButtonElement>('[data-sk]')) {
+        b.onclick = () => {
+          const id = b.dataset.sk!;
+          if (!m.owned.includes(id)) { if (m.stones < UNLOCK_COST) return; m.stones -= UNLOCK_COST; m.owned.push(id); }
+          m.start = id; saveMeta(m); render();
+        };
+      }
+    };
+    render();
+    this.overlay('ov-sect');
+    $('btn-sect-back').onclick = () => { this.overlay(back); onClose(); };
   }
 }
 

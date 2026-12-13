@@ -125,3 +125,21 @@ h2 { font: 900 26px/1.1 var(--serif); margin: 0 0 10px; color: var(--gold); }
   #ov-level .resbox { order: 2; margin: 10px 0 0; }
   #ov-level .row { order: 3; }
 }
+
+/* 宗门 */
+#ov-sect h3 { margin: 12px 0 6px; font: 700 15px var(--serif); color: var(--jade); text-align: left; }
+.stones { font-size: 16px; margin: 4px 0; }
+.stones b { color: #7ff0c8; font-size: 20px; }
+.ups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; text-align: left; }
+.up { display: grid; grid-template-columns: 32px 1fr auto; gap: 8px; align-items: center; border: 2px solid var(--line); padding: 6px 8px; background: #0003; }
+.up img { width: 32px; height: 32px; image-rendering: pixelated; }
+.up b { color: var(--gold); }
+.up small { opacity: .7; }
+.up p { margin: 2px 0 0; font-size: 12px; opacity: .9; }
+.up .nx { color: #7ff0c8; }
+.up button { min-width: 84px; padding: 6px 8px; font-size: 13px; }
+.sks { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.sk { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; }
+.sk img { width: 28px; height: 28px; image-rendering: pixelated; }
+.sk small { font-size: 11px; opacity: .8; }
+.sk.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }

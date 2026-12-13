@@ -6,6 +6,7 @@ import {
 } from './data';
 import { hud, type BuildItem, type CardOption } from '../ui/hud';
 import { sfx } from './sfx';
+import { loadMeta, lv, settle, type Meta } from './meta';
 import { onKey, readInput, clearInput } from './input';
 
 const TAU = Math.PI * 2;
@@ -18,6 +19,7 @@ const RUN_KEY = 'sword-ascendant-run-v1';
 
 interface RunSave {
   t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
+  revives?: number; bossKills?: number;
   hp: number; level: number; xp: number; skills: [string, number][]; passives: [string, number][];
 }
 
@@ -89,6 +91,9 @@ export class GameScene extends Phaser.Scene {
   private ultUses = 0;
   private pending = 0;
   private rerolls = 3;
+  private revives = 0;
+  private bossKills = 0;
+  private meta: Meta = loadMeta();
   private insight = 0;
   private spawnAcc = 0;
   private eliteT = 60;
@@ -156,14 +161,17 @@ export class GameScene extends Phaser.Scene {
     this.addSkill('swordQi');
     this.recalc(true);
 
-    if (this.registry.get('autostart')) this.begin();
+    const label = () => { document.getElementById('btn-sect')!.textContent = `宗门 · 灵石 ${this.meta.stones}`; };
+    if (this.registry.get('autostart')) this.begin(true);
     else {
       const save = this.loadRun();
       hud.showStart(
         this.bestText(),
-        () => { this.clearRun(); this.begin(); },
-        save ? { info: `${this.fmtTime(save.t)}，${realmName(save.level)}，斩妖 ${save.kills}`, onContinue: () => { this.restoreRun(save); this.begin(); } } : undefined,
+        () => { this.clearRun(); this.begin(true); },
+        save ? { info: `${this.fmtTime(save.t)}，${realmName(save.level)}，斩妖 ${save.kills}`, onContinue: () => { this.restoreRun(save); this.begin(false); } } : undefined,
+        () => hud.showSect(this.meta, 'ov-start', label),
       );
+      label();
     }
     this.time.addEvent({ delay: 5000, loop: true, callback: () => { if (this.state === 'play') this.saveRun(); } });
   }
@@ -171,7 +179,8 @@ export class GameScene extends Phaser.Scene {
   private resetState(): void {
     this.state = 'ready';
     this.p = { x: 0, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, level: 1, xp: 0, next: xpNeed(1) };
-    this.t = this.stop = this.kills = this.ult = this.ultUses = this.pending = this.insight = this.spawnAcc = this.bosses = 0;
+    this.t = this.stop = this.kills = this.ult = this.ultUses = this.pending = this.insight = this.spawnAcc = this.bosses = this.revives = this.bossKills = 0;
+    this.meta = loadMeta();
     this.rerolls = 3;
     this.eliteT = 50;
     this.bossT = 180;
@@ -186,7 +195,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.p;
     const save: RunSave = {
       t: this.t, kills: this.kills, ult: this.ult, ultUses: this.ultUses, rerolls: this.rerolls, insight: this.insight,
-      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, hp: p.hp, level: p.level, xp: p.xp,
+      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: this.revives, bossKills: this.bossKills, hp: p.hp, level: p.level, xp: p.xp,
       skills: this.skills.map((s) => [s.id, s.l]), passives: [...this.passives],
     };
     try { localStorage.setItem(RUN_KEY, JSON.stringify(save)); } catch { /* storage unavailable */ }
@@ -204,7 +213,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private restoreRun(s: RunSave): void {
-    Object.assign(this, { t: s.t, kills: s.kills, ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses });
+    Object.assign(this, { t: s.t, kills: s.kills, ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, revives: s.revives ?? 0, bossKills: s.bossKills ?? 0 });
     this.skills = [];
     for (const [id, l] of s.skills) if (SKILLS[id]) { this.addSkill(id); this.skills[this.skills.length - 1].l = l; }
     this.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
@@ -215,7 +224,16 @@ export class GameScene extends Phaser.Scene {
     this.p.hp = Math.min(this.p.mhp, Math.max(1, s.hp));
   }
 
-  private begin(): void {
+  private begin(fresh: boolean): void {
+    if (fresh) {
+      const m = this.meta;
+      this.skills = [];
+      this.addSkill(m.start);
+      this.rerolls = 3 + lv(m, 'reroll');
+      this.revives = lv(m, 'revive');
+      this.recalc(true);
+      this.p.hp = this.p.mhp;
+    }
     if (DEBUG) {
       this.t = Number(new URLSearchParams(location.search).get('t') || 0);
       this.bossT = 180 - (this.t % 180);
@@ -679,6 +697,7 @@ export class GameScene extends Phaser.Scene {
       this.cameras.main.shake(500, 0.015);
       this.cameras.main.flash(300, 255, 220, 160);
       this.hazards = this.hazards.filter((h) => h.kind === 'pool');
+      this.bossKills++;
       hud.banner(`斩杀 ${e.def.name}`, '#f0c060');
       sfx('realm');
     } else if (e.elite) {
@@ -699,7 +718,18 @@ export class GameScene extends Phaser.Scene {
     this.number(p.x, p.y - 12, d, 0xff4d5e, false);
     this.burst(p.x, p.y, 0xff4d5e, 8, 50);
     if (this.tier.body >= 3) this.shockwave(p.x, p.y, 40, 10 + 3 * p.level, 3, ['body'], true);
-    if (p.hp <= 0) this.gameOver();
+    if (p.hp <= 0) {
+      if (this.revives > 0) {
+        this.revives--;
+        p.hp = p.mhp * 0.6;
+        p.inv = 2.5;
+        hud.banner('续命 · 浴火重生', '#ff8a9a', 2200);
+        sfx('ult');
+        this.shockwave(p.x, p.y, 120, 200 + 20 * p.level, 30, ['body'], true);
+        for (const b of this.bullets) b.life = 0;
+        this.hazards = [];
+      } else this.gameOver(false);
+    }
   }
 
   // ---------------------------------------------------------------- effects that deal damage
@@ -1159,7 +1189,14 @@ export class GameScene extends Phaser.Scene {
     S.regen = 0.4 * P('immortalBody');
     S.fireArea = tier.fire >= 1 ? 1.2 : 1;
     S.school = { sword: tier.sword >= 2 ? 1.25 : 1, thunder: tier.thunder >= 2 ? 1.25 : 1, fire: tier.fire >= 2 ? 1.3 : 1, body: 1, array: 1 };
-    const mhp = (100 + 25 * P('immortalBody')) * (tier.body >= 1 ? 1.2 : 1);
+    const M = (id: string) => lv(this.meta, id);
+    S.might *= 1 + 0.06 * M('might');
+    S.spd *= 1 + 0.04 * M('spd');
+    S.mag *= 1 + 0.2 * M('mag');
+    S.xpMul *= 1 + 0.08 * M('xp');
+    S.armor += M('armor');
+    S.regen += 0.25 * M('regen');
+    const mhp = Math.round((100 + 25 * P('immortalBody')) * (tier.body >= 1 ? 1.2 : 1) * (1 + 0.1 * M('body')));
     this.p.hp += Math.max(0, mhp - this.p.mhp);
     this.p.mhp = mhp;
     this.p.hp = Math.min(this.p.hp, mhp);
@@ -1185,19 +1222,22 @@ export class GameScene extends Phaser.Scene {
       const b = this.buildLists();
       hud.showPause(b.skills, b.passives, this.counts, [...this.duals].map((id) => DUALS.find((d) => d.id === id)!.name),
         () => { this.state = 'play'; },
-        () => this.restart());
+        () => this.gameOver(true));
     } else if (this.state === 'pause') {
       hud.hidePause();
       this.state = 'play';
     }
   }
 
-  private gameOver(): void {
+  private gameOver(quit: boolean): void {
     this.state = 'over';
     this.clearRun();
-    this.cameras.main.shake(400, 0.015);
-    this.burst(this.p.x, this.p.y, 0xe8eef5, 40, 120);
-    this.pImg.setVisible(false);
+    if (!quit) {
+      this.cameras.main.shake(400, 0.015);
+      this.burst(this.p.x, this.p.y, 0xe8eef5, 40, 120);
+      this.pImg.setVisible(false);
+    }
+    const got = DEBUG ? 0 : settle(this.meta, this.t, this.kills, this.bossKills);
     const realm = realmName(this.p.level);
     try {
       const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null');
@@ -1207,9 +1247,11 @@ export class GameScene extends Phaser.Scene {
       ['坚持时间', this.fmtTime(this.t)],
       ['境界', realm],
       ['斩妖', String(this.kills)],
+      ['斩杀 Boss', String(this.bossKills)],
       ['功法', this.skills.map((s) => `${SKILLS[s.id].name} ${s.l}`).join('、') || '无'],
+      ['灵石', `+${got}（共 ${this.meta.stones}）`],
     ];
-    this.time.delayedCall(700, () => hud.showGameOver(rows, () => this.restart()));
+    this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(quit ? '下山歇息' : '身死道消', rows, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {})));
   }
 
   private restart(): void {
