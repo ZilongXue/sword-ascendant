@@ -151,7 +151,7 @@ export interface EnemyDef {
   wobble?: boolean;
   ranged?: boolean;
   /** 后期特殊妖怪的行为：符师远处召怪，血蛊贴身自爆，铁骑蓄力冲锋 */
-  ai?: 'shaman' | 'gu' | 'rider';
+  ai?: 'shaman' | 'gu' | 'rider' | 'eye';
 }
 
 export const ENEMIES: Record<string, EnemyDef> = {
@@ -167,6 +167,7 @@ export const ENEMIES: Record<string, EnemyDef> = {
   shaman: { name: '符师', sprite: 'shaman', hp: 60, spd: 22, dmg: 6, xp: 5, r: 5, color: '#f0c040', from: 1e9, weight: 0, ai: 'shaman' },
   gu: { name: '血蛊', sprite: 'gu', hp: 10, spd: 46, dmg: 7, xp: 2, r: 4, color: '#e02040', from: 1e9, weight: 0, ai: 'gu' },
   rider: { name: '铁骑', sprite: 'rider', hp: 80, spd: 20, dmg: 12, xp: 5, r: 7, color: '#7a8296', from: 1e9, weight: 0, ai: 'rider' },
+  eye: { name: '阵眼', sprite: 'eye', hp: 1, spd: 0, dmg: 0, xp: 8, r: 6, color: '#d060d0', from: 1e9, weight: 0, ai: 'eye' },
   boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
 };
 

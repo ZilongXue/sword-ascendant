@@ -663,7 +663,13 @@ const RIDER: Sprite[] = [
   { rows: [...riderTop, '.ba..ab.ab.ab...', '.aa..aa.aa.aa...'], pal: RIDER_PAL },
 ];
 
+// 阵眼：悬空的符晶，两帧明暗交替
+const EYE_PAL = { a: '#2a0a2a', b: '#8a2a8a', c: '#d060d0', d: '#ffd0ff', e: '#ffe14a' };
+const eyeRows = (c: string) => ['....a....', '...aba...', '..ab' + c + 'ba..', '.ab' + c + 'd' + c + 'ba.', 'ab' + c + 'ded' + c + 'ba', '.ab' + c + 'd' + c + 'ba.', '..ab' + c + 'ba..', '...aba...', '....a....', '.........', '..aaaaa..'];
+const EYE: Sprite[] = [{ rows: eyeRows('c'), pal: EYE_PAL }, { rows: eyeRows('d'), pal: EYE_PAL }];
+
 export const SPRITES: Record<string, Sprite[]> = {
+  eye: EYE,
   shaman: SHAMAN,
   gu: GU,
   rider: RIDER,
