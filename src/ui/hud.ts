@@ -189,6 +189,7 @@ class Hud {
     const rr = $<HTMLButtonElement>('btn-reroll');
     rr.textContent = `重修（${rerolls}）`;
     rr.disabled = rerolls <= 0;
+    rr.hidden = rerolls < 0; // 夺取神通的抉择不能重修
     rr.onclick = () => onReroll();
     for (const b of $('cards').querySelectorAll<HTMLButtonElement>('.card')) {
       b.onclick = () => { this.overlay(null); onPick(Number(b.dataset.i)); };
