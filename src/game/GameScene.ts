@@ -38,7 +38,7 @@ interface Enemy {
   armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number; guardian?: boolean;
 }
 interface Hazard { kind: 'strike' | 'pool' | 'slam'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number; follow?: Enemy; d0?: number }
-interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number }
+interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number; tex: string }
 interface Proj {
   kind: 'qi' | 'fire'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
   pierce: number; hit: Set<Enemy>; tags: School[]; tx: number; ty: number; r: number; noProc?: boolean;
@@ -95,6 +95,11 @@ export class GameScene extends Phaser.Scene {
   private rerolls = 3;
   private revives = 0;
   private bossKills = 0;
+  private shieldN = 0;
+  private shieldT = 0;
+  private stealT = 0;
+  private stealAcc = 0;
+  private pillPity = 0;
   private meta: Meta = loadMeta();
   private map: MapDef = MAPS[0];
   private cleared = false;
@@ -123,7 +128,7 @@ export class GameScene extends Phaser.Scene {
   private clouds: { img: Img; x: number; y: number; v: number }[] = [];
 
   private S = {
-    might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0,
+    might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0, dr: 0, shieldMax: 0, shieldCd: 12, steal: 0,
     fireArea: 1, school: { sword: 1, thunder: 1, fire: 1, body: 1, array: 1 } as Record<School, number>,
   };
   private counts: Record<School, number> = { sword: 0, thunder: 0, fire: 0, body: 0, array: 0 };
@@ -255,6 +260,7 @@ export class GameScene extends Phaser.Scene {
       this.revives = lv(m, 'revive');
       this.recalc(true);
       this.p.hp = this.p.mhp;
+      this.shieldN = this.S.shieldMax;
     }
     if (DEBUG) {
       const dm = new URLSearchParams(location.search).get('map');
@@ -325,6 +331,12 @@ export class GameScene extends Phaser.Scene {
     }
     p.inv -= dt;
     p.hp = Math.min(p.mhp, p.hp + this.S.regen * dt);
+    this.stealT -= dt;
+    if (this.stealT <= 0) { this.stealT = 1; this.stealAcc = 0; }
+    if (this.shieldN < this.S.shieldMax) {
+      this.shieldT -= dt;
+      if (this.shieldT <= 0) { this.shieldN++; this.shieldT = this.S.shieldCd; }
+    } else this.shieldT = this.S.shieldCd;
     this.pImg.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
     this.pImg.setAlpha(p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
     this.pShadow.setPosition(Math.round(p.x), Math.round(p.y) + 8);
@@ -492,7 +504,10 @@ export class GameScene extends Phaser.Scene {
       if (e.boss) [vx, vy] = this.bossAI(e, dt, dx / l, dy / l, l, vx, vy);
       else if (e.def.ranged) {
         e.atkT -= dt;
-        if (e.atkT <= 0 && l < 130) { e.atkT = 3.5 + R(); this.shoot(e.x, e.y, Math.atan2(dy, dx), 60, e.dmg * 0.8, 'ebolt'); }
+        if (e.atkT <= 0 && l < 120) {
+          e.atkT = 4.5 + R() * 2;
+          if (this.bullets.filter((b) => b.tex === 'ebolt').length < 10) this.shoot(e.x, e.y, Math.atan2(dy, dx), 44, e.dmg * 0.6, 'ebolt');
+        }
       }
       e.x += (vx + e.kx) * dt;
       e.y += (vy + e.ky) * dt;
@@ -570,7 +585,7 @@ export class GameScene extends Phaser.Scene {
         if (e.stT <= 0) {
           e.stT = e.enraged ? 1.8 : 2.6;
           const n = 14, off = R() * TAU;
-          for (let i = 0; i < n; i++) this.shoot(e.x, e.y, off + (i * TAU) / n, 50, e.dmg * 0.7, 'foxfire');
+          for (let i = 3; i < n; i++) this.shoot(e.x, e.y, off + (i * TAU) / n, 46, e.dmg * 0.6, 'foxfire');
           sfx('zap');
         }
         if (!e.cloned && e.hp < e.mhp * 0.5) {
@@ -628,8 +643,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private shoot(x: number, y: number, ang: number, speed: number, dmg: number, tex: 'ebolt' | 'foxfire'): void {
-    const img = this.pool.get(tex + '0').setDepth(1e5 - 1);
-    this.bullets.push({ img, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, life: 5, dmg });
+    const img = this.pool.get(tex + '0').setDepth(1e5 - 1).setScale(1.4);
+    this.bullets.push({ img, x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, life: 5, dmg, tex });
   }
 
   private updateHazards(dt: number): void {
@@ -665,7 +680,7 @@ export class GameScene extends Phaser.Scene {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.img.setPosition(Math.round(b.x), Math.round(b.y));
-      if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 36) { this.hurtPlayer(b.dmg); b.life = 0; }
+      if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 25) { this.hurtPlayer(b.dmg); b.life = 0; }
       if (b.life <= 0) this.pool.put(b.img);
     }
     this.bullets = this.bullets.filter((b) => b.life > 0);
@@ -712,8 +727,10 @@ export class GameScene extends Phaser.Scene {
     sfx('die');
     const v = e.xp * (1 + this.t / 300);
     this.dropGem(e.x, e.y, v);
-    if (e.elite || e.boss) this.dropItem('chest', e.x, e.y, e.boss);
-    else if (R() < 0.008) this.dropItem('pill', e.x, e.y);
+    if (this.S.steal) this.heal(e.elite || e.boss ? 8 * this.S.steal : 0.4 * this.S.steal, 1.5 * this.S.steal);
+    this.pillPity++;
+    if (e.elite || e.boss) { this.dropItem('chest', e.x, e.y, e.boss); this.dropItem('pill', e.x + 8, e.y); }
+    else if (R() < 0.015 * (1 + 0.2 * lv(this.meta, 'pill')) || this.pillPity >= 180) { this.pillPity = 0; this.dropItem('pill', e.x, e.y); }
     else if (R() < 0.0025) this.dropItem('orb', e.x, e.y);
     if (this.tier.fire >= 3 && src.tags.includes('fire') && !src.noProc) this.explode(e.x, e.y, 18, 8 + 2 * this.p.level, true);
     e.label?.destroy();
@@ -740,7 +757,14 @@ export class GameScene extends Phaser.Scene {
   private hurtPlayer(dmg: number): void {
     const p = this.p;
     if (p.inv > 0 || this.state !== 'play' || DEBUG) return;
-    const d = Math.max(1, Math.round(dmg - this.S.armor));
+    if (this.shieldN > 0) {
+      this.shieldN--;
+      p.inv = 0.5;
+      this.fx.push({ kind: 'flashRing', x: p.x, y: p.y, r: 22, life: 0.3, ml: 0.3, color: 0x8ad8ff });
+      sfx('zap');
+      return;
+    }
+    const d = Math.max(1, Math.round((dmg - this.S.armor) * (1 - this.S.dr)));
     p.hp -= d;
     p.inv = 0.6;
     this.stop = 0.05;
@@ -987,7 +1011,7 @@ export class GameScene extends Phaser.Scene {
 
   private collect(it: Item): void {
     if (it.kind === 'pill') {
-      const h = this.p.mhp * 0.3;
+      const h = this.p.mhp * 0.3 * (1 + 0.25 * lv(this.meta, 'pill'));
       this.p.hp = Math.min(this.p.mhp, this.p.hp + h);
       this.number(this.p.x, this.p.y - 14, Math.round(h), 0x7fffa0, false);
       hud.toast('服下回春丹，恢复生命');
@@ -1020,6 +1044,7 @@ export class GameScene extends Phaser.Scene {
       p.level++;
       p.next = xpNeed(p.level);
       this.pending++;
+      p.hp = Math.min(p.mhp, p.hp + p.mhp * 0.04);
       if (p.level % 10 === 0) this.breakthrough();
       else {
         this.fx.push({ kind: 'flashRing', x: p.x, y: p.y, r: 50, life: 0.4, ml: 0.4, color: 0x8affd0 });
@@ -1033,6 +1058,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.p;
     const v = this.cameras.main.worldView;
     hud.banner(`突破 · ${majorRealm(p.level)}`, '#f0c060', 2600);
+    p.hp = p.mhp;
     this.cameras.main.flash(400, 200, 240, 255);
     this.cameras.main.shake(300, 0.01);
     this.stop = 0.15;
@@ -1226,7 +1252,11 @@ export class GameScene extends Phaser.Scene {
     S.mag *= 1 + 0.2 * M('mag');
     S.xpMul *= 1 + 0.08 * M('xp');
     S.armor += M('armor');
-    S.regen += 0.25 * M('regen');
+    S.regen += 0.4 * M('regen') + 0.3 * P('turtle') + (tier.body >= 1 ? 0.5 : 0);
+    S.dr = Math.min(0.3, 0.06 * P('turtle'));
+    S.steal = P('bloodRiver');
+    S.shieldMax = Math.ceil(P('gangQi') / 2) + M('guard');
+    S.shieldCd = P('gangQi') ? Math.max(4, 10 - 1.2 * P('gangQi')) : 12;
     const mhp = Math.round((100 + 25 * P('immortalBody')) * (tier.body >= 1 ? 1.2 : 1) * (1 + 0.1 * M('body')));
     this.p.hp += Math.max(0, mhp - this.p.mhp);
     this.p.mhp = mhp;
@@ -1327,6 +1357,15 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private heal(v: number, capPerSec: number): void {
+    const p = this.p;
+    const room = Math.max(0, capPerSec - this.stealAcc);
+    const h = Math.min(v, room, p.mhp - p.hp);
+    if (h <= 0) return;
+    this.stealAcc += h;
+    p.hp += h;
+  }
+
   private number(x: number, y: number, n: number, color: number, big: boolean): void {
     if (this.nums.length > 110 && !big) return;
     const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setLetterSpacing(-1);
@@ -1402,6 +1441,11 @@ export class GameScene extends Phaser.Scene {
         const a = lotus.a * 0.8 + (i * TAU) / 8;
         u.fillStyle(0xffb050, 0.5).fillRect(Math.round(p.x + Math.cos(a) * r * 0.85), Math.round(p.y + 2 + Math.sin(a) * r * 0.68), 2, 2);
       }
+    }
+    // 护体罡气
+    for (let i = 0; i < this.shieldN; i++) {
+      const r = 11 + i * 3, a = 0.45 + 0.15 * Math.sin(this.time.now / 200 + i);
+      o.lineStyle(1, 0x8ad8ff, a).strokeEllipse(p.x, p.y - 2, r * 2, r * 2.2);
     }
     // hazards: pools and telegraphs
     const now = this.time.now / 1000;

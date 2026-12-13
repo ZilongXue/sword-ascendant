@@ -12,7 +12,7 @@ export const SCHOOLS: Record<School, SchoolDef> = {
   sword: { name: '剑修', color: '#4fd6e0', tiers: ['飞剑与剑气数量 +1', '剑类伤害 +25%', '每 6 秒万剑齐发'] },
   thunder: { name: '雷法', color: '#b48cff', tiers: ['雷链弹跳 +2', '暴击率 +10%，雷类伤害 +25%', '暴击时引落天雷'] },
   fire: { name: '火法', color: '#ff8a3d', tiers: ['火类范围 +20%', '火类伤害 +30%', '被火烧死的妖怪会爆炸'] },
-  body: { name: '体修', color: '#e0b040', tiers: ['最大生命 +20%', '受到伤害 -3', '受击时震开周围敌人'] },
+  body: { name: '体修', color: '#e0b040', tiers: ['最大生命 +20%，每秒回复 0.5', '受到伤害 -3', '受击时震开周围敌人'] },
   array: { name: '阵符', color: '#6fe0c0', tiers: ['冷却 -10%', '拾取范围 +50%', '冷却再 -15%，范围 +15%'] },
 };
 
@@ -90,6 +90,9 @@ export const PASSIVES: Record<string, PassiveDef> = {
   windStep: { name: '风行诀', tags: ['body'], desc: (l) => `移动速度 +${Math.round(100 * Math.min(1, 0.08 * l))}%` },
   gatherQi: { name: '聚灵诀', tags: ['array'], desc: (l) => `拾取范围 +${30 * l}%，灵气获取 +${5 * l}%` },
   cycle: { name: '周天运转', tags: ['array'], desc: (l) => `冷却缩短至 ${Math.round(100 * Math.max(0.3, 0.92 ** l))}%` },
+  bloodRiver: { name: '血河心法', tags: ['body'], desc: (l) => `斩妖回复 ${(0.4 * l).toFixed(1)} 气血（每秒至多 ${(1.5 * l).toFixed(1)}），斩精英回复 ${8 * l}` },
+  gangQi: { name: '护体罡气', tags: ['body'], desc: (l) => `${Math.ceil(l / 2)} 层护盾，每层挡下一次伤害，${Math.max(4, 10 - 1.2 * l).toFixed(1)} 秒回充一层` },
+  turtle: { name: '龟息功', tags: ['array'], desc: (l) => `受到伤害 -${Math.min(30, 6 * l)}%，每秒回复 ${(0.3 * l).toFixed(1)}` },
   splitLight: { name: '分光化影', tags: ['sword'], desc: (l) => `投射物数量 +${l}` },
 };
 
