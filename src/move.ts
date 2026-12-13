@@ -25,7 +25,12 @@ export function moveOrImport(): boolean {
   if (location.hostname === 'zilongxue.github.io' && !q.has('stay') && !q.has('debug')) {
     const data = saves();
     const frag = Object.keys(data).length ? '#import=' + btoa(unescape(encodeURIComponent(JSON.stringify(data)))) : '';
-    location.replace(HOME + location.search + frag);
+    // an icon installed from the old address opens here outside its own scope, so Chrome shows it
+    // with a black title bar; tell the new page so it can ask for a reinstall
+    const app = ['fullscreen', 'standalone', 'minimal-ui'].some((m) => matchMedia(`(display-mode: ${m})`).matches);
+    if (app) q.set('oldapp', '1');
+    const qs = q.toString();
+    location.replace(HOME + (qs ? '?' + qs : '') + frag);
     return true;
   }
   if (location.hash.startsWith('#import=')) {

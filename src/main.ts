@@ -8,6 +8,7 @@ import { setupInput } from './game/input';
 import { isMuted, setMuted, unlock } from './game/sfx';
 import { mountPanel, perf } from './game/perf';
 import { setupSettings } from './ui/settings';
+import { setupInstall } from './ui/install';
 
 setupInput(document.getElementById('game')!, document.getElementById('joy')!, document.getElementById('knob')!);
 
@@ -39,6 +40,7 @@ const game = new Phaser.Game({
 perf.attach(game);
 mountPanel();
 setupSettings();
+setupInstall();
 
 // Phaser's RESIZE mode can miss a rotation: when the parent changes size while a refresh is
 // running, it records the new parent size but keeps the old game size, so a phone that opens
