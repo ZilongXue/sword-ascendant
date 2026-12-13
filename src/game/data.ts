@@ -114,6 +114,10 @@ export const ENEMIES: Record<string, EnemyDef> = {
   ghost: { name: '鬼火', sprite: 'ghost', hp: 9, spd: 28, dmg: 6, xp: 1, r: 4, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
   golem: { name: '石傀儡', sprite: 'golem', hp: 42, spd: 14, dmg: 11, xp: 3, r: 6, color: '#8a8076', from: 110, weight: 4 },
   demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 24, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 150, weight: 5, ranged: true },
+  jiangshi: { name: '僵尸', sprite: 'jiangshi', hp: 18, spd: 18, dmg: 7, xp: 1, r: 5, color: '#5a48a0', from: 1e9, weight: 0 },
+  paper: { name: '纸人', sprite: 'paper', hp: 6, spd: 34, dmg: 5, xp: 1, r: 4, color: '#f4f0e6', from: 1e9, weight: 0, wobble: true },
+  imp: { name: '火鬼', sprite: 'imp', hp: 12, spd: 30, dmg: 7, xp: 1, r: 4, color: '#e04a20', from: 1e9, weight: 0 },
+  magma: { name: '熔岩兽', sprite: 'magma', hp: 60, spd: 13, dmg: 14, xp: 3, r: 7, color: '#ff6a2a', from: 1e9, weight: 0 },
   boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
 };
 
@@ -168,3 +172,41 @@ export function resistText(r: Resist): string {
   const weak = SCHOOL_ORDER.filter((s) => (r[s] ?? 1) > 1).map((s) => SCHOOLS[s].name);
   return [res.length ? `抗 ${res.join('、')}` : '', weak.length ? `怕 ${weak.join('、')}` : ''].filter(Boolean).join(' · ');
 }
+
+// ---------- 地图 ----------
+export interface MapDef {
+  id: string; name: string; desc: string; bg: string; tier: number;
+  /** 本图出怪：key -> [出现时间, 权重] */
+  roster: Record<string, [number, number]>;
+  /** Boss 出场顺序，第 3 个是镇守（通关 Boss） */
+  bosses: string[];
+  props: [string, number][];
+  need?: string;
+  cloud: [number, number];
+  motes: number[];
+  hazard?: string;
+}
+export const MAPS: MapDef[] = [
+  {
+    id: 'qingyun', name: '青云山', desc: '山清水秀，妖狼毒蜂出没。适合入门。', bg: '#9cd08a', tier: 1,
+    roster: { wolf: [0, 10], bee: [30, 8], ghost: [70, 7], golem: [110, 4], demon: [150, 5] },
+    bosses: ['fox', 'roc', 'stoneGeneral', 'bloodDemon'],
+    props: [['pine', 0.06], ['peach', 0.04], ['rock', 0.07], ['bamboo', 0.03], ['lantern', 0.015], ['pond', 0.015], ['pavilion', 0.007], ['flowers', 0.083]],
+    cloud: [0xffffff, 0.55], motes: [0xffffff, 0xfff0a0],
+  },
+  {
+    id: 'village', name: '荒村鬼市', desc: '阴气森森，僵尸纸人成群。怪更硬，灵石 ×1.3。', bg: '#6a7462', tier: 1.45, need: 'qingyun',
+    roster: { jiangshi: [0, 10], paper: [20, 9], ghost: [45, 8], wolf: [90, 5], demon: [130, 6], golem: [200, 3] },
+    bosses: ['bloodDemon', 'stoneGeneral', 'fox', 'roc'],
+    props: [['deadtree', 0.06], ['grave', 0.07], ['hut', 0.012], ['redlantern', 0.03], ['rock', 0.03], ['weeds', 0.1]],
+    cloud: [0xb8c4cc, 0.4], motes: [0x8ad8ff, 0x4fa0ff],
+  },
+  {
+    id: 'volcano', name: '赤焰火山', desc: '熔岩遍地，踩进岩浆会掉血。怪最硬，灵石 ×1.6。', bg: '#4a302a', tier: 2.1, need: 'village', hazard: 'lava',
+    roster: { imp: [0, 10], bee: [25, 6], magma: [50, 5], ghost: [80, 5], demon: [110, 6], golem: [160, 4] },
+    bosses: ['fox', 'stoneGeneral', 'bloodDemon', 'roc'],
+    props: [['basalt', 0.09], ['spire', 0.06], ['lava', 0.05], ['bones', 0.06]],
+    cloud: [0x3a2a2a, 0.35], motes: [0xff8a3a, 0xffd060],
+  },
+];
+export const mapById = (id: string) => MAPS.find((m) => m.id === id) ?? MAPS[0];

@@ -1,5 +1,5 @@
 import { ICONS, paint, size } from '../game/art';
-import { DUALS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
+import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
 import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -220,6 +220,24 @@ class Hud {
     this.overlay('ov-over');
     $('btn-again').onclick = () => { this.overlay(null); onAgain(); };
     $('btn-sect2').onclick = () => onSect();
+  }
+
+  renderMaps(m: Meta, onPick: (id: string) => void) {
+    const el = $('maps');
+    el.innerHTML = MAPS.map((d) => {
+      const open = !d.need || m.cleared.includes(d.need), on = m.map === d.id, done = m.cleared.includes(d.id);
+      const lock = MAPS.find((x) => x.id === d.need)?.name ?? '';
+      return `<button class="mp ${on ? 'on' : ''}" data-mp="${d.id}" ${open ? '' : 'disabled'} style="--mc:${d.bg}">
+        <b>${esc(d.name)}${done ? ' ✓' : ''}</b><small>${esc(open ? d.desc : `通关${lock}解锁`)}</small></button>`;
+    }).join('');
+    for (const b of el.querySelectorAll<HTMLButtonElement>('[data-mp]')) b.onclick = () => onPick(b.dataset.mp!);
+  }
+
+  showClear(name: string, unlocked: string, bonus: number, onContinue: () => void, onLeave: () => void) {
+    $('clear-text').textContent = `${name}已平定，通关奖励 ${bonus} 灵石。${unlocked ? `新地图「${unlocked}」已解锁。` : ''}可以继续无尽挑战，也可以凯旋下山结算。`;
+    this.overlay('ov-clear');
+    $('btn-endless').onclick = () => { this.overlay(null); onContinue(); };
+    $('btn-leave').onclick = () => { this.overlay(null); onLeave(); };
   }
 
   /** 宗门界面：修炼（永久强化）+ 藏经阁（起手功法）。back 回到打开它的那个界面。 */

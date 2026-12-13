@@ -32,46 +32,68 @@ export class BootScene extends Phaser.Scene {
   }
 
   private makeTile(): void {
+    // 青云山：明亮春草
+    this.paintTile('tile-qingyun', 1337, {
+      base: '#9cd08a', speck: ['#a8d896', '#8fc47e'], patch: ['#b2de9e', '#b9e2a6'], tuft: ['#6aa860', '#7cb86a'],
+      pebble: ['#c8ccd2', '#9aa0aa'], flowers: ['#ffffff', '#ffd24a', '#f2a6c0', '#c8b0ff'], stem: '#5a9a50',
+    });
+    // 荒村鬼市：灰绿荒地
+    this.paintTile('tile-village', 4242, {
+      base: '#6a7462', speck: ['#727c68', '#606a58'], patch: ['#7a7460', '#827c66'], tuft: ['#4f5a44', '#5a6650'],
+      pebble: ['#9a9a9a', '#6a6a6a'], flowers: ['#a0c0ff', '#e8e8f0'], stem: '#4a5a40',
+    });
+    // 赤焰火山：焦土与熔岩裂缝
+    this.paintTile('tile-volcano', 777, {
+      base: '#4a302a', speck: ['#553830', '#40282a'], patch: ['#5e4a44', '#66524a'], tuft: ['#3a2420', '#2a1a18'],
+      pebble: ['#2a1a18', '#1a0c0a'], flowers: [], stem: '#000', cracks: true,
+    });
+  }
+
+  private paintTile(key: string, seed0: number, P: { base: string; speck: string[]; patch: string[]; tuft: string[]; pebble: string[]; flowers: string[]; stem: string; cracks?: boolean }): void {
     const S = 192;
     const c = document.createElement('canvas');
     c.width = c.height = S;
     const x = c.getContext('2d')!;
-    let seed = 1337;
+    let seed = seed0;
     const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
     const px = (col: string, X: number, Y: number, w = 1, h = 1) => {
       x.fillStyle = col;
       x.fillRect(Math.floor(X), Math.floor(Y), w, h);
     };
-    // bright spring meadow
-    px('#9cd08a', 0, 0, S, S);
-    for (let i = 0; i < 1400; i++) px(r() < 0.5 ? '#a8d896' : '#8fc47e', r() * S, r() * S);
-    // soft light patches
+    px(P.base, 0, 0, S, S);
+    for (let i = 0; i < 1400; i++) px(r() < 0.5 ? P.speck[0] : P.speck[1], r() * S, r() * S);
     for (let i = 0; i < 9; i++) {
       const X = r() * S, Y = r() * S, w = 14 + r() * 26;
-      px('#b2de9e', X, Y, w, 3);
-      px('#b9e2a6', X + 3, Y - 1, w - 6, 1);
+      px(P.patch[0], X, Y, w, 3);
+      px(P.patch[1], X + 3, Y - 1, w - 6, 1);
     }
-    // grass tufts
     for (let i = 0; i < 70; i++) {
       const X = r() * S, Y = r() * S;
-      px('#6aa860', X, Y, 1, 2);
-      px('#7cb86a', X + 1, Y - 1, 1, 3);
-      px('#6aa860', X + 2, Y, 1, 2);
+      px(P.tuft[0], X, Y, 1, 2);
+      px(P.tuft[1], X + 1, Y - 1, 1, 3);
+      px(P.tuft[0], X + 2, Y, 1, 2);
     }
-    // pebbles
     for (let i = 0; i < 10; i++) {
       const X = r() * S, Y = r() * S;
-      px('#c8ccd2', X, Y, 2, 1);
-      px('#9aa0aa', X, Y + 1, 2, 1);
+      px(P.pebble[0], X, Y, 2, 1);
+      px(P.pebble[1], X, Y + 1, 2, 1);
     }
-    // tiny flowers
-    const fl = ['#ffffff', '#ffd24a', '#f2a6c0', '#c8b0ff'];
-    for (let i = 0; i < 26; i++) {
-      const X = r() * S, Y = r() * S;
-      px(fl[(r() * fl.length) | 0], X, Y);
-      px('#5a9a50', X, Y + 1);
-    }
-    this.textures.addCanvas('tile', c);
+    if (P.flowers.length)
+      for (let i = 0; i < 26; i++) {
+        const X = r() * S, Y = r() * S;
+        px(P.flowers[(r() * P.flowers.length) | 0], X, Y);
+        px(P.stem, X, Y + 1);
+      }
+    if (P.cracks)
+      for (let i = 0; i < 7; i++) {
+        let X = r() * S, Y = r() * S;
+        for (let k = 0; k < 14; k++) {
+          px('#1a0c0a', X, Y, 2, 1);
+          if (k > 2 && k < 11) px(k % 3 ? '#ff6a2a' : '#ffb050', X, Y, 1, 1);
+          X += r() < 0.5 ? 1 : 2; Y += (r() - 0.5) * 3;
+        }
+      }
+    this.textures.addCanvas(key, c);
   }
 
   private makeFont(): void {

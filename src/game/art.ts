@@ -193,6 +193,110 @@ export const ICONS: Record<string, Sprite> = {
 };
 
 
+// ---------- 荒村鬼市 / 赤焰火山 enemies ----------
+const JS_PAL = { a: '#1a1a24', b: '#3a2a6a', c: '#5a48a0', d: '#a8d0a0', e: '#20202a', f: '#f3e08a', g: '#d02030', h: '#c09030' };
+const jsRows = [
+  '...aaaaa....',
+  '..aeeeeea...',
+  '.aeeheeeea..',
+  '..afffffa...',
+  '..afgfgfa...',
+  '..adffdda...',
+  '..adddda....',
+  '.aabbbbaaaaa',
+  'abcccccdddda',
+  'abccccbaaaa.',
+  'abchhcba....',
+  'abccccba....',
+  'abcbbcba....',
+  'abccccba....',
+  '.abccba.....',
+  '.abaaba.....',
+  '.aa..aa.....',
+];
+const JIANGSHI: Sprite[] = [
+  { rows: ['............', ...jsRows], pal: JS_PAL },
+  { rows: [...jsRows, '............'], pal: JS_PAL },
+];
+const PAPER_PAL = { a: '#3a3a3a', b: '#f4f0e6', c: '#d8d0c0', d: '#e04050', e: '#20202a' };
+const paperTop = ['..aaaaa..', '.aeeeeea.', '.abbbbba.', '.abebeba.', '.adbbbda.', '..abbba..'];
+const PAPER: Sprite[] = [
+  { rows: [...paperTop, 'aabdddbaa', 'abbdbdbba', '.abbbbba.', '.abcbcba.', '..abbba..', '..ab.ba..', '..aa.aa..'], pal: PAPER_PAL },
+  { rows: [...paperTop, 'a.bdddb.a', 'aabdbdbaa', '.abbbbba.', '.abcbcba.', '..abbba..', '.ab...ba.', '.aa...aa.'], pal: PAPER_PAL },
+];
+const IMP_PAL = { a: '#2a0a08', b: '#a02010', c: '#e04a20', d: '#ffb050', e: '#fff0a0' };
+const impTop = ['.a......a.', '.da....ad.', '..abbbba..', '.abccccba.', '.acecceca.', '.abccccba.', '..abddba..', '.abcddcba.', 'abccddccba', '.abccccba.'];
+const IMP: Sprite[] = [
+  { rows: [...impTop, '..ab..ba..', '..aa..aa..'], pal: IMP_PAL },
+  { rows: [...impTop, '.ab....ba.', '.aa....aa.'], pal: IMP_PAL },
+];
+const MAGMA_PAL = { a: '#1a0c0a', b: '#3a2420', c: '#5a3a30', d: '#ff6a2a', e: '#ffd060', f: '#fff0a0' };
+const magmaTop = [
+  '.....aaaaaa.....',
+  '...aabcbcbbaa...',
+  '..abccdbccbcba..',
+  '.abcbdecbbdcbba.',
+  '.abbdccbcdecbba.',
+  'abcbcbdbbcbcbcba',
+  'abdecbbcbbdbcbfa',
+  'abbbbbbbbbbbbbba',
+  '.aaaaaaaaaaaaaa.',
+];
+const MAGMA: Sprite[] = [
+  { rows: [...magmaTop, '..ad.ad..ad.ad..'], pal: MAGMA_PAL },
+  { rows: [...magmaTop, '...ad.ad.ad..ad.'], pal: MAGMA_PAL },
+];
+
+// ---------- 荒村鬼市 scenery ----------
+const DEADTREE: Sprite = {
+  rows: [
+    '..a.....a.....', '..ba...ab..a..', '...ba.ab..ab..', 'a...bab..ab...', 'ba...bb.ab....', '.bba.bbab.....',
+    '...bbbbb......', '.....bcb...a..', '.....bcb..ab..', '.....bcbbbb...', '.....bcb......', '....abcb......',
+    '....bccb......', '....bccba.....', '....bccbb.....', '...abccbb.....', '..abbccbba....', '.aabbbbbbaa...',
+  ],
+  pal: { a: '#2a2020', b: '#4a3a34', c: '#6a5a50' },
+};
+const GRAVE: Sprite = {
+  rows: ['...aaaa...', '..abccba..', '.abccccba.', '.abcaacba.', '.abcccbba.', '.abcaacba.', '.abceecba.', '.abceecba.', '.abbccbba.', 'aaaaaaaaaa', 'addaadddda'],
+  pal: { a: '#3a3a44', b: '#8a8a96', c: '#b0b0bc', d: '#4a6a3a', e: '#c8a040' },
+};
+const HUT: Sprite = {
+  rows: [
+    '........aaaaaaaa..........',
+    '......aaeeeeeeeeaa........',
+    '....aaeeddeeddeeeeaa......',
+    '..aaeeddeeeeeeddeeeeaa..a.',
+    'aaeeeeeeeeaa..aaeeeeeeaa..',
+    'aaaaaaaaaa......aaaaaaaaa.',
+    '..abcbcbca.......acbcba...',
+    '..abcbcbcabbbbbbbacbcba...',
+    '..abcaaaacbcbcbcbacbcba...',
+    '..abcaffacbcbcbcbaccbba...',
+    '..abcaffacbcbc.cbacbcba...',
+    '..abcaffacbcb...bacbcba...',
+    '..abcaffacbcbc..bacbcba...',
+    '..abcaffacbcbcbcbacbcba...',
+    '.aaaaaaaaaaaaaaaaaaaaaaa..',
+  ],
+  pal: { a: '#2a2020', b: '#5a4030', c: '#7a5a40', d: '#3a3438', e: '#5a5460', f: '#100c10' },
+};
+const REDLANTERN: Sprite = {
+  rows: ['eeeeee.', 'e....a.', 'e...aba', 'e...bcb', 'e...bdb', 'e...bcb', 'e...aba', 'e....d.', 'e......', 'e......', 'e......', 'e......', 'ee.....'],
+  pal: { a: '#2a2020', b: '#c02020', c: '#ff6a50', d: '#ffd070', e: '#4a3a34' },
+};
+const WEEDS: Sprite = { rows: ['.a...b..', '.ab.ab.c', 'c.bab.b.', '.bbabbc.', 'aabbbbaa'], pal: { a: '#4a5a3a', b: '#6a7a50', c: '#8a8a60' } };
+
+// ---------- 赤焰火山 scenery ----------
+const SPIRE: Sprite = {
+  rows: ['....a.....', '...aba....', '...abc....', '..abbca...', '..abcca...', '..abdbca..', '.abbbcca..', '.abbdbcca.', '.abbbbcca.', 'abbbbbbcca', 'abdbbbbcca', 'abbbbdbbca', 'aaaaaaaaaa'],
+  pal: { a: '#0a0810', b: '#2a2030', c: '#4a3a58', d: '#ff6a2a' },
+};
+const BASALT: Sprite = {
+  rows: ['....aaaaa.....', '..aaccddcaa...', '.acccddccbba..', 'abccccccbbbba.', 'abbcccbbbbbbaa', 'abbbbbbbbbffba', 'aabbbbbbbffbba', '.aaaaaaaaaaaa.'],
+  pal: { a: '#120a0a', b: '#3a2a28', c: '#5a4038', d: '#7a5a48', f: '#ff6a2a' },
+};
+const BONES: Sprite = { rows: ['.b......b.', 'bab....bab', '.abbbbbba.', 'bab....bab', '.b......b.'], pal: { a: '#6a6058', b: '#e8e0d0' } };
+
 // ---------- scenery (bright xianxia mountains) ----------
 const PINE: Sprite = {
   rows: [
@@ -310,6 +414,15 @@ const POND: Sprite = {
   }),
   pal: { a: '#8a92a4', b: '#b8c0cc', c: '#5ab0d8', d: '#bfe8f8', e: '#5aa050', f: '#f2a6c0' },
 };
+const LAVA: Sprite = {
+  rows: ellipseRows(40, 18, (dx, dy, d) => {
+    if (d > 0.88) return 'a';
+    if (d > 0.74) return 'b';
+    const bub = [[-0.35, 0.1], [0.3, -0.2], [0.1, 0.4], [-0.1, -0.4]].some(([x, y]) => Math.hypot(dx - x, (dy - y) * 0.6) < 0.08);
+    return bub ? 'd' : d < 0.35 ? 'e' : 'c';
+  }),
+  pal: { a: '#2a0a08', b: '#a02010', c: '#ff6a2a', d: '#ffd060', e: '#ff8a3a' },
+};
 const CLOUD: Sprite = {
   rows: (() => {
     const W = 56, H = 18, blobs = [[14, 11, 9], [26, 8, 10], [38, 10, 9], [47, 12, 6], [8, 13, 5]];
@@ -426,6 +539,19 @@ export const SPRITES: Record<string, Sprite[]> = {
   pond: [POND],
   cloud: [CLOUD],
   flowers: [FLOWERS],
+  jiangshi: JIANGSHI,
+  paper: PAPER,
+  imp: IMP,
+  magma: MAGMA,
+  deadtree: [DEADTREE],
+  grave: [GRAVE],
+  hut: [HUT],
+  redlantern: [REDLANTERN],
+  weeds: [WEEDS],
+  spire: [SPIRE],
+  basalt: [BASALT],
+  bones: [BONES],
+  lava: [LAVA],
   hero: HERO,
   wolf: WOLF,
   bee: BEE,

@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import { SPRITES, size } from './art';
 import {
-  AFFIXES, BOSSES, DUALS, ENEMIES, resistText, type BossDef, type Resist, PASSIVES, SCHOOLS, SCHOOL_ORDER, SKILLS, STAT_LABEL, TIER_AT,
+  AFFIXES, BOSSES, DUALS, ENEMIES, MAPS, mapById, type MapDef, resistText, type BossDef, type Resist, PASSIVES, SCHOOLS, SCHOOL_ORDER, SKILLS, STAT_LABEL, TIER_AT,
   majorRealm, realmName, type EnemyDef, type School, type StatKey, type Stats,
 } from './data';
 import { hud, type BuildItem, type CardOption } from '../ui/hud';
 import { sfx } from './sfx';
-import { loadMeta, lv, settle, type Meta } from './meta';
+import { loadMeta, lv, saveMeta, settle, type Meta } from './meta';
 import { onKey, readInput, clearInput } from './input';
 
 const TAU = Math.PI * 2;
@@ -19,11 +19,12 @@ const RUN_KEY = 'sword-ascendant-run-v1';
 
 interface RunSave {
   t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
-  revives?: number; bossKills?: number;
+  revives?: number; bossKills?: number; map?: string; cleared?: boolean;
   hp: number; level: number; xp: number; skills: [string, number][]; passives: [string, number][];
 }
 
 type Img = Phaser.GameObjects.Image;
+const FLAT = new Set(['pond', 'flowers', 'lava', 'weeds', 'bones']);
 type Tiers = Record<School, number>;
 
 interface Src { tags: School[]; x: number; y: number; kb?: number; noProc?: boolean }
@@ -33,7 +34,7 @@ interface Enemy {
   r: number; hh: number; kx: number; ky: number; flash: number; tinted: boolean; dead: boolean; elite: boolean; boss: boolean;
   ph: number; an: number; orbitCd: number; st: number; stT: number; cdx: number; cdy: number; scale: number; shadow: Img;
   resist: Resist; affixes: string[]; shield: number; label?: Phaser.GameObjects.Text; bossDef?: BossDef; atkT: number;
-  armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number;
+  armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number; guardian?: boolean;
 }
 interface Hazard { kind: 'strike' | 'pool' | 'slam'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number; follow?: Enemy; d0?: number }
 interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number }
@@ -94,6 +95,10 @@ export class GameScene extends Phaser.Scene {
   private revives = 0;
   private bossKills = 0;
   private meta: Meta = loadMeta();
+  private map: MapDef = MAPS[0];
+  private cleared = false;
+  private clearBonus = 0;
+  private lavaT = 0;
   private insight = 0;
   private spawnAcc = 0;
   private eliteT = 60;
@@ -132,7 +137,7 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     this.resetState();
     this.pool = new Pool(this);
-    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile').setOrigin(0).setDepth(-1e6);
+    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
     this.under = this.add.graphics().setDepth(-1e5);
     this.over = this.add.graphics().setDepth(1e6);
     this.pShadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4);
@@ -143,6 +148,8 @@ export class GameScene extends Phaser.Scene {
       const img = this.add.image(0, 0, 'cloud0').setDepth(5e5).setAlpha(0.55).setScale(2);
       this.clouds.push({ img, x: (R() - 0.5) * 500, y: (R() - 0.5) * 300, v: 5 + R() * 6 });
     }
+    this.applyMap(this.meta.map);
+    if (DEBUG) (window as unknown as { __g: unknown }).__g = this;
     this.cameras.main.startFollow(this.pImg, true, 1, 1);
     this.fitCamera();
     this.scale.on('resize', this.fitCamera, this);
@@ -172,6 +179,8 @@ export class GameScene extends Phaser.Scene {
         () => hud.showSect(this.meta, 'ov-start', label),
       );
       label();
+      const maps = () => hud.renderMaps(this.meta, (id) => { this.meta.map = id; saveMeta(this.meta); this.applyMap(id); maps(); });
+      maps();
     }
     this.time.addEvent({ delay: 5000, loop: true, callback: () => { if (this.state === 'play') this.saveRun(); } });
   }
@@ -179,7 +188,8 @@ export class GameScene extends Phaser.Scene {
   private resetState(): void {
     this.state = 'ready';
     this.p = { x: 0, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, level: 1, xp: 0, next: xpNeed(1) };
-    this.t = this.stop = this.kills = this.ult = this.ultUses = this.pending = this.insight = this.spawnAcc = this.bosses = this.revives = this.bossKills = 0;
+    this.t = this.stop = this.kills = this.ult = this.ultUses = this.pending = this.insight = this.spawnAcc = this.bosses = this.revives = this.bossKills = this.clearBonus = this.lavaT = 0;
+    this.cleared = false;
     this.meta = loadMeta();
     this.rerolls = 3;
     this.eliteT = 50;
@@ -195,7 +205,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.p;
     const save: RunSave = {
       t: this.t, kills: this.kills, ult: this.ult, ultUses: this.ultUses, rerolls: this.rerolls, insight: this.insight,
-      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: this.revives, bossKills: this.bossKills, hp: p.hp, level: p.level, xp: p.xp,
+      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: this.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, hp: p.hp, level: p.level, xp: p.xp,
       skills: this.skills.map((s) => [s.id, s.l]), passives: [...this.passives],
     };
     try { localStorage.setItem(RUN_KEY, JSON.stringify(save)); } catch { /* storage unavailable */ }
@@ -213,7 +223,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private restoreRun(s: RunSave): void {
-    Object.assign(this, { t: s.t, kills: s.kills, ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, revives: s.revives ?? 0, bossKills: s.bossKills ?? 0 });
+    Object.assign(this, { t: s.t, kills: s.kills, ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, revives: s.revives ?? 0, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false });
+    this.applyMap(s.map ?? 'qingyun');
     this.skills = [];
     for (const [id, l] of s.skills) if (SKILLS[id]) { this.addSkill(id); this.skills[this.skills.length - 1].l = l; }
     this.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
@@ -222,6 +233,16 @@ export class GameScene extends Phaser.Scene {
     this.p.xp = s.xp;
     this.recalc(true);
     this.p.hp = Math.min(this.p.mhp, Math.max(1, s.hp));
+  }
+
+  private applyMap(id: string): void {
+    const m = mapById(id);
+    this.map = m;
+    this.bg.setTexture('tile-' + m.id);
+    this.cameras.main.setBackgroundColor(m.bg);
+    for (const c of this.clouds) c.img.setTint(m.cloud[0]).setAlpha(m.cloud[1]);
+    for (const img of this.props.values()) if (img) this.pool.put(img.setOrigin(0.5));
+    this.props.clear();
   }
 
   private begin(fresh: boolean): void {
@@ -235,6 +256,8 @@ export class GameScene extends Phaser.Scene {
       this.p.hp = this.p.mhp;
     }
     if (DEBUG) {
+      const dm = new URLSearchParams(location.search).get('map');
+      if (dm) this.applyMap(dm);
       this.t = Number(new URLSearchParams(location.search).get('t') || 0);
       this.bossT = 180 - (this.t % 180);
       this.bosses = Math.floor(this.t / 180);
@@ -313,7 +336,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- spawning
-  private hpMul(): number { return 1 + this.t / 45 + (this.t / 150) ** 2.2; }
+  private hpMul(): number { return (1 + this.t / 45 + (this.t / 150) ** 2.2) * this.map.tier; }
 
   private spawner(dt: number): void {
     const t = this.t;
@@ -328,9 +351,11 @@ export class GameScene extends Phaser.Scene {
     this.bossT -= dt;
     if (this.bossT <= 0) {
       this.bossT = 180;
-      const def = BOSSES[this.bosses % BOSSES.length];
-      this.spawn(def.id, 2);
-      hud.banner(`${def.name} 现身`, '#ff4d5e', 2600);
+      const def = BOSSES.find((b) => b.id === this.map.bosses[this.bosses % this.map.bosses.length])!;
+      const guard = this.bosses === 2 && !this.cleared;
+      const e = this.spawn(def.id, 2, undefined, undefined, guard ? 2.2 : 1);
+      if (guard) { e.guardian = true; e.def = { ...e.def, name: `镇守·${def.name}` }; }
+      hud.banner(guard ? `${this.map.name}镇守 ${def.name} 现身` : `${def.name} 现身`, '#ff4d5e', 2600);
       hud.toast(`${def.tip}。${resistText(def.resist)}`, 5000);
       sfx('boss');
       this.cameras.main.shake(400, 0.01);
@@ -344,10 +369,10 @@ export class GameScene extends Phaser.Scene {
   }
 
   private pickType(): string {
-    const list = Object.entries(ENEMIES).filter(([, d]) => d.weight > 0 && this.t >= d.from);
-    let sum = list.reduce((s, [, d]) => s + d.weight, 0) * R();
-    for (const [k, d] of list) if ((sum -= d.weight) <= 0) return k;
-    return 'wolf';
+    const list = Object.entries(this.map.roster).filter(([k, [from]]) => ENEMIES[k] && this.t >= from);
+    let sum = list.reduce((s, [, [, w]]) => s + w, 0) * R();
+    for (const [k, [, w]] of list) if ((sum -= w) <= 0) return k;
+    return list[0]?.[0] ?? 'wolf';
   }
 
   private spawn(key: string, kind = 0, ang = R() * TAU, at?: { x: number; y: number }, hpScale = 1): Enemy {
@@ -699,6 +724,7 @@ export class GameScene extends Phaser.Scene {
       this.hazards = this.hazards.filter((h) => h.kind === 'pool');
       this.bossKills++;
       hud.banner(`斩杀 ${e.def.name}`, '#f0c060');
+      if (e.guardian) this.onClear();
       sfx('realm');
     } else if (e.elite) {
       this.stop = 0.06;
@@ -1229,6 +1255,23 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private onClear(): void {
+    this.cleared = true;
+    this.clearBonus = Math.round(150 * this.map.tier);
+    const first = !this.meta.cleared.includes(this.map.id);
+    if (first && !DEBUG) { this.meta.cleared.push(this.map.id); saveMeta(this.meta); }
+    const next = MAPS.find((m) => m.need === this.map.id);
+    const show = () => {
+      if (this.state !== 'play') { this.time.delayedCall(500, show); return; }
+      this.state = 'menu';
+      clearInput();
+      hud.showClear(this.map.name, first && next ? next.name : '', this.clearBonus,
+        () => { this.state = 'play'; },
+        () => this.gameOver(true));
+    };
+    this.time.delayedCall(1800, show);
+  }
+
   private gameOver(quit: boolean): void {
     this.state = 'over';
     this.clearRun();
@@ -1237,13 +1280,14 @@ export class GameScene extends Phaser.Scene {
       this.burst(this.p.x, this.p.y, 0xe8eef5, 40, 120);
       this.pImg.setVisible(false);
     }
-    const got = DEBUG ? 0 : settle(this.meta, this.t, this.kills, this.bossKills);
+    const got = DEBUG ? 0 : settle(this.meta, this.t, this.kills, this.bossKills, this.map.tier, this.clearBonus);
     const realm = realmName(this.p.level);
     try {
       const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null');
       if (!b || this.t > b.time) localStorage.setItem(BEST_KEY, JSON.stringify({ time: this.t, realm, kills: this.kills }));
     } catch { /* storage unavailable */ }
     const rows: [string, string][] = [
+      ['地图', this.map.name + (this.cleared ? '（已通关）' : '')],
       ['坚持时间', this.fmtTime(this.t)],
       ['境界', realm],
       ['斩妖', String(this.kills)],
@@ -1251,7 +1295,7 @@ export class GameScene extends Phaser.Scene {
       ['功法', this.skills.map((s) => `${SKILLS[s.id].name} ${s.l}`).join('、') || '无'],
       ['灵石', `+${got}（共 ${this.meta.stones}）`],
     ];
-    this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(quit ? '下山歇息' : '身死道消', rows, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {})));
+    this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(quit ? (this.cleared ? '凯旋下山' : '下山歇息') : '身死道消', rows, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {})));
   }
 
   private restart(): void {
@@ -1294,11 +1338,12 @@ export class GameScene extends Phaser.Scene {
         if (this.props.has(k)) continue;
         const h = hash(cx, cy);
         if (Math.abs(cx) <= 1 && Math.abs(cy) <= 1) { this.props.set(k, null as unknown as Img); continue; }
-        const kind = h < 0.06 ? 'pine' : h < 0.1 ? 'peach' : h < 0.17 ? 'rock' : h < 0.2 ? 'bamboo' : h < 0.215 ? 'lantern' : h < 0.23 ? 'pond' : h < 0.237 ? 'pavilion' : h < 0.32 ? 'flowers' : '';
+        let kind = '', acc = 0;
+        for (const [k, w] of this.map.props) { acc += w; if (h < acc) { kind = k; break; } }
         if (!kind) { this.props.set(k, null as unknown as Img); continue; }
         const ox = hash(cy, cx + 7) * (C - 16) + 8, oy = hash(cx + 3, cy - 5) * (C - 16) + 8;
         const img = this.pool.get(kind + '0').setOrigin(0.5, 1).setPosition(cx * C + ox, cy * C + oy);
-        img.setDepth(kind === 'pond' || kind === 'flowers' ? -3000 : cy * C + oy).setFlipX(hash(cx * 3, cy) < 0.5);
+        img.setDepth(FLAT.has(kind) ? -3000 : cy * C + oy).setFlipX(hash(cx * 3, cy) < 0.5);
         this.props.set(k, img);
       }
     for (const [k, img] of this.props) if (!seen.has(k)) { if (img) this.pool.put(img.setOrigin(0.5)); this.props.delete(k); }
@@ -1312,9 +1357,24 @@ export class GameScene extends Phaser.Scene {
       if (c.y > v.bottom + 60) c.y = v.y - 30;
       c.img.setPosition(Math.round(c.x), Math.round(c.y));
     }
-    // drifting spirit motes
-    if (dt > 0 && R() < dt * 6) {
-      this.particle(v.x + R() * v.width, v.y + R() * v.height, R() < 0.5 ? 0xffffff : 0xfff0a0, (R() - 0.5) * 6, -8 - R() * 8, 1.6);
+    // drifting spirit motes / ghost fire / embers
+    const mc = this.map.motes, hot = this.map.id === 'volcano';
+    if (dt > 0 && R() < dt * (hot ? 10 : 6)) {
+      this.particle(v.x + R() * v.width, v.y + R() * v.height, mc[R() < 0.5 ? 0 : 1], (R() - 0.5) * 6, (hot ? -18 : -8) - R() * 8, 1.6);
+    }
+    // lava burns
+    if (this.map.hazard === 'lava' && this.state === 'play') {
+      this.lavaT -= dt;
+      const p = this.p;
+      for (const img of this.props.values()) {
+        if (!img || img.texture.key !== 'lava0') continue;
+        const dx = (p.x - img.x) / 18, dy = (p.y - (img.y - 9)) / 8;
+        if (dx * dx + dy * dy < 1 && this.lavaT <= 0) {
+          this.lavaT = 0.5;
+          this.hurtPlayer(6 + this.t / 40);
+          this.burst(p.x, p.y + 4, 0xff6a2a, 6, 30);
+        }
+      }
     }
   }
 
