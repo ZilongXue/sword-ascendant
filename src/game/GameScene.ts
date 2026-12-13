@@ -28,7 +28,7 @@ const SNAP_MS = 66;
 
 interface RunSave {
   t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
-  revives?: number; bossKills?: number; map?: string; cleared?: boolean;
+  revives?: number; bossKills?: number; map?: string; cleared?: boolean; jie?: number; curse?: number;
   hp: number; level: number; xp: number; skills: [string, number, number?][]; passives: [string, number][];
 }
 
@@ -36,7 +36,7 @@ type Img = Phaser.GameObjects.Image;
 const HIST_KEY = 'sword-ascendant-history';
 const FLAT = new Set(['pond', 'flowers', 'lava', 'weeds', 'bones']);
 type Tiers = Record<School, number>;
-type Opt = { kind: 'skill' | 'passive' | 'insight' | 'awaken' | 'heal' | 'stone'; id: string };
+type Opt = { kind: 'skill' | 'passive' | 'insight' | 'awaken' | 'heal' | 'stone' | 'curse'; id: string };
 
 interface HeroStats {
   might: number; crit: number; critM: number; area: number; spd: number; mag: number; xpMul: number; cd: number; multi: number; armor: number; regen: number;
@@ -64,9 +64,11 @@ interface Enemy {
   r: number; hh: number; kx: number; ky: number; flash: number; tinted: boolean; dead: boolean; elite: boolean; boss: boolean;
   ph: number; an: number; orbitCd: number; st: number; stT: number; cdx: number; cdy: number; scale: number; shadow: Img;
   resist: Resist; affixes: string[]; shield: number; label?: Phaser.GameObjects.Text; bossDef?: BossDef; atkT: number;
-  armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number; guardian?: boolean; phased?: boolean; invulnT?: number; guards?: Enemy[]; tgt?: Hero;
+  armorT: number; age: number; enraged: boolean; cloned: boolean; berserk: boolean; poolT: number; guardian?: boolean; phased?: boolean; invulnT?: number; guards?: Enemy[]; sigT?: number; tide?: boolean; treasure?: boolean; tgt?: Hero;
 }
-interface Hazard { kind: 'strike' | 'pool' | 'slam'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number; follow?: Enemy; d0?: number }
+interface Hazard { kind: 'strike' | 'pool' | 'slam' | 'beam' | 'zone'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number; follow?: Enemy; d0?: number; ang?: number; len?: number }
+const HZ = ['strike', 'pool', 'slam', 'beam', 'zone'] as const;
+interface GameEvent { kind: 'thunder' | 'tide' | 'array' | 'rat'; t: number; dur: number; tick: number; hits: number; prog: number; zone?: Hazard; rat?: Enemy; done?: boolean }
 interface Bullet { img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number; tex: string }
 interface Proj {
   kind: 'qi' | 'fire'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
@@ -157,6 +159,13 @@ export class GameScene extends Phaser.Scene {
   private cleared = false;
   private clearBonus = 0;
   private bonusStones = 0;
+  private jie = 0;
+  private jieT = 180;
+  private curse = 0;
+  private event: GameEvent | null = null;
+  private eventT = 80;
+  private lastEvent = '';
+  private pull: { e: Enemy; t: number } | null = null;
   private spawnAcc = 0;
   private eliteT = 60;
   private bossT = 300;
@@ -304,7 +313,8 @@ export class GameScene extends Phaser.Scene {
     this.role = 'solo';
     this.link = null;
     this.team = { level: 1, xp: 0, next: xpNeed(1) };
-    this.t = this.stop = this.kills = this.spawnAcc = this.bosses = this.bossKills = this.clearBonus = this.bonusStones = 0;
+    this.t = this.stop = this.kills = this.spawnAcc = this.bosses = this.bossKills = this.clearBonus = this.bonusStones = this.jie = this.curse = 0;
+    this.jieT = 180; this.eventT = 80; this.event = null; this.pull = null; this.lastEvent = '';
     this.cleared = false;
     this.meta = loadMeta();
     this.eliteT = 50;
@@ -511,7 +521,7 @@ export class GameScene extends Phaser.Scene {
         const lotus = h.skills.find((s) => s.id === 'fireLotus');
         return [Math.round(h.x), Math.round(h.y), lotus ? this.skillStats('fireLotus', lotus.l, lotus.evo).r! * h.S.area * h.S.fireArea : 0, lotus?.a ?? 0, h.down ? h.reviveT / REVIVE_TIME : -1];
       }),
-      hz: this.hazards.filter((z) => this.seenBy(g, z.x, z.y)).map((z) => [['strike', 'pool', 'slam'].indexOf(z.kind), Math.round(z.x), Math.round(z.y), z.r, +z.delay.toFixed(2), +(z.d0 ?? 1).toFixed(2), +z.life.toFixed(2)]),
+      hz: this.hazards.filter((z) => z.kind === 'beam' || this.seenBy(g, z.x, z.y)).map((z) => [HZ.indexOf(z.kind), Math.round(z.x), Math.round(z.y), z.r, +z.delay.toFixed(2), +(z.d0 ?? 1).toFixed(2), +z.life.toFixed(2), +(z.ang ?? 0).toFixed(3), z.len ?? 0]),
       tl: this.enemies.filter((e) => e.boss && e.st === 1 && e.tgt).map((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.tgt!.x), Math.round(e.tgt!.y)]),
       lab: this.enemies.filter((e) => e.label && !e.dead && this.seenBy(g, e.x, e.y)).map((e) => [this.pool.ids.get(e.img) ?? 0, e.label!.text]),
       ev: this.evq,
@@ -660,7 +670,7 @@ export class GameScene extends Phaser.Scene {
     const myIdx = head.hud[10];
     const hx = head.heroes[myIdx];
     if (hx && !this.gPred.ok) { this.gPred = { x: hx[0], y: hx[1], ok: true }; }
-    this.hazards = head.hz.map(([k, x, y, r, delay, d0, life]) => ({ kind: (['strike', 'pool', 'slam'] as const)[k], x, y, r, delay, d0, life, dmg: 0, tick: 0 }));
+    this.hazards = head.hz.map(([k, x, y, r, delay, d0, life, ang, len]) => ({ kind: HZ[k], x, y, r, delay, d0, life, ang, len, dmg: 0, tick: 0 }));
     this.gLotus = head.heroes;
     this.gTele = head.tl;
     for (const e of head.ev) this.playEvent(e);
@@ -754,7 +764,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.me;
     const save: RunSave = {
       t: this.t, kills: this.kills, ult: p.ult, ultUses: p.ultUses, rerolls: p.rerolls, insight: p.insight,
-      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, hp: p.hp,
+      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, jie: this.jie, curse: this.curse, hp: p.hp,
       level: this.team.level, xp: this.team.xp, skills: p.skills.map((s) => [s.id, s.l, s.evo ? 1 : 0]), passives: [...p.passives],
     };
     try { localStorage.setItem(RUN_KEY, JSON.stringify(save)); } catch { /* storage unavailable */ }
@@ -773,7 +783,7 @@ export class GameScene extends Phaser.Scene {
 
   private restoreRun(s: RunSave): void {
     const p = this.me;
-    Object.assign(this, { t: s.t, kills: s.kills, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false });
+    Object.assign(this, { t: s.t, kills: s.kills, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false, jie: s.jie ?? 0, curse: s.curse ?? 0 });
     Object.assign(p, { ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, revives: s.revives ?? 0 });
     this.applyMap(s.map ?? 'qingyun');
     p.skills = [];
@@ -892,6 +902,10 @@ export class GameScene extends Phaser.Scene {
           p.anim += dt * 8;
           if (Math.abs(inp.x) > 0.1) p.face = inp.x < 0 ? -1 : 1;
         }
+        if (this.pull && this.pull.t > 0 && !this.pull.e.dead) {
+          const dx = this.pull.e.x - p.x, dy = this.pull.e.y - p.y, l = Math.hypot(dx, dy) || 1;
+          if (l > 30) { p.x += (dx / l) * 48 * dt; p.y += (dy / l) * 48 * dt; }
+        }
         p.inv -= dt;
         p.hp = Math.min(p.mhp, p.hp + p.S.regen * dt);
         p.stealT -= dt;
@@ -912,6 +926,18 @@ export class GameScene extends Phaser.Scene {
     this.tickRevive(dt);
 
     this.spawner(dt);
+    if (this.pull) { this.pull.t -= dt; if (this.pull.t <= 0) this.pull = null; }
+    this.updateEvent(dt);
+    if (this.cleared) {
+      this.jieT -= dt;
+      if (this.jieT <= 0) {
+        this.jieT = 180;
+        this.jie++;
+        this.banner(`劫数 · 第 ${this.jie} 重`, '#ff4d5e', 2600);
+        this.toast(`妖魔更强更快，结算灵石 +${25 * this.jie}%`, 4000);
+        this.snd('boss');
+      }
+    }
     this.buildGrid();
     this.updateEnemies(dt);
     for (const h of this.heroes) if (!h.down) this.updateSkills(h, dt);
@@ -980,6 +1006,149 @@ export class GameScene extends Phaser.Scene {
     return list[0]?.[0] ?? 'wolf';
   }
 
+  /** 局内事件：大约每 110 秒一次，Boss 在场时顺延 */
+  private updateEvent(dt: number): void {
+    const ev = this.event;
+    if (!ev) {
+      this.eventT -= dt;
+      if (this.eventT > 0) return;
+      if (this.enemies.some((e) => e.boss && !e.dead) || this.bossT < 40) { this.eventT = 10; return; }
+      const kinds = (['thunder', 'tide', 'array', 'rat'] as const).filter((k) => k !== this.lastEvent);
+      this.startEvent(kinds[(R() * kinds.length) | 0]);
+      return;
+    }
+    ev.t += dt;
+    ev.tick -= dt;
+    const left = Math.ceil(ev.dur - ev.t);
+    const alive = this.alive();
+    if (ev.kind === 'thunder') {
+      if (ev.tick <= 0) {
+        ev.tick = 1.3;
+        const dmg = 10 + this.t / 25;
+        for (const h of alive) {
+          this.hazards.push({ kind: 'strike', x: h.x, y: h.y, r: 16, delay: 1.0, life: 0, dmg, tick: 0 });
+          for (let i = 0; i < 2; i++) { const a = R() * TAU; this.hazards.push({ kind: 'strike', x: h.x + Math.cos(a) * 30, y: h.y + Math.sin(a) * 30, r: 16, delay: 1.2, life: 0, dmg, tick: 0 }); }
+        }
+        this.toast(`天雷劫 · 剩 ${left} 秒 · 被劈 ${ev.hits} 次（≤2 次有赏）`, 1500);
+      }
+      if (ev.t >= ev.dur) this.endEvent(ev.hits <= 2, '渡过天雷劫');
+    } else if (ev.kind === 'tide') {
+      const rest = this.enemies.filter((e) => e.tide && !e.dead).length;
+      if (ev.tick <= 0) { ev.tick = 1; this.toast(`妖潮 · 剩 ${rest} 只 · ${left} 秒`, 1500); }
+      if (rest === 0 && ev.t > 3) this.endEvent(true, '击退妖潮');
+      else if (ev.t >= ev.dur) { for (const e of this.enemies) e.tide = false; this.endEvent(false, '妖潮'); }
+    } else if (ev.kind === 'array') {
+      const z = ev.zone!;
+      if (alive.some((h) => (h.x - z.x) ** 2 + ((h.y - z.y) * 1.25) ** 2 < z.r * z.r)) ev.prog += dt;
+      z.d0 = ev.prog / 12;
+      if (ev.tick <= 0) { ev.tick = 1; this.toast(`守阵 · 站进金色法阵 ${Math.floor(ev.prog)}/12 秒 · 剩 ${left} 秒`, 1500); }
+      if (ev.prog >= 12) this.endEvent(true, '法阵已成');
+      else if (ev.t >= ev.dur) this.endEvent(false, '守阵');
+    } else {
+      const r = ev.rat!;
+      if (ev.tick <= 0) { ev.tick = 1; this.toast(`寻宝灵鼠 · 追上它 · 剩 ${left} 秒`, 1500); }
+      if (ev.done) this.endEvent(true, '');
+      else if (ev.t >= ev.dur) {
+        if (!r.dead) { r.dead = true; r.hp = 0; r.label?.destroy(); r.label = undefined; this.burst(r.x, r.y, 0xf0c060, 20, 80); }
+        this.endEvent(false, '灵鼠逃走了');
+      }
+    }
+  }
+
+  private startEvent(kind: GameEvent['kind']): void {
+    const ev: GameEvent = { kind, t: 0, dur: 20, tick: 0, hits: 0, prog: 0 };
+    this.lastEvent = kind;
+    const h = this.alive()[0] ?? this.me;
+    if (kind === 'thunder') { ev.dur = 20; this.banner('天雷劫', '#8ad8ff', 2000); this.flash(300, 180, 220, 255); }
+    else if (kind === 'tide') {
+      ev.dur = 35;
+      this.banner('妖潮来袭', '#ff8a3d', 2000);
+      const n = Math.round(40 * (this.heroes.length > 1 ? COOP_SPAWN : 1)), base = R() * TAU, type = this.pickType();
+      for (let i = 0; i < n; i++) {
+        const e = this.spawn(type, 0, base + (R() - 0.5) * 1.1, undefined, 1.5);
+        e.tide = true;
+        e.spd *= 1.25;
+      }
+    } else if (kind === 'array') {
+      ev.dur = 35;
+      const a = R() * TAU;
+      ev.zone = { kind: 'zone', x: h.x + Math.cos(a) * 90, y: h.y + Math.sin(a) * 90, r: 32, delay: 0, life: 1, dmg: 0, tick: 0, d0: 0 };
+      this.hazards.push(ev.zone);
+      this.banner('守阵 · 站进金色法阵', '#f0c060', 2000);
+    } else {
+      ev.dur = 25;
+      const r = this.spawn('wolf', 0, R() * TAU, undefined, 20, h);
+      r.treasure = true;
+      r.img.setScale(0.8);
+      r.def = { ...r.def, name: '寻宝灵鼠', color: '#f0c060' };
+      r.label = this.add.text(r.x, r.y, '寻宝灵鼠', { fontFamily: 'sans-serif', fontSize: '8px', color: '#ffe080', stroke: '#000', strokeThickness: 2, resolution: 6 }).setOrigin(0.5, 1).setDepth(2e5);
+      ev.rat = r;
+      this.banner('寻宝灵鼠出没', '#f0c060', 2000);
+    }
+    this.event = ev;
+    this.snd('chest');
+  }
+
+  private endEvent(ok: boolean, what: string): void {
+    const ev = this.event!;
+    this.event = null;
+    this.eventT = 110;
+    if (ev.zone) this.hazards = this.hazards.filter((z) => z !== ev.zone);
+    if (!ok) { if (what) this.toast(`${what}失败`, 2200); return; }
+    const h = this.alive()[0] ?? this.me;
+    if (ev.kind === 'thunder' || ev.kind === 'tide') {
+      this.dropItem('chest', h.x + 14, h.y, true);
+      this.bonusStones += 30;
+    } else if (ev.kind === 'array') {
+      for (const x of this.heroes) { x.pending++; if (!x.down) x.hp = x.mhp; }
+      this.bonusStones += 30;
+    }
+    if (what) this.banner(`${what} · 获得奖励`, '#f0c060', 2000);
+    this.snd('realm');
+  }
+
+  /** Boss 绝招：每个 Boss 一招，带名字、闪屏和大范围预警 */
+  private bossSkill(e: Enemy, p: Hero): void {
+    const dmg = e.dmg * 1.2;
+    const id = e.bossDef!.id;
+    if (id === 'bloodDemon') {
+      this.banner('血河倒卷', '#ff3050', 1400);
+      this.flash(250, 120, 0, 20);
+      const off = R() * TAU;
+      for (let w = 0; w < 2; w++)
+        for (let i = 0; i < 6; i++)
+          this.hazards.push({ kind: 'beam', x: e.x, y: e.y, r: 9, delay: 1.1 + w * 0.8, life: 0, dmg, tick: 0, ang: off + (i * TAU) / 6 + w * (TAU / 12), len: 240 });
+    } else if (id === 'fox') {
+      this.banner('狐媚惑心', '#ff8ad0', 1400);
+      this.flash(300, 255, 120, 200);
+      this.pull = { e, t: 1.8 };
+      for (let w = 0; w < 2; w++) {
+        const off = R() * TAU;
+        this.time.delayedCall(400 + w * 700, () => { if (!e.dead) for (let i = 0; i < 18; i++) if (i % 6) this.shoot(e.x, e.y, off + (i * TAU) / 18, 42, e.dmg * 0.6, 'foxfire'); });
+      }
+    } else if (id === 'roc') {
+      this.banner('九天雷暴', '#8ad8ff', 1400);
+      this.flash(200, 180, 220, 255);
+      const par = R() < 0.5 ? 0 : 1, S = 34;
+      for (const h of this.alive())
+        for (let i = -3; i <= 3; i++)
+          for (let j = -3; j <= 3; j++) {
+            const x = h.x + i * S, y = h.y + j * S * 0.8;
+            const first = (i + j + 8) % 2 === par;
+            this.hazards.push({ kind: 'strike', x, y, r: 17, delay: first ? 1.4 : 2.6, life: 0, dmg, tick: 0 });
+          }
+    } else {
+      this.banner('山崩地裂', '#c8a070', 1400);
+      this.shake(500, 0.012);
+      for (let i = 0; i < 4; i++) this.hazards.push({ kind: 'beam', x: e.x, y: e.y, r: 11, delay: 1.2, life: 0, dmg, tick: 0, ang: (i * TAU) / 4 + (R() < 0.5 ? 0 : TAU / 8), len: 260 });
+      for (let i = 0; i < 8; i++) {
+        const a = R() * TAU, d = 20 + R() * 80;
+        this.hazards.push({ kind: 'slam', x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, r: 20, delay: 1.4 + i * 0.12, life: 0, dmg, tick: 0 });
+      }
+    }
+    this.snd('boss');
+  }
+
   /** team damage per second over the last 30 s */
   private teamDps(): number {
     let sum = 0;
@@ -1030,6 +1199,12 @@ export class GameScene extends Phaser.Scene {
       resist: { ...(bossDef?.resist ?? {}) }, affixes: [], shield: 0, bossDef, atkT: 2 + R() * 2, armorT: 0, age: 0,
       enraged: false, cloned: false, berserk: false, poolT: 0,
     };
+    if (this.jie || this.curse) {
+      const k = (1 + 0.35 * this.jie) * (1 + 0.15 * this.curse);
+      e.hp *= k; e.mhp *= k;
+      e.dmg *= (1 + 0.2 * this.jie) * (1 + 0.15 * this.curse);
+      e.spd *= 1 + 0.04 * this.jie;
+    }
     if (boss) {
       // Boss 至少要扛住全队约 20 秒的实际输出，后期不会被秒
       const need = this.teamDps() * 20 * hpScale;
@@ -1122,6 +1297,7 @@ export class GameScene extends Phaser.Scene {
         vy += (dx / l) * w;
       }
       if (e.berserk) { vx *= 1.8; vy *= 1.8; }
+      if (e.treasure) { vx = -(dx / l) * 50 + Math.sin(this.t * 3 + e.ph) * 30; vy = -(dy / l) * 50 + Math.cos(this.t * 3 + e.ph) * 30; }
       if (e.boss) [vx, vy] = this.bossAI(e, p, dt, dx / l, dy / l, l, vx, vy);
       else if (e.def.ranged) {
         e.atkT -= dt;
@@ -1146,12 +1322,13 @@ export class GameScene extends Phaser.Scene {
         e.x = p.x + (dx / l) * far * 0.9;
         e.y = p.y + (dy / l) * far * 0.9;
       }
-      if (l < e.r + 5) this.hurtPlayer(p, e.dmg);
+      if (l < e.r + 5 && !e.treasure) this.hurtPlayer(p, e.dmg);
 
       const flash = e.flash > 0 || (e.boss && e.st === 1 && Math.floor(this.t * 16) % 2 === 0);
       const armored = e.bossDef?.id === 'stoneGeneral' && e.armorT <= 0;
       if (flash) { e.img.setTintFill(0xffffff); e.tinted = true; }
       else if (e.invulnT && e.invulnT > 0) { e.img.setTint(0xfff080); e.tinted = true; }
+      else if (e.treasure) { e.img.setTint(0xffd040); e.tinted = true; }
       else if (e.elite || armored || e.berserk) { e.img.setTint(e.berserk ? 0xff9090 : armored ? 0xb0c0d8 : 0xffe0a0); e.tinted = true; }
       else if (e.tinted) { e.img.clearTint(); e.tinted = false; }
       e.img.setTexture(e.def.sprite + (Math.floor(e.an) % 2)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.y);
@@ -1194,6 +1371,8 @@ export class GameScene extends Phaser.Scene {
       e.spd *= 1.3;
       this.banner(`${e.def.name} 狂怒了`, '#ff4d5e', 1800);
     }
+    e.sigT = (e.sigT ?? 9) - dt;
+    if (e.sigT <= 0 && !(e.invulnT && e.invulnT > 0)) { e.sigT = e.enraged ? 10 : 14; this.bossSkill(e, p); }
     switch (e.bossDef!.id) {
       case 'bloodDemon': {
         if (e.st === 0 && e.stT <= 0) { e.st = 1; e.stT = 0.8; }
@@ -1281,11 +1460,18 @@ export class GameScene extends Phaser.Scene {
     for (const h of this.hazards) {
       if (h.d0 === undefined) h.d0 = h.delay;
       if (h.follow && !h.follow.dead && h.delay > 0) { h.x = h.follow.x; h.y = h.follow.y; }
-      const inside = (p: Hero) => (h.x - p.x) ** 2 + ((h.y - p.y) * 1.25) ** 2 < h.r * h.r;
+      if (h.kind === 'zone') continue;
+      const inside = (p: Hero) => {
+        if (h.kind !== 'beam') return (h.x - p.x) ** 2 + ((h.y - p.y) * 1.25) ** 2 < h.r * h.r;
+        const ux = Math.cos(h.ang!), uy = Math.sin(h.ang!), px = p.x - h.x, py = p.y - h.y;
+        const along = px * ux + py * uy;
+        return along > 0 && along < h.len! && Math.abs(px * uy - py * ux) < h.r;
+      };
       if (h.delay > 0) {
         h.delay -= dt;
         if (h.delay <= 0 && h.kind !== 'pool') {
-          for (const p of heroes) if (inside(p)) this.hurtPlayer(p, h.dmg);
+          for (const p of heroes) if (inside(p)) { this.hurtPlayer(p, h.dmg); if (this.event?.kind === 'thunder' && h.kind === 'strike') this.event.hits++; }
+          if (h.kind === 'beam') { this.addFx({ kind: 'ring', x: h.x, y: h.y, r: 20, life: 0.3, ml: 0.3, color: 0xff3050 }); h.life = 0.3; h.delay = 0; this.snd('zap'); continue; }
           if (h.kind === 'strike') {
             const pts: number[][] = [];
             let cx = h.x;
@@ -1296,6 +1482,8 @@ export class GameScene extends Phaser.Scene {
           } else this.snd('boom');
           h.life = -1;
         }
+      } else if (h.kind === 'beam') {
+        h.life -= dt;
       } else if (h.kind === 'pool') {
         h.life -= dt;
         h.tick -= dt;
@@ -1305,7 +1493,7 @@ export class GameScene extends Phaser.Scene {
         }
       }
     }
-    this.hazards = this.hazards.filter((h) => h.delay > 0 || h.life > 0);
+    this.hazards = this.hazards.filter((h) => h.delay > 0 || h.life > 0 || h.kind === 'zone');
 
     for (const b of this.bullets) {
       b.life -= dt;
@@ -1370,6 +1558,13 @@ export class GameScene extends Phaser.Scene {
     this.dropGem(e.x, e.y, v);
     if (h.S.steal) this.heal(h, e.elite || e.boss ? 8 * h.S.steal : 0.4 * h.S.steal, 1.5 * h.S.steal);
     this.pillPity++;
+    if (e.treasure) {
+      this.dropItem('chest', e.x, e.y, true);
+      this.dropItem('chest', e.x + 10, e.y, false);
+      this.bonusStones += 40;
+      this.banner('擒获寻宝灵鼠 · 灵石 +40', '#f0c060', 2000);
+      if (this.event?.kind === 'rat') this.event.done = true;
+    }
     if (e.elite || e.boss) { this.dropItem('chest', e.x, e.y, e.boss); this.dropItem('pill', e.x + 8, e.y); }
     else if (R() < 0.015 * (1 + 0.2 * lv(h.meta, 'pill')) || this.pillPity >= 180) { this.pillPity = 0; this.dropItem('pill', e.x, e.y); }
     else if (R() < 0.0025) this.dropItem('orb', e.x, e.y);
@@ -1384,7 +1579,7 @@ export class GameScene extends Phaser.Scene {
       this.stop = 0.25;
       this.shake(500, 0.015);
       this.flash(300, 255, 220, 160);
-      this.hazards = this.hazards.filter((z) => z.kind === 'pool');
+      this.hazards = this.hazards.filter((z) => z.kind === 'pool' || z.kind === 'zone');
       this.bossKills++;
       this.banner(`斩杀 ${e.def.name}`, '#f0c060');
       if (e.guardian) this.onClear();
@@ -1423,7 +1618,7 @@ export class GameScene extends Phaser.Scene {
       this.snd('ult');
       this.shockwave(p, p.x, p.y, 120, 200 + 20 * this.team.level, 30, ['body'], true);
       for (const b of this.bullets) b.life = 0;
-      this.hazards = [];
+      this.hazards = this.hazards.filter((z) => z.kind === 'zone');
     } else if (this.alive().length > 1) {
       p.down = true;
       p.hp = 0;
@@ -1784,6 +1979,7 @@ export class GameScene extends Phaser.Scene {
       out.push({ kind: o.kind, id: o.id });
     }
     for (const k of ['insight', 'heal', 'stone'] as const) if (out.length < n) out.push({ kind: k, id: k });
+    if (this.t > 240 && this.curse < 5 && out.length >= 3 && R() < 0.18) out[out.length - 1] = { kind: 'curse', id: 'curse' };
     return out;
   }
 
@@ -1807,6 +2003,7 @@ export class GameScene extends Phaser.Scene {
 
   private describe(h: Hero, o: Opt): CardOption {
     if (o.kind === 'insight') return { icon: 'insight', name: '悟道', tags: [], level: `第 ${h.insight + 1} 次`, isNew: false, desc: '所有伤害 +3%，可无限叠加' };
+    if (o.kind === 'curse') return { icon: 'bloodRiver', name: '心魔誓约', tags: [], level: `第 ${this.curse + 1} 誓`, isNew: true, desc: '全队：妖魔气血与伤害 +15%，本局灵石 +25%，刷新次数 +1', hint: { text: '高风险高回报，影响全队', strong: true } };
     if (o.kind === 'heal') return { icon: 'pill', name: '服丹调息', tags: [], level: '', isNew: false, desc: '气血回满，护盾回满' };
     if (o.kind === 'stone') return { icon: 'stone', name: '拾得灵石', tags: [], level: '', isNew: false, desc: '本局结算额外 +25 灵石' };
     if (o.kind === 'awaken') {
@@ -1835,6 +2032,7 @@ export class GameScene extends Phaser.Scene {
   private applyOption(h: Hero, o: Opt): string {
     let label: string;
     if (o.kind === 'insight') { h.insight++; label = '悟道'; }
+    else if (o.kind === 'curse') { this.curse++; for (const x of this.heroes) x.rerolls++; label = '心魔誓约'; this.banner(`心魔誓约 · 第 ${this.curse} 誓`, '#c050f0', 2000); }
     else if (o.kind === 'heal') { h.hp = h.mhp; h.shieldN = h.S.shieldMax; label = '服丹调息'; }
     else if (o.kind === 'stone') { this.bonusStones += 25; label = '灵石 +25'; }
     else if (o.kind === 'awaken') {
@@ -2016,7 +2214,7 @@ export class GameScene extends Phaser.Scene {
       this.shake(400, 0.015);
       for (const h of this.heroes) { this.burst(h.x, h.y, 0xe8eef5, 40, 120); h.img.setVisible(false); }
     }
-    const got = DEBUG ? 0 : settle(this.meta, this.t, this.kills, this.bossKills, this.map.tier, this.clearBonus + this.bonusStones);
+    const got = DEBUG ? 0 : settle(this.meta, this.t, this.kills, this.bossKills, this.map.tier * (1 + 0.25 * this.jie) * (1 + 0.25 * this.curse), this.clearBonus + this.bonusStones);
     const realm = realmName(this.team.level);
     try {
       const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null');
@@ -2029,6 +2227,7 @@ export class GameScene extends Phaser.Scene {
       ['境界', realm],
       ['斩妖', String(this.kills)],
       ['斩杀 Boss', String(this.bossKills)],
+      ...(this.jie || this.curse ? [['劫数 / 心魔', `${this.jie} 重 / ${this.curse} 誓`] as [string, string]] : []),
       ['功法', h.skills.map((s) => (s.evo ? awakenOf(s.id)!.name : `${SKILLS[s.id].name} ${s.l}`)).join('、') || '无'],
       ['总伤害', fmtNum(Math.round(h.dmgTotal))],
       ['峰值 DPS', fmtNum(Math.round(h.peakDps))],
@@ -2039,7 +2238,7 @@ export class GameScene extends Phaser.Scene {
     const g = this.guest();
     if (g && this.link?.peer) {
       this.sendSnap();
-      this.link.send({ t: 'over', title, kills: this.kills, bossKills: this.bossKills, tier: this.map.tier, bonus: this.clearBonus + this.bonusStones, rows: rows(g), time: this.t });
+      this.link.send({ t: 'over', title, kills: this.kills, bossKills: this.bossKills, tier: this.map.tier * (1 + 0.25 * this.jie) * (1 + 0.25 * this.curse), bonus: this.clearBonus + this.bonusStones, rows: rows(g), time: this.t });
     }
     const mine: [string, string][] = [...rows(this.me), ['灵石', `+${got}（共 ${this.meta.stones}）`]];
     this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(title, mine, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {})));
@@ -2188,10 +2387,31 @@ export class GameScene extends Phaser.Scene {
         const a = Math.min(1, h.life / 1.5);
         u.fillStyle(0x7a0c1c, 0.42 * a).fillEllipse(h.x, h.y, w, hh);
         u.fillStyle(0xd02040, 0.3 * a).fillEllipse(h.x, h.y, w * 0.6, hh * 0.6);
+      } else if (h.kind === 'zone') {
+        const k = Math.min(1, h.d0 ?? 0), pulse = 0.5 + 0.3 * Math.sin(now * 5);
+        u.fillStyle(0xf0c060, 0.12).fillEllipse(h.x, h.y, w, hh);
+        u.lineStyle(2, 0xf0c060, pulse).strokeEllipse(h.x, h.y, w, hh);
+        u.fillStyle(0xfff0a0, 0.3).fillEllipse(h.x, h.y, w * k, hh * k);
+        for (let i = 0; i < 8; i++) {
+          const a = now * 0.8 + (i * TAU) / 8;
+          u.fillStyle(0xf0c060, 0.8).fillRect(Math.round(h.x + Math.cos(a) * h.r), Math.round(h.y + Math.sin(a) * h.r * 0.8), 2, 2);
+        }
+      } else if (h.kind === 'beam') {
+        const ex = h.x + Math.cos(h.ang!) * h.len!, ey = h.y + Math.sin(h.ang!) * h.len!;
+        if (h.delay > 0) {
+          const k = 1 - h.delay / Math.max(0.01, h.d0 ?? 1), blink = 0.5 + 0.5 * Math.sin(now * 30);
+          u.lineStyle(h.r * 2 * k, 0xff2040, 0.18).lineBetween(h.x, h.y, ex, ey);
+          u.lineStyle(1, 0xff4060, 0.5 + 0.5 * blink).lineBetween(h.x, h.y, ex, ey);
+        } else {
+          const a = Math.max(0, h.life / 0.3);
+          o.lineStyle(h.r * 2, 0xff2040, 0.55 * a).lineBetween(h.x, h.y, ex, ey);
+          o.lineStyle(h.r * 0.8, 0xffd0d8, 0.9 * a).lineBetween(h.x, h.y, ex, ey);
+        }
       } else if (h.delay > 0) {
-        const k = 1 - h.delay / Math.max(0.01, h.d0 ?? 1);
+        const k = Math.max(0, 1 - h.delay / Math.min(1.4, Math.max(0.01, h.d0 ?? 1)));
         const col = h.kind === 'strike' ? 0x5ab8ff : 0xff3030;
-        const blink = 0.55 + 0.45 * Math.sin(now * 24);
+        // 远期预警只画淡淡的轮廓，快落下时才亮起来
+        const blink = h.delay > 1.4 ? 0.1 : 0.55 + 0.45 * Math.sin(now * 24);
         u.fillStyle(col, 0.12 + 0.1 * blink).fillEllipse(h.x, h.y, w, hh);
         u.fillStyle(col, 0.35).fillEllipse(h.x, h.y, w * k, hh * k);
         u.lineStyle(2, col, 0.6 + 0.4 * blink).strokeEllipse(h.x, h.y, w, hh);
