@@ -21,3 +21,13 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# 性能上报：一个 Durable Object 用 SQLite 存各设备的诊断数据（见 src/telemetry.ts）。
+# 读取需要密钥：npx wrangler secret put TELEMETRY_KEY
+[[durable_objects.bindings]]
+name = "TELEMETRY"
+class_name = "Telemetry"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Telemetry"]

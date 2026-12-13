@@ -3,8 +3,11 @@
 // WebSocket and forwards every message from one to the other unchanged; the host's
 // browser runs the game. Control messages from this server are JSON with t = "sys".
 import { DurableObject } from 'cloudflare:workers';
+import { telemetry, Telemetry, type TelemetryEnv } from './telemetry';
 
-interface Env { ROOM: DurableObjectNamespace<Room>; ASSETS: Fetcher }
+export { Telemetry };
+
+interface Env extends TelemetryEnv { ROOM: DurableObjectNamespace<Room>; ASSETS: Fetcher }
 type Role = 'host' | 'guest';
 interface Tag { role: Role; token: string }
 
@@ -15,6 +18,8 @@ export default {
     const url = new URL(req.url);
     const m = url.pathname.match(/^\/room\/([A-Za-z0-9]{4})$/);
     if (!m) {
+      const t = await telemetry(req, env, url);
+      if (t) return t;
       if (url.pathname === '/health') return new Response('sword-ascendant co-op relay', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
       return env.ASSETS.fetch(req);
     }
