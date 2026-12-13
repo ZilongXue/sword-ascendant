@@ -291,13 +291,19 @@ export class GameScene extends Phaser.Scene {
     const guestInit = this.registry.get('guestInit') as { map: string } | undefined;
     this.registry.remove('guestInit');
     if (link?.role === 'guest' && guestInit) { this.startGuest(link, guestInit); return; }
+    const toLobby = this.registry.get('guestLobby');
+    this.registry.remove('guestLobby');
     if (link?.role === 'host') this.bindHost(link);
 
     if (this.registry.get('autostart')) {
       this.registry.remove('autostart');
       if (this.link?.peer && this.link.hello) this.beginCoop();
       else this.begin(true);
-    } else this.showStart();
+    } else {
+      this.showStart();
+      if (toLobby && link?.role === 'guest') lobby.waitAsGuest(link);
+      else lobby.restore();
+    }
     this.time.addEvent({ delay: 5000, loop: true, callback: () => { if (this.state === 'play') this.saveRun(); } });
   }
 
@@ -470,7 +476,7 @@ export class GameScene extends Phaser.Scene {
       },
       state: (s) => {
         if (s === 'reconnecting') hud.toast('联机断开，正在重连…', 4000);
-        if (s === 'lost') { hud.toast('联机已断开，转为单人', 4000); this.guestLeft(); this.role = 'solo'; this.link = null; setLink(null); }
+        if (s === 'lost') { hud.toast('房间已失效，转为单人', 4000); this.guestLeft(); this.role = 'solo'; this.link = null; setLink(null); }
       },
     });
   }
@@ -493,6 +499,7 @@ export class GameScene extends Phaser.Scene {
         if (g) { g.inp.x = Math.max(-1, Math.min(1, Number(m.x) || 0)); g.inp.y = Math.max(-1, Math.min(1, Number(m.y) || 0)); g.seq = Number(m.s) || 0; }
         break;
       case 'ready':
+        if (!g || this.state === 'ready') { this.link?.send({ t: 'lobby' }); break; }
         this.writer.reset();
         this.resync = true;
         this.guestReady = true;
@@ -619,8 +626,8 @@ export class GameScene extends Phaser.Scene {
         this.hostWait?.remove();
         this.hostWait = null;
         if (here) { hud.toast('房主回来了', 2000); link.send({ t: 'ready' }); return; }
-        hud.toast('房主掉线了，等 Ta 回来…', 30000);
-        this.hostWait = this.time.delayedCall(30000, () => this.hostLeft('房主没有回来'));
+        hud.toast('房主暂时离开了，等 Ta 回来…', 8000);
+        this.hostWait = this.time.delayedCall(300000, () => this.hostLeft('房主 5 分钟没有回来'));
       },
       state: (s) => {
         if (s === 'reconnecting') hud.toast('联机断开，正在重连…', 4000);
@@ -660,6 +667,12 @@ export class GameScene extends Phaser.Scene {
       }
       case 'bye':
         this.hostLeft('房主解散了房间');
+        break;
+      case 'lobby':
+        // the host's page restarted; the run is gone but the room is still there
+        this.hostWait?.remove();
+        this.registry.set('guestLobby', true);
+        this.scene.restart();
         break;
       case 'resume':
         hud.hidePause();

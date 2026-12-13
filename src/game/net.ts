@@ -17,18 +17,39 @@ export interface LinkEvents {
   state?: (s: 'online' | 'reconnecting' | 'lost') => void;
 }
 
+/** the room this device is in, kept so that a reload or a trip to another app can return to it */
+const ROOM_KEY = 'sa-coop-room';
+const ROOM_TTL = 3 * 3600 * 1000;
+export interface SavedRoom { role: Role; code: string; token: string; at: number }
+export function savedRoom(): SavedRoom | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(ROOM_KEY) || 'null') as SavedRoom | null;
+    return r && Date.now() - r.at < ROOM_TTL ? r : null;
+  } catch { return null; }
+}
+function saveRoom(r: SavedRoom | null): void {
+  try { if (r) localStorage.setItem(ROOM_KEY, JSON.stringify(r)); else localStorage.removeItem(ROOM_KEY); } catch { /* storage unavailable */ }
+}
+
 export class Link {
   peer = false;
   /** guest's hello, kept by the host across restarts */
   hello: Record<string, unknown> | null = null;
   private ws: WebSocket | null = null;
-  private token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  readonly token: string;
   private closed = false;
-  private retryUntil = 0;
+  private reconnecting = false;
+  private retryT = 0;
+  private backoff = 1000;
   private ping = 0;
   private h: LinkEvents = {};
+  private wake = () => { if (this.reconnecting && !this.ws && !document.hidden) this.retryNow(); };
 
-  constructor(readonly role: Role, public code: string) {}
+  constructor(readonly role: Role, public code: string, token?: string) {
+    this.token = token || Math.random().toString(36).slice(2) + Date.now().toString(36);
+    addEventListener('online', this.wake);
+    document.addEventListener('visibilitychange', this.wake);
+  }
 
   static newCode(): string {
     let s = '';
@@ -55,13 +76,13 @@ export class Link {
         if (m.t === 'sys') {
           if (m.ev === 'joined') {
             settled = true;
-            this.retryUntil = 0;
+            this.backoff = 1000;
+            saveRoom({ role: this.role, code: this.code, token: this.token, at: Date.now() });
             this.setPeer(!!m.peer);
-            this.h.state?.('online');
+            if (this.reconnecting) { this.reconnecting = false; this.h.state?.('online'); }
             resolve();
           } else if (m.ev === 'err') {
             settled = true;
-            this.closed = true;
             reject(new Error(String(m.why)));
           } else if (m.ev === 'peer-joined') this.setPeer(true);
           else if (m.ev === 'peer-left') this.setPeer(false);
@@ -77,7 +98,12 @@ export class Link {
         if (!this.closed) this.reconnect();
       };
       clearInterval(this.ping);
-      this.ping = window.setInterval(() => { if (ws.readyState === 1) ws.send('ping'); }, 20000);
+      this.ping = window.setInterval(() => {
+        if (ws.readyState !== 1) return;
+        ws.send('ping');
+        const r = savedRoom();
+        if (r && r.code === this.code) saveRoom({ ...r, at: Date.now() });
+      }, 20000);
     });
   }
 
@@ -87,40 +113,50 @@ export class Link {
     this.h.peer?.(here);
   }
 
+  /** Keep trying for as long as the page is open: phones drop sockets whenever the app is in the background. */
   private reconnect(): void {
-    if (!this.retryUntil) {
-      this.retryUntil = Date.now() + 30000;
+    if (!this.reconnecting) {
+      this.reconnecting = true;
       this.h.state?.('reconnecting');
     }
-    if (Date.now() > this.retryUntil) {
+    clearTimeout(this.retryT);
+    this.retryT = window.setTimeout(() => this.retryNow(), this.backoff);
+    this.backoff = Math.min(10000, this.backoff * 2);
+  }
+
+  private retryNow(): void {
+    clearTimeout(this.retryT);
+    if (this.closed || this.ws) return;
+    this.connect().catch((e: Error) => {
+      // the host may be away too; a guest keeps waiting for them
+      if (e.message === 'net' || (e.message === 'noroom' && this.role === 'guest')) { if (!this.ws) this.reconnect(); return; }
       this.closed = true;
+      saveRoom(null);
       this.h.state?.('lost');
-      return;
-    }
-    setTimeout(() => {
-      if (this.closed) return;
-      this.connect().catch((e: Error) => {
-        if (e.message !== 'net') { this.closed = true; this.h.state?.('lost'); }
-      });
-    }, 1500);
+    });
   }
 
   get open(): boolean { return this.ws?.readyState === 1; }
+
+  /** false while offline or while snapshots are piling up behind a slow connection */
+  get canSend(): boolean { return this.ws?.readyState === 1 && this.ws.bufferedAmount < 256 * 1024; }
 
   send(m: Msg): void {
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
   }
 
-  /** false while offline or while snapshots are piling up behind a slow connection */
-  get canSend(): boolean { return this.ws?.readyState === 1 && this.ws.bufferedAmount < 256 * 1024; }
-
   sendBin(b: ArrayBuffer): void {
     if (this.ws?.readyState === 1) this.ws.send(b);
   }
 
+  /** leave for good: forget the room */
   close(): void {
     this.closed = true;
+    saveRoom(null);
     clearInterval(this.ping);
+    clearTimeout(this.retryT);
+    removeEventListener('online', this.wake);
+    document.removeEventListener('visibilitychange', this.wake);
     this.ws?.close();
     this.ws = null;
   }
