@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { MapDef } from './data';
 import { Ground, TERRAIN, Terrain } from './terrain';
+import { hud } from '../ui/hud';
 
 // The living stage: every run rolls a "局况" (season / sky) for its map, scatters seeded landmarks,
 // groups props into groves and clearings, and runs a day–night cycle with drifting weather,
@@ -335,6 +336,14 @@ export class Stage {
     this.bless = Math.max(0, this.bless - dt);
 
     this.weather(dt, v, lvl, night, major);
+    // the sky dial under the clock
+    const tod = ph < 0.04 || ph > 0.94 ? '清晨' : ph < 0.2 ? '正午' : ph < 0.34 ? '午后' : ph < 0.44 ? '黄昏' : ph < 0.8 ? '夜' : '拂晓';
+    const W: Record<string, string> = {
+      petals: '花雨', leaves: '落叶', snow: '飞雪', rain: '细雨', fog: '薄雾', ash: '灰烬', embers: '余烬',
+      wisps: this.map.id === 'village' ? '萤光' : '鬼火', meteors: '流火', sunbeams: '晴光', clear: night > 0.5 ? '星夜' : '晴',
+    };
+    const wName = this.storm > 0.5 ? (this.map.id === 'volcano' ? '火雨' : '雷暴') : W[evK > 0.25 ? ev : this.v.base[0] ?? 'clear'] ?? '晴';
+    hud.sky(`${tod} · ${wName}`, this.storm > 0.5 ? 'storm' : night > 0.5 ? 'moon' : dusk > 0.5 ? 'dusk' : 'sun');
     this.layers(dt, v, lvl('fog'), lvl('sunbeams'), t);
     this.parallax(dt, v);
     this.landmarks(dt, v, c.heroes, night);
@@ -811,6 +820,7 @@ export class Stage {
       this.critters = [];
     }
     this.light = 1;
+    hud.sky('', 'sun');
     this.tint.setVisible(false);
     this.flashA = 0;
     this.flashR.setVisible(false);

@@ -118,7 +118,15 @@ class Hud {
     $('hud').hidden = !on;
   }
 
+  /** the sky dial under the clock: time of day and weather */
+  sky(text: string, icon: 'sun' | 'dusk' | 'moon' | 'storm') {
+    this.set('skyt', 'text', text);
+    if (this.last.skyi !== icon) { this.last.skyi = icon; $('skyi').className = icon; }
+  }
+
   update(s: { hp: number; mhp: number; xp: number; next: number; realm: string; time: number; kills: number; ult: number }) {
+    const low = s.hp > 0 && s.hp / s.mhp < 0.3 ? '1' : '';
+    if (this.last.low !== low) { this.last.low = low; $('lowhp').classList.toggle('on', !!low); }
     this.set('xpf', 'width', `${Math.min(100, (100 * s.xp) / s.next).toFixed(1)}%`);
     this.set('hpf', 'width', `${Math.max(0, (100 * s.hp) / s.mhp).toFixed(1)}%`);
     this.set('hpt', 'text', `${Math.max(0, Math.ceil(s.hp))} / ${Math.round(s.mhp)}`);

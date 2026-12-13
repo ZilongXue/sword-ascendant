@@ -52,6 +52,22 @@ svg { display: block; fill: currentColor; }
 
 #time { font: 900 22px/1 var(--serif); letter-spacing: .06em; color: var(--ink); background: var(--paper); border: 2px solid var(--line); clip-path: var(--cut2);
   padding: 5px 12px 4px; box-shadow: inset 0 -3px 0 var(--paper3), inset 0 2px 0 #fff; font-variant-numeric: tabular-nums; }
+.mid { display: grid; justify-items: center; gap: 4px; }
+/* sky dial: time of day and the weather, under the clock */
+#sky { display: flex; align-items: center; gap: 5px; font: 700 11px/1 var(--sans); color: #fff; text-shadow: var(--outline);
+  background: #2e262066; border: 1px solid #ffffff40; padding: 3px 8px 3px 5px; border-radius: 9px; white-space: nowrap; transition: opacity .4s; }
+#sky:has(#skyt:empty) { display: none; }
+#skyi { width: 10px; height: 10px; border-radius: 50%; flex: none; transition: background .6s, box-shadow .6s; }
+#skyi.sun { background: #ffd24a; box-shadow: 0 0 0 1px #c88a20, 0 0 6px #ffd24a; }
+#skyi.dusk { background: #ff8a4a; box-shadow: 0 0 0 1px #b8502a, 0 0 6px #ff8a4a; }
+#skyi.moon { background: transparent; box-shadow: inset -3px -1px 0 0 #e8eeff, 0 0 5px #a8b8ff88; }
+#skyi.storm { background: #8a96aa; box-shadow: 0 0 0 1px #4a5260, 3px 0 0 -2px #fff; }
+/* the screen's edge burns red while HP is low */
+#lowhp { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .5s;
+  background: radial-gradient(ellipse at center, transparent 62%, #c0202030 82%, #8a0a0a90 100%); }
+#lowhp.on { opacity: 1; animation: lowhp 1.1s ease-in-out infinite; }
+@keyframes lowhp { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { #lowhp.on { animation: none; } }
 #kills { font: 700 14px/1 var(--sans); color: #fff; text-shadow: var(--outline); padding: 2px 2px 4px; }
 #kills::before { content: '⚔'; margin-right: 4px; color: var(--gold); }
 .btns { display: flex; gap: 6px; pointer-events: auto; }
