@@ -59,7 +59,7 @@ export const FUSE_PREFIX = 'fz:';
 /** 同时最多持有几门自创功法；满了再拼会替换最早的一门 */
 export const MAX_FUSED = 2;
 /** 自创之功：拼出来的功法整体伤害加成 */
-export const FUSE_DMG = 1.15;
+export const FUSE_DMG = 1;
 
 export interface Fused { cast: string; flow: string; end: string }
 

@@ -2038,11 +2038,11 @@ export class GameScene extends Phaser.Scene {
     switch (FLOW[f.flow].kind) {
       case 'land': {
         // 蓄势落下：红圈预警，0.35 秒后落地，伤害和收势范围更大
-        this.addFx({ kind: 'ring', x, y, r: Math.max(10, st.er * 1.4), life: 0.35, ml: 0.35, color: 0xffd080 });
+        this.addFx({ kind: 'ring', x, y, r: Math.max(10, st.er * 1.3), life: 0.35, ml: 0.35, color: 0xffd080 });
         this.time.delayedCall(350, () => {
           if (this.state === 'over') return;
-          this.query(x, y, 12, (t) => hitAt(t, dmg * 1.35));
-          this.fusedEnd(p, w, st, e && !e.dead ? e : null, x, y, mul * 1.2, 1.4);
+          this.query(x, y, 12, (t) => hitAt(t, dmg * 1.2));
+          this.fusedEnd(p, w, st, e && !e.dead ? e : null, x, y, mul, 1.3);
         });
         return;
       }
