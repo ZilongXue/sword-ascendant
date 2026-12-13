@@ -37,7 +37,7 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 export const enum Ground { Grass = 0, Path = 1, Water = 2, Bank = 3, Bridge = 4, Cliff = 5 }
 
 const CLIFF = 9; // height of a rock wall under a raised terrace, in world units
-const PL_T = 0.7;
+const PL_T = 0.68;
 
 export class Terrain {
   private chunks = new Map<number, Phaser.GameObjects.Image>();
@@ -109,7 +109,7 @@ export class Terrain {
 
   /** raised terraces: inside where this is above PL_T */
   private plateau(x: number, y: number): number {
-    return this.noise(x, y, 220, 21) * 0.7 + this.noise(x, y, 70, 22) * 0.3;
+    return this.noise(x, y, 220, 21) * 0.85 + this.noise(x, y, 90, 22) * 0.15;
   }
 
   /** what the ground is at a world point */
