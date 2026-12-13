@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { perf } from './perf';
+import { keepTexture } from './texkeep';
 
 // The ground layer under the props: winding dirt or flagstone paths, streams with stone banks
 // and plank bridges, flower meadows, tall grass, gravel and soft light/dark patches, painted
@@ -148,6 +149,7 @@ export class Terrain {
     this.paint(data.data, cx * CH, cy * CH);
     tex.context.putImageData(data, 0, 0);
     tex.refresh();
+    keepTexture(tex.key, data);
     return img.setPosition(cx * CH, cy * CH).setVisible(true);
   }
 

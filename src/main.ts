@@ -9,6 +9,7 @@ import { isMuted, setMuted, unlock } from './game/sfx';
 import { mountPanel, perf } from './game/perf';
 import { setupSettings } from './ui/settings';
 import { setupInstall } from './ui/install';
+import { setupTextureKeeper } from './game/texkeep';
 
 setupInput(document.getElementById('game')!, document.getElementById('joy')!, document.getElementById('knob')!);
 
@@ -37,6 +38,7 @@ const game = new Phaser.Game({
   scene: [BootScene, GameScene],
 });
 
+setupTextureKeeper(game);
 perf.attach(game);
 mountPanel();
 setupSettings();

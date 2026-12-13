@@ -439,7 +439,8 @@ export class GameScene extends Phaser.Scene {
     const save = this.loadRun();
     hud.showStart(
       this.bestText(),
-      () => { this.clearRun(); this.begin(true); },
+      // a host who came back here from the result screen still has the guest in the room: start together
+      () => { this.clearRun(); if (this.link?.peer && this.link.hello) this.beginCoop(); else this.begin(true); },
       save ? { info: `${this.fmtTime(save.t)}，${realmName(save.level)}，斩妖 ${save.kills}`, onContinue: () => { this.restoreRun(save); this.begin(false); } } : undefined,
       () => hud.showSect(this.meta, 'ov-start', label),
     );
@@ -806,7 +807,7 @@ export class GameScene extends Phaser.Scene {
         playMusic(null);
         const got = DEBUG ? 0 : settle(this.meta, o.time, o.kills, o.bossKills, o.tier, o.bonus);
         const rows: [string, string][] = [...o.rows, ['灵石', `+${got}（共 ${this.meta.stones}）`]];
-        const show = () => hud.showGameOver(o.title, rows, () => { hud.toast('等房主再开一局', 3000); show(); }, () => this.leaveRoom());
+        const show = () => hud.showGameOver(o.title, rows, () => { hud.toast('等房主再开一局', 3000); show(); }, () => hud.showSect(this.meta, 'ov-over', () => {}), () => this.leaveRoom(), '再入轮回要等房主开局；回到首页会离开房间');
         show();
         break;
       }
@@ -3954,7 +3955,7 @@ export class GameScene extends Phaser.Scene {
       this.link.send({ t: 'over', title, kills: this.kills, bossKills: this.bossKills, tier: this.map.tier * (1 + 0.25 * this.jie) * (1 + 0.25 * this.curse) * stoneMul(g.karma), bonus: this.clearBonus + this.bonusStones, rows: rows(g), time: this.t });
     }
     const mine: [string, string][] = [...rows(this.me), ['灵石', `+${got}（共 ${this.meta.stones}）`]];
-    this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(title, mine, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {})));
+    this.time.delayedCall(quit ? 0 : 700, () => hud.showGameOver(title, mine, () => this.restart(), () => hud.showSect(this.meta, 'ov-over', () => {}), () => this.restart(true), `再入轮回：仍在「${this.map.name}」`));
   }
 
   private saveHistory(rows: [string, string][]): void {
@@ -3965,10 +3966,11 @@ export class GameScene extends Phaser.Scene {
     } catch { /* storage unavailable */ }
   }
 
-  private restart(): void {
+  /** home: back to the start screen (map picker, sect, co-op lobby) instead of straight into a new run */
+  private restart(home = false): void {
     this.clearRun();
     hud.boss(false);
-    this.registry.set('autostart', true);
+    if (!home) this.registry.set('autostart', true);
     this.scene.restart();
   }
 
