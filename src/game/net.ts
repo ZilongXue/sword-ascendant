@@ -3,8 +3,10 @@
 export type Role = 'host' | 'guest';
 export type Msg = Record<string, unknown> & { t: string };
 
+// the relay deployed from server/; VITE_COOP_SERVER or ?server= override it
+const DEFAULT_SERVER = 'wss://sword-ascendant-coop.xiaowo-nest.workers.dev';
 const env = (import.meta as unknown as { env: Record<string, string | undefined> }).env;
-export const COOP_SERVER = (new URLSearchParams(location.search).get('server') || env.VITE_COOP_SERVER || '').replace(/\/+$/, '');
+export const COOP_SERVER = (new URLSearchParams(location.search).get('server') || env.VITE_COOP_SERVER || DEFAULT_SERVER).replace(/\/+$/, '');
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export interface LinkEvents {

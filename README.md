@@ -39,7 +39,7 @@ npx wrangler login
 npx wrangler deploy      # 输出 https://sword-ascendant-coop.<你的子域>.workers.dev
 ```
 
-然后在 GitHub 仓库 Settings → Secrets and variables → Actions → Variables 新建 `VITE_COOP_SERVER`，值为 `wss://sword-ascendant-coop.<你的子域>.workers.dev`，重新跑一次 Pages 部署。没设置这个变量时，联机按钮会提示「联机服务还没有配置」。
+现在用的地址是 `wss://sword-ascendant-coop.xiaowo-nest.workers.dev`，写在 `src/game/net.ts` 的 `DEFAULT_SERVER`。要换地址，改这里，或者在仓库 Actions Variables 里设 `VITE_COOP_SERVER` 覆盖。
 
 以后想让 `server/` 的改动自动部署：加 Actions secrets `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，再把变量 `COOP_AUTO_DEPLOY` 设为 `true`（也可以在 Actions 页手动运行「Deploy co-op relay to Cloudflare」）。
 
