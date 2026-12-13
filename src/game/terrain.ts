@@ -88,14 +88,27 @@ export class Terrain {
     return Math.abs(v - 0.5) / Math.max(g, 1e-5) / clamp((m - maskT) / 0.08, 0.05, 1);
   }
 
+  /** rough distance outside a lake's shore (negative inside); lakes are blobs of slow noise */
+  lake(x: number, y: number): number {
+    const v = this.noise(x, y, 240, 11) * 0.75 + this.noise(x, y, 80, 12) * 0.25;
+    return (0.78 - v) * 260;
+  }
+
+  /** distance from water: a stream's centre line or a lake's shore; 999 when there is none */
+  private water(x: number, y: number): number {
+    if (!this.pal.water) return 999;
+    const l = this.line(x, y, 340, 2, 700, 0.5);
+    return Math.min(l < 0 ? 999 : l, this.lake(x, y));
+  }
+
   /** what the ground is at a world point */
   at(x: number, y: number): Ground {
-    const wd = this.pal.water ? this.line(x, y, 340, 2, 700, 0.5) : -1;
+    const wd = this.water(x, y);
     const pd = this.line(x, y, 260, 1, 600, 0.38);
     const onPath = pd >= 0 && pd < P_IN;
-    if (wd >= 0 && wd < W_IN) return onPath ? Ground.Bridge : Ground.Water;
+    if (wd < W_IN) return onPath ? Ground.Bridge : Ground.Water;
     if (onPath) return Ground.Path;
-    if (wd >= 0 && wd < W_OUT) return Ground.Bank;
+    if (wd < W_OUT) return Ground.Bank;
     return Ground.Grass;
   }
 
@@ -175,9 +188,9 @@ export class Terrain {
     for (let j = 0; j < G; j++)
       for (let i = 0; i < G; i++) {
         const wx = ox + i * 4, wy = oy + j * 4;
-        const pd = this.line(wx, wy, 260, 1, 600, 0.38), wd = P.water ? this.line(wx, wy, 340, 2, 700, 0.5) : -1;
+        const pd = this.line(wx, wy, 260, 1, 600, 0.38);
         pdG[j * G + i] = pd < 0 ? 999 : pd;
-        wdG[j * G + i] = wd < 0 ? 999 : wd;
+        wdG[j * G + i] = this.water(wx, wy);
       }
     const lerp2 = (A: Float32Array, x: number, y: number) => {
       const i = x >> 2, j = y >> 2, fx = (x & 3) / 4, fy = (y & 3) / 4, k = j * G + i;
@@ -187,7 +200,7 @@ export class Terrain {
     for (let py = 0; py < CH; py++)
       for (let px = 0; px < CH; px++) {
         const pd = lerp2(pdG, px, py), wd = lerp2(wdG, px, py);
-        if (pd > P_OUT && wd > W_OUT) continue;
+        if (pd > P_OUT && wd > W_OUT + 6) continue;
         const WX = ox + px, WY = oy + py, r = this.hash(WX * 3, WY * 5), onPath = pd < P_IN;
         if (wd < W_IN) {
           const W = P.water!;
@@ -195,6 +208,14 @@ export class Terrain {
             // stepping stones where the path fords the stream
             put(px, py, (WY & 3) === 1 ? P.gravel[0] : W[3]);
           } else put(px, py, P.ice ? (r < 0.04 ? W[2] : wd < W_IN / 2 ? W[1] : W[0]) : wd < W_IN / 2 ? W[0] : r < 0.025 ? W[2] : W[1]);
+          // lily pads out on open water
+          if (!P.ice && wd < -6) {
+            const cx = Math.floor(WX / 9), cy = Math.floor(WY / 7), hc = this.hash(cx + 4242, cy);
+            if (hc < 0.035) {
+              const dx = WX - (cx * 9 + 4), dy = WY - (cy * 7 + 3);
+              if (dx * dx + dy * dy * 2 < 7) put(px, py, dx === 1 && dy === -1 && hc < 0.04 ? '#f2a6c0' : dx + dy < 0 ? '#7cc070' : '#4a9a48');
+            }
+          }
         } else if (onPath) {
           if (P.slab) {
             const row = Math.floor(WY / 7), seam = WY % 7 === 0 || (WX + row * 5) % 11 === 0;
@@ -203,6 +224,9 @@ export class Terrain {
         } else if (wd < W_OUT) {
           const st = this.hash(Math.floor(WX / 3), Math.floor(WY / 2) + 999);
           put(px, py, st < 0.45 ? P.water![3] : st < 0.6 ? P.gravel[0] : P.grass[0], st < 0.6 ? 255 : 160);
+        } else if (wd < W_OUT + 6 && !P.ice && P.water) {
+          // reeds along the shore
+          if (r < 0.09) { put(px, py, P.grass[0]); put(px, py - 1, P.grass[0]); put(px, py - 2, P.grass[1]); if (r < 0.025) put(px, py - 3, '#c8a868'); }
         } else if (pd < P_OUT && r < 0.5) put(px, py, P.path[2], 200);
       }
   }

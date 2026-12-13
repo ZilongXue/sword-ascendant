@@ -83,6 +83,22 @@ export function makeStageTextures(scene: Phaser.Scene): void {
     ctx.fillRect(0, 0, 64, 64);
   });
 
+  // dappled shade cast by a canopy overhead: dark with sunlit holes
+  soft('st-dapple', 128, 128, (ctx) => {
+    let seed = 99;
+    const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const blob = (x: number, y: number, rad: number, a: number) => {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, `rgba(255,255,255,${a})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    };
+    for (let i = 0; i < 14; i++) blob(20 + r() * 88, 20 + r() * 88, 18 + r() * 22, 0.55);
+    ctx.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 22; i++) blob(10 + r() * 108, 10 + r() * 108, 3 + r() * 6, 0.9);
+  });
+
   // ---- weather bits (white, tinted at runtime)
   sprite(scene, 'st-petal', { rows: ['ab.', '.bb'], pal: { a: '#ffffff', b: '#e8e8e8' } });
   sprite(scene, 'st-leaf', { rows: ['.ab', 'abb', 'bb.'], pal: { a: '#ffffff', b: '#d8d8d8' } });
@@ -113,6 +129,7 @@ export function makeStageTextures(scene: Phaser.Scene): void {
     rows: ['......................', '...................rr..', '....swwwwwwwwwwwwwwwwyy', '..gggwwwwwwwwww........', '......swww.............', '.......sswww...........', '.........bbbb..........'],
     pal: cranePal,
   });
+  sprite(scene, 'st-fish0', { rows: ['.aab.', 'acaab', '.aab.'], pal: { a: '#f08a3a', b: '#ffd0a0', c: '#202020' } });
   sprite(scene, 'st-fly0', { rows: ['aa.aa', 'aabaa', '.a.a.'], pal: { a: '#ffffff', b: '#303030' } });
   sprite(scene, 'st-fly1', { rows: ['.....', 'aabaa', '.....'], pal: { a: '#ffffff', b: '#303030' } });
 
@@ -149,6 +166,63 @@ export function makeStageTextures(scene: Phaser.Scene): void {
 
   bambooSea(scene);
   landmarks(scene);
+  extras(scene);
+}
+
+// ---------------------------------------------------------------- more detail
+function extras(scene: Phaser.Scene): void {
+  const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, c);
+  // glowing ore crystals for the volcano
+  const crystal = (P: { a: string; b: string; c: string; d: string }) => canvas(16, 18, (px) => {
+    const spikes: [number, number, number][] = [[4, 10, 2], [8, 16, 3], [12, 9, 2]];
+    for (const [x, h, w] of spikes)
+      for (let y = 0; y < h; y++) {
+        const ww = Math.max(1, Math.round(w * Math.min(1, (y + 1) / 3)));
+        const yy = 17 - h + y;
+        px(P.a, x - ww, yy, ww * 2 + 1, 1);
+        if (ww > 1) { px(P.b, x - ww + 1, yy, ww * 2 - 1, 1); px(P.c, x - ww + 1, yy, 1, 1); }
+        else px(P.b, x, yy, 1, 1);
+      }
+    px(P.d, 8, 3, 1, 3); px(P.d, 4, 9, 1, 2); px('#120a0a', 1, 17, 14, 1);
+  });
+  add('crystal0', crystal({ a: '#5a1010', b: '#e04a2a', c: '#ffb070', d: '#fff0c0' }));
+  add('crystal-obsidian0', crystal({ a: '#2a1040', b: '#9a4ae0', c: '#e0a8ff', d: '#ffffff' }));
+
+  // 药圃: fenced herb beds
+  add('lm-herbs', canvas(72, 44, (px) => {
+    const herbs = [['#d84050', '#ffd24a'], ['#8a6ae0', '#ffffff'], ['#f0a040', '#ffe080'], ['#40a0d8', '#e0f8ff']];
+    for (let b = 0; b < 4; b++) {
+      const x0 = 6 + (b % 2) * 32, y0 = 8 + Math.floor(b / 2) * 17;
+      px('#5a3a26', x0, y0, 28, 13); px('#8a5a3a', x0 + 1, y0 + 1, 26, 11);
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < 6; j++) {
+          const x = x0 + 3 + j * 4, y = y0 + 3 + i * 4;
+          px('#3f8a40', x, y + 1, 2, 2); px('#5aaa50', x + 1, y, 1, 2);
+          if ((i + j + b) % 2) px(herbs[b][(i + j) % 2], x, y - 1, 2, 1);
+        }
+    }
+    for (let x = 1; x < 71; x += 5) { px('#4a3020', x, 2, 2, 7); px('#4a3020', x, 36, 2, 7); }
+    for (let y = 2; y < 43; y += 5) { px('#4a3020', 1, y, 2, 4); px('#4a3020', 69, y, 2, 4); }
+    px('#7a5236', 1, 4, 70, 1); px('#7a5236', 1, 38, 70, 1); px('#7a5236', 1, 2, 1, 40); px('#7a5236', 70, 2, 1, 40);
+    px('#c8b484', 33, 36, 6, 8);
+  }));
+
+  // 练剑场: a flagstone yard with wooden posts and a weapon rack
+  add('lm-dummies', canvas(76, 48, (px) => {
+    for (let y = 10; y < 46; y++)
+      for (let x = 2; x < 74; x++) {
+        const seam = y % 9 === 0 || (x + Math.floor(y / 9) * 6) % 12 === 0;
+        px(seam ? '#8a8a80' : (x * 7 + y * 3) % 23 === 0 ? '#d8d8cc' : '#b8b8aa', x, y);
+      }
+    px('#5a5a50', 2, 45, 72, 2);
+    for (const [x, y] of [[16, 30], [38, 26], [60, 32]]) {
+      px('#2a1a10', x - 2, y - 20, 5, 22); px('#8a5a3a', x - 1, y - 19, 3, 20); px('#a8744a', x - 1, y - 19, 1, 20);
+      px('#2a1a10', x - 6, y - 14, 13, 3); px('#8a5a3a', x - 5, y - 13, 11, 1);
+      px('#c8b090', x - 2, y - 22, 5, 3); px('#4a3020', x - 3, y + 1, 7, 2);
+    }
+    px('#4a3020', 24, 2, 28, 3); px('#4a3020', 24, 2, 2, 12); px('#4a3020', 50, 2, 2, 12);
+    for (let i = 0; i < 5; i++) { px('#d6dce6', 28 + i * 5, 0, 1, 12); px('#c8a040', 27 + i * 5, 4, 3, 1); }
+  }));
 }
 
 // ---------------------------------------------------------------- 竹海古寺 scenery

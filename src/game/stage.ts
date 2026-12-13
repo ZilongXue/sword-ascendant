@@ -22,7 +22,7 @@ interface Variant {
   ter: string; w?: number;
 }
 
-const QY_LM = ['swordtomb', 'spring', 'bigtree'];
+const QY_LM = ['swordtomb', 'spring', 'bigtree', 'herbs', 'dummies'];
 const VG_LM = ['temple', 'pagoda', 'well', 'shrine'];
 const VO_LM = ['crater', 'altar', 'dragon'];
 const VARIANTS: Record<string, Variant[]> = {
@@ -55,7 +55,7 @@ const VARIANTS: Record<string, Variant[]> = {
       night: 0.35, nightCol: 0x803030, bird: 'firecrow', fly: 'firecrow', ember: 0xff8a3a, lm: VO_LM, ter: 'volcano' },
     { id: 'meteor', name: '流火 · 天降火雨', ground: 'tile-volcano', tint: 0xffffff, swap: {}, base: ['embers'], pool: ['meteors', 'embers', 'ash'],
       night: 0.4, nightCol: 0x702838, bird: 'firecrow', fly: 'firecrow', ember: 0xffb050, lm: VO_LM, ter: 'volcano' },
-    { id: 'obsidian', name: '黑曜 · 紫焰幽光', ground: 'tile-volcano', groundTint: 0xe0d8f0, tint: 0xf0e8ff, swap: { spire: 'spire-obsidian', basalt: 'basalt-obsidian' },
+    { id: 'obsidian', name: '黑曜 · 紫焰幽光', ground: 'tile-volcano', groundTint: 0xe0d8f0, tint: 0xf0e8ff, swap: { spire: 'spire-obsidian', basalt: 'basalt-obsidian', crystal: 'crystal-obsidian' },
       base: ['embers'], pool: ['embers', 'meteors', 'ash'], night: 0.4, nightCol: 0x502870, bird: 'firecrow', fly: 'firecrow', ember: 0xc070ff, lm: VO_LM, ter: 'volcano' },
   ],
 };
@@ -63,12 +63,14 @@ const VARIANTS: Record<string, Variant[]> = {
 interface LmDef {
   name: string; tex: string; r: number;
   beam?: number; spark?: number; glow?: [number, number, number, number]; // dx, dy, color, scale
-  wisp?: number; smoke?: boolean; lava?: boolean; ember?: boolean; fall?: boolean; ripple?: boolean;
+  wisp?: number; smoke?: boolean; lava?: boolean; ember?: boolean; fall?: boolean; ripple?: boolean; flat?: boolean;
 }
 const LANDMARKS: Record<string, LmDef> = {
   swordtomb: { name: '剑冢', tex: 'lm-swordtomb', r: 46, beam: 0x8ad8ff, spark: 0xbfefff },
   spring: { name: '灵泉', tex: 'lm-spring', r: 44, beam: 0xfff0a0, spark: 0xffffff, glow: [0, -16, 0x8ad8ff, 2.2], ripple: true },
   bigtree: { name: '千年古树', tex: 'lm-bigtree', r: 42, fall: true },
+  herbs: { name: '药圃', tex: 'lm-herbs', r: 44, spark: 0xd8ffb0, flat: true },
+  dummies: { name: '练剑场', tex: 'lm-dummies', r: 46, flat: true },
   temple: { name: '古寺', tex: 'lm-temple', r: 56, smoke: true, glow: [0, -14, 0xffc060, 1.6] },
   pagoda: { name: '舍利塔', tex: 'lm-pagoda', r: 30, beam: 0xffe8a0, spark: 0xfff0c0 },
   well: { name: '古井', tex: 'lm-well', r: 30, wisp: 1, glow: [0, -14, 0x4ac0a0, 1.4] },
@@ -84,6 +86,7 @@ const GLOW_PROPS: Record<string, [number, number, number, boolean]> = {
   redlantern: [-9, 0xff6a50, 0.7, false],
   lava: [-9, 0xff7030, 1.6, true],
   spire: [-5, 0xff6a2a, 0.5, true],
+  crystal: [-7, 0xff7040, 0.8, true],
   pavilion: [-14, 0xffd070, 1.2, false],
   hut: [-6, 0xffb060, 0.6, false],
 };
@@ -128,6 +131,9 @@ export class Stage {
   private fog: Img[] = [];
   private beams: Img[] = [];
   private shadows: { img: Img; x: number; y: number }[] = [];
+  /** parallax layers: dappled canopy shade and high fast clouds, offset against the camera */
+  private dapples: { img: Img; bx: number; by: number }[] = [];
+  private high: { img: Img; bx: number; by: number; v: number }[] = [];
   private tint: Phaser.GameObjects.Rectangle;
   private flashR: Phaser.GameObjects.Rectangle;
   private flashA = 0;
@@ -157,6 +163,8 @@ export class Stage {
     for (let i = 0; i < 8; i++) this.fog.push(scene.add.image(0, 0, 'st-fog').setDepth(D_FX + 1).setScale(4, 3).setAlpha(0).setVisible(false));
     for (let i = 0; i < 3; i++) this.beams.push(scene.add.image(0, 0, 'st-beam').setOrigin(0.5, 0).setBlendMode(ADD).setDepth(D_GLOW).setRotation(-0.45).setAlpha(0).setVisible(false));
     for (let i = 0; i < 3; i++) this.shadows.push({ img: scene.add.image(0, 0, 'st-fog').setTint(0x203040).setAlpha(0).setScale(6, 7).setDepth(4e5), x: R() * 600 - 300, y: R() * 400 - 200 });
+    for (let i = 0; i < 6; i++) this.dapples.push({ img: scene.add.image(0, 0, 'st-dapple').setTint(0x10281a).setDepth(4e5 + 2).setScale(2.2).setAlpha(0), bx: (i % 3) * 300 + R() * 80, by: Math.floor(i / 3) * 260 + R() * 80 });
+    for (let i = 0; i < 3; i++) this.high.push({ img: scene.add.image(0, 0, 'cloud0').setDepth(7.6e5).setScale(3.4).setAlpha(0), bx: i * 340 + R() * 100, by: R() * 400, v: 14 + R() * 10 });
     for (let i = 0; i < 2; i++) this.heroGlows.push(scene.add.image(0, 0, 'st-glow').setBlendMode(ADD).setDepth(D_GLOW).setTint(0xffc880).setScale(2.4).setAlpha(0).setVisible(false));
     const qs = new URLSearchParams(location.search).get('fx') ?? (() => { try { return localStorage.getItem('sa-fx'); } catch { return null; } })();
     this.q = qs === 'low' ? 0.35 : qs === 'mid' ? 0.6 : (navigator.hardwareConcurrency || 8) <= 4 ? 0.6 : 1;
@@ -236,11 +244,13 @@ export class Stage {
   private lmAt(sx: number, sy: number): { x: number; y: number; id: string } | null {
     if (this.h(sx * 5 + 900, sy * 3 + 77) > 0.45) return null;
     const ids = this.v.lm;
-    return {
+    const l = {
       x: sx * SC + SC / 2 + (this.h(sx, sy + 401) - 0.5) * 256,
       y: sy * SC + SC / 2 + (this.h(sx + 403, sy) - 0.5) * 256,
       id: ids[Math.floor(this.h(sx + 11, sy + 23) * ids.length)],
     };
+    // nothing is built in a lake or across a stream
+    return this.terrain.at(l.x, l.y) === Ground.Grass && this.terrain.at(l.x, l.y - 20) === Ground.Grass ? l : null;
   }
 
   private nearLm(x: number, y: number, pad: number): boolean {
@@ -319,6 +329,7 @@ export class Stage {
 
     this.weather(dt, v, lvl, night, major);
     this.layers(dt, v, lvl('fog'), lvl('sunbeams'), t);
+    this.parallax(dt, v);
     this.landmarks(dt, v, c.heroes, night);
     this.lights(dt, night, c.heroes, t);
     this.life(dt, v, c.heroes, night);
@@ -531,6 +542,27 @@ export class Stage {
     }
   }
 
+  /** layers that slide at a different rate from the ground, for depth */
+  private parallax(dt: number, v: Phaser.Geom.Rectangle): void {
+    const wrap = (a: number, n: number) => ((a % n) + n) % n;
+    const forest = this.map.id !== 'volcano';
+    const W = 900, H = 520;
+    for (const d of this.dapples) {
+      // canopy overhead: slides 35% faster than the ground, thick where the groves are
+      const sx = wrap(d.bx - v.x * 0.35, W) - 150, sy = wrap(d.by - v.y * 0.35, H) - 130;
+      const x = v.x + sx, y = v.y + sy;
+      const zone = forest ? clamp((this.noise(Math.floor(x / 64), Math.floor(y / 64), 6, 3) - 0.5) * 4) : 0;
+      d.img.setPosition(x, y).setAlpha(zone * 0.16 * this.light * (1 - this.storm * 0.5)).setVisible(zone > 0.02);
+    }
+    const tint = this.map.id === 'volcano' ? 0x6a5050 : this.v.id === 'blood' ? 0xe0c0c0 : 0xffffff;
+    for (const c of this.high) {
+      // high clouds: twice the ground's speed, plus their own drift
+      c.bx += this.wind * c.v * dt;
+      const sx = wrap(c.bx - v.x, W + 400) - 200, sy = wrap(c.by - v.y, H + 300) - 150;
+      c.img.setPosition(v.x + sx, v.y + sy).setTint(tint).setAlpha(0.22 * (0.4 + this.light * 0.6));
+    }
+  }
+
   // ---------------------------------------------------------------- landmarks
   private landmarks(dt: number, v: Phaser.Geom.Rectangle, heroes: { x: number; y: number }[], night: number): void {
     const M = 200;
@@ -546,7 +578,7 @@ export class Stage {
         if (this.lms.has(key)) continue;
         const def = LANDMARKS[l.id];
         const tex = l.id === 'bigtree' ? `lm-bigtree-${this.v.tree ?? 'spring'}` : def.tex;
-        const img = this.scene.add.image(l.x, l.y, tex).setOrigin(0.5, 1).setDepth(def.ripple ? -2900 : l.y);
+        const img = this.scene.add.image(l.x, l.y, tex).setOrigin(0.5, 1).setDepth(def.ripple || def.flat ? -2900 : l.y);
         const lm: Lm = { def, img, x: l.x, y: l.y, key, spawn: 0, t: R() * 10 };
         if (def.beam) lm.beam = this.scene.add.image(l.x, l.y - 8, 'st-beam').setOrigin(0.5, 1).setBlendMode(ADD).setDepth(D_GLOW).setTint(def.beam).setScale(1.1, 1.6);
         if (def.glow) lm.glow = this.scene.add.image(l.x + def.glow[0], l.y + def.glow[1], 'st-glow').setBlendMode(ADD).setDepth(D_GLOW).setTint(def.glow[2]).setScale(def.glow[3] * 0.6);
@@ -616,6 +648,16 @@ export class Stage {
           const x = v.x + R() * v.width, y = v.y + R() * v.height;
           if (this.terrain.at(x, y) === Ground.Water) this.add('fx', 'px', 'rise', x, y, 0, this.wind * 4, 0, 1, 0xffffff, 0.5);
         }
+    if (!TERRAIN[this.v.ter].ice && TERRAIN[this.v.ter].water && night < 0.7 && R() < dt * 0.5) {
+      // a fish leaps
+      const x = v.x + R() * v.width, y = v.y + R() * v.height;
+      if (this.terrain.at(x, y) === Ground.Water && this.terrain.at(x + 12, y) === Ground.Water) {
+        const dir = R() < 0.5 ? 1 : -1;
+        this.add('fx', 'st-fish0', 'drop', x, y, 0.5, dir * 22, 0, 75, 0xffffff, 1);
+        this.parts[this.parts.length - 1].img.setFlipX(dir < 0).setDepth(D_FX - 1);
+        for (let i = 0; i < 4; i++) this.add('fx', 'px', 'drop', x + (R() - 0.5) * 6, y, 0.1, (R() - 0.5) * 24, 0, 25 + R() * 20, 0xd8f0ff, 0.5);
+      }
+    }
     for (const h of heroes)
       if (R() < dt * 6 && this.terrain.at(h.x, h.y + 4) === Ground.Water)
         for (let i = 0; i < 3; i++) this.add('fx', 'px', 'drop', h.x + (R() - 0.5) * 8, h.y + 4, 0.1, (R() - 0.5) * 30, 0, 30 + R() * 20, 0xd8f0ff, 0.5);
