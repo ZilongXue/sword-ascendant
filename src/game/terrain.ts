@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { perf } from './perf';
 
 // The ground layer under the props: winding dirt or flagstone paths, streams with stone banks
 // and plank bridges, flower meadows, tall grass, gravel and soft light/dark patches, painted
@@ -37,6 +38,8 @@ export const enum Ground { Grass = 0, Path = 1, Water = 2, Bank = 3, Bridge = 4 
 export class Terrain {
   private chunks = new Map<number, Phaser.GameObjects.Image>();
   private spare: Phaser.GameObjects.Image[] = [];
+  /** chunks that scrolled out of view, kept painted for a while so walking back costs nothing */
+  private cold = new Map<number, Phaser.GameObjects.Image>();
   private n = 0;
   private pal: TerrainPal = TERRAIN.spring;
   private cols: Record<string, [number, number, number]> = {};
@@ -49,7 +52,9 @@ export class Terrain {
     this.seed = seed >>> 0 || 1;
     this.cols = {};
     for (const img of this.chunks.values()) this.spare.push(img.setVisible(false));
+    for (const img of this.cold.values()) this.spare.push(img);
     this.chunks.clear();
+    this.cold.clear();
   }
 
   private col(c: string): [number, number, number] { return (this.cols[c] ??= rgb(c)); }
@@ -104,12 +109,18 @@ export class Terrain {
         const k = (cx + 32768) * 65536 + (cy + 32768);
         want.add(k);
         if (this.chunks.has(k)) continue;
+        const warm = this.cold.get(k);
+        if (warm) { this.cold.delete(k); this.chunks.set(k, warm.setVisible(true)); continue; }
         // one new chunk a frame at most; the first frame of a run builds the whole view
         if (built >= 1 && this.chunks.size > 0) continue;
+        const t0 = performance.now();
         this.chunks.set(k, this.build(cx, cy));
+        perf.chunk(performance.now() - t0);
         built++;
       }
-    for (const [k, img] of this.chunks) if (!want.has(k)) { this.spare.push(img.setVisible(false)); this.chunks.delete(k); }
+    for (const [k, img] of this.chunks) if (!want.has(k)) { this.cold.set(k, img.setVisible(false)); this.chunks.delete(k); }
+    // keep the 16 most recently left chunks (a Map iterates oldest first)
+    for (const [k, img] of this.cold) { if (this.cold.size <= 16) break; this.spare.push(img); this.cold.delete(k); }
   }
 
   private build(cx: number, cy: number): Phaser.GameObjects.Image {

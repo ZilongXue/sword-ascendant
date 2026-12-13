@@ -1,3 +1,5 @@
+import { perf } from './perf';
+
 // Co-op link: one WebSocket to the room relay (server/). The host's browser runs the
 // game; the guest sends input and draws the host's snapshots.
 export type Role = 'host' | 'guest';
@@ -42,6 +44,9 @@ export class Link {
   private retryT = 0;
   private backoff = 1000;
   private ping = 0;
+  /** when the last ping went out, to time the relay round trip */
+  private pingAt = 0;
+  private pingN = 0;
   private h: LinkEvents = {};
   private wake = () => { if (this.reconnecting && !this.ws && !document.hidden) this.retryNow(); };
 
@@ -70,7 +75,7 @@ export class Link {
       this.ws = ws;
       ws.onmessage = (e) => {
         if (typeof e.data !== 'string') { this.h.bin?.(e.data as ArrayBuffer); return; }
-        if (e.data === 'pong') return;
+        if (e.data === 'pong') { if (this.pingAt) perf.pong(performance.now() - this.pingAt); this.pingAt = 0; return; }
         let m: Msg;
         try { m = JSON.parse(e.data); } catch { return; }
         if (m.t === 'sys') {
@@ -98,12 +103,16 @@ export class Link {
         if (!this.closed) this.reconnect();
       };
       clearInterval(this.ping);
+      // a ping every 3 s times the round trip to the relay (shown in the performance panel);
+      // every 7th one also keeps the saved room fresh
       this.ping = window.setInterval(() => {
         if (ws.readyState !== 1) return;
+        this.pingAt = performance.now();
         ws.send('ping');
+        if (++this.pingN % 7) return;
         const r = savedRoom();
         if (r && r.code === this.code) saveRoom({ ...r, at: Date.now() });
-      }, 20000);
+      }, 3000);
     });
   }
 
