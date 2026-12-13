@@ -110,6 +110,8 @@ class Monitor {
   private bytes = 0;
   private lastSnap = 0;
   inputRtt = 0;
+  /** co-op guest: how far behind the host the jitter buffer plays */
+  jitterDelay = 0;
   chunkMs: number[] = [];
   started = performance.now();
   bootMs = 0;
@@ -267,7 +269,7 @@ class Monitor {
       const g = this.gaps.slice(-30), avg = g.length ? g.reduce((a, b) => a + b, 0) / g.length : 0;
       const sd = g.length ? Math.sqrt(g.reduce((a, b) => a + (b - avg) ** 2, 0) / g.length) : 0;
       rows.push(`联机 ${role === 'host' ? '房主' : '队友'} RTT ${Math.round(this.rtt[this.rtt.length - 1] ?? 0)}ms` +
-        (role === 'guest' ? ` 操作 ${Math.round(this.inputRtt)}ms 快照 ${avg.toFixed(0)}±${sd.toFixed(0)}ms` : ''));
+        (role === 'guest' ? ` 操作 ${Math.round(this.inputRtt)}ms 快照 ${avg.toFixed(0)}±${sd.toFixed(0)}ms 缓冲 ${Math.round(this.jitterDelay)}ms` : ''));
     }
     panel.textContent = rows.join('\n');
   }
@@ -294,7 +296,7 @@ class Monitor {
       load: this.seq === 1 && navT ? [Math.round(navT.responseStart), Math.round(navT.domContentLoadedEventEnd), Math.round(navT.loadEventEnd), Math.round(this.bootMs)] : null,
       set: settings, lvl: this.level, verdict: this.verdict(),
       fps: avg('fps'), step: avg('step'), rnd: avg('rnd'),
-      role: this.roleOf(), rtt: [q(rtt, 0.5), q(rtt, 0.9), q(rtt, 1)], gap: [q(gaps, 0.5), q(gaps, 0.9), q(gaps, 1)], inRtt: Math.round(this.inputRtt),
+      role: this.roleOf(), rtt: [q(rtt, 0.5), q(rtt, 0.9), q(rtt, 1)], gap: [q(gaps, 0.5), q(gaps, 0.9), q(gaps, 1)], inRtt: Math.round(this.inputRtt), buf: Math.round(this.jitterDelay),
       chunk: this.chunkMs.slice(-10).map((x) => Math.round(x)), ex: this.extra(),
       ck: Object.keys(rows[rows.length - 1]?.c ?? {}),
       rows: rows.map((h) => [h.t, h.fps, h.lo, h.sim, h.stg, h.drw, h.rnd, ...Object.values(h.c), h.rtt, h.gap, h.gapMax, h.kbs]),

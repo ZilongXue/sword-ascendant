@@ -139,7 +139,7 @@ interface Patch { by: Hero; x: number; y: number; r: number; life: number; tick:
 
 /** What the host tells the guest every snapshot, besides the sprites. */
 interface SnapHead {
-  ax: number; ay: number; st: GameScene['state']; ack: number; me: number[];
+  ax: number; ay: number; ms?: number; st: GameScene['state']; ack: number; me: number[];
   hud: number[]; boss: [number, string] | null;
   heroes: number[][]; hz: number[][]; tl: number[][]; lab: [number, string][]; ev: unknown[][]; reset: boolean;
   /** 插旗布阵：旗链和阵面 */
@@ -175,6 +175,8 @@ class Pool {
   }
 }
 
+/** fingerprint of the texture table, so host and guest can tell they run the same build */
+const texSig = (keys: string[]) => { let h = 0; for (const c of keys.join('|')) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return `${keys.length}:${(h >>> 0).toString(36)}`; };
 const xpNeed = (l: number) => Math.floor(3 + l * 2.5 + l ** 1.5);
 // ?debug in the URL: no damage taken and 5x spirit, for testing long runs.
 const DEBUG = new URLSearchParams(location.search).has('debug');
@@ -276,6 +278,11 @@ export class GameScene extends Phaser.Scene {
   private gHead: SnapHead | null = null;
   private gSnapAt = 0;
   private gSnapGap = SNAP_MS;
+  /** jitter buffer: queued snapshots, recent arrival-minus-host-clock offsets, playout delay */
+  private gQueue: { snap: ReturnType<typeof decodeSnap<SnapHead>>; due: number }[] = [];
+  private gOff: number[] = [];
+  private gDelay = 0;
+  private gLastMs = 0;
   private gSent: { s: number; x: number; y: number; at: number }[] = [];
   private gSeq = 0;
   private gLastIn = { x: 9, y: 9, at: 0 };
@@ -303,7 +310,7 @@ export class GameScene extends Phaser.Scene {
     this.pool = new Pool(this);
     this.seize = new SeizeSystem(this.seizeCtx());
     this.forms = this.makeFormations();
-    this.texKeys = this.textures.getTextureKeys().sort();
+    this.texKeys = (this.registry.get('texKeys') as string[] | undefined) ?? this.textures.getTextureKeys().filter((k) => !/^terrain-\d+$/.test(k)).sort();
     this.texIdx = new Map(this.texKeys.map((k, i) => [k, i]));
     this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
     this.under = this.add.graphics().setDepth(-1e5);
@@ -461,7 +468,7 @@ export class GameScene extends Phaser.Scene {
     this.bossT = 180;
     this.enemies = []; this.hazards = []; this.bullets = []; this.projs = []; this.patches = []; this.gems = []; this.items = []; this.parts = []; this.nums = []; this.fx = [];
     this.numPool = [];
-    this.evq = []; this.ents = new Map(); this.labels = new Map(); this.gHead = null; this.gSent = []; this.gPred = { x: 0, y: 0, ok: false };
+    this.evq = []; this.ents = new Map(); this.labels = new Map(); this.gHead = null; this.gQueue = []; this.gOff = []; this.gLastMs = 0; this.gSent = []; this.gPred = { x: 0, y: 0, ok: false };
     this.gLotus = []; this.gTele = []; this.bossName = ''; this.mateTag = null;
     this.gForms = { fc: [], fm: [] };
     this.torbs = []; this.shades = []; this.nightT = 0;
@@ -650,7 +657,7 @@ export class GameScene extends Phaser.Scene {
   /** (re)start the guest's screen; snapshots resume once it says it is ready */
   private sendInit(): void {
     this.guestReady = false;
-    this.link?.send({ t: 'init', map: this.map.id, seed: this.seed });
+    this.link?.send({ t: 'init', map: this.map.id, seed: this.seed, tk: texSig(this.texKeys) });
   }
 
   private sendSnap(): void {
@@ -666,7 +673,7 @@ export class GameScene extends Phaser.Scene {
     for (const i of this.pool.live) if (i.visible && Math.abs(i.x - ax) < hw && Math.abs(i.y - ay) < hh) imgs.push(i);
     const boss = this.enemies.find((e) => e.boss && !e.dead);
     const head: SnapHead = {
-      ax, ay, st: this.state, ack: g.seq, me: [this.pool.ids.get(g.img) ?? 0, this.pool.ids.get(g.shadow) ?? 0],
+      ax, ay, ms: Math.round(this.time.now), st: this.state, ack: g.seq, me: [this.pool.ids.get(g.img) ?? 0, this.pool.ids.get(g.shadow) ?? 0],
       hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd, g.down ? 1 : 0, g.idx, Math.round(g.karma.v), g.karma.path, Math.round(g.heat)],
       boss: boss ? [boss.hp / boss.mhp, this.bossName] : null,
       heroes: this.heroes.map((h) => {
@@ -687,7 +694,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   // ---------------------------------------------------------------- co-op: guest side
-  private startGuest(link: Link, init: { map: string; seed?: number }): void {
+  private startGuest(link: Link, init: { map: string; seed?: number; tk?: string }): void {
+    if (init.tk && init.tk !== texSig(this.texKeys)) hud.toast('双方游戏版本不同，画面会错乱：请两人都刷新页面再联机', 8000);
     this.role = 'guest';
     this.link = link;
     this.applyMap(init.map, init.seed);
@@ -794,12 +802,45 @@ export class GameScene extends Phaser.Scene {
     this.scene.restart();
   }
 
+  /**
+   * Snapshots reach a far-away guest in bursts (several at once, then nothing for a while).
+   * Queue them and play them out on the host's own clock, a little behind: the delay follows
+   * how much the arrivals jitter (at most 350 ms), so movement stays smooth instead of
+   * freezing and jumping. The guest's own hero is predicted locally and does not wait.
+   */
   private onSnap(buf: ArrayBuffer): void {
-    const { head, gone, full, moves } = decodeSnap<SnapHead>(buf);
+    const snap = decodeSnap<SnapHead>(buf);
     const now = this.time.now;
     this.gBytes += buf.byteLength;
     perf.snap(buf.byteLength);
-    if (this.gHead) this.gSnapGap = Math.min(200, Math.max(30, this.gSnapGap * 0.8 + (now - this.gSnapAt) * 0.2));
+    const ms = snap.head.ms;
+    if (ms === undefined) { this.applySnap(snap, now, SNAP_MS); return; }
+    if (this.gLastMs && ms < this.gLastMs - 1000) this.gOff = []; // the host restarted its scene
+    // arrival minus host clock: its low point is the fastest trip, the spread above it is jitter
+    this.gOff.push(now - ms);
+    if (this.gOff.length > 60) this.gOff.shift();
+    const sorted = [...this.gOff].sort((a, b) => a - b);
+    const base = sorted[0], jit = sorted[Math.floor(sorted.length * 0.9)] - base;
+    this.gDelay = Math.min(350, Math.max(0, jit + 10));
+    this.gQueue.push({ snap, due: ms + base });
+    perf.jitterDelay = this.gDelay;
+  }
+
+  /** release queued snapshots whose time has come; never let more than a few pile up */
+  private playSnaps(now: number): void {
+    while (this.gQueue.length) {
+      const q = this.gQueue[0];
+      if (now < q.due + this.gDelay && this.gQueue.length <= 6) break;
+      this.gQueue.shift();
+      const ms = q.snap.head.ms ?? 0;
+      const gap = this.gLastMs ? Math.min(200, Math.max(30, ms - this.gLastMs)) : SNAP_MS;
+      this.gLastMs = ms;
+      this.applySnap(q.snap, now, gap);
+    }
+  }
+
+  private applySnap({ head, gone, full, moves }: ReturnType<typeof decodeSnap<SnapHead>>, now: number, gap: number): void {
+    this.gSnapGap = gap;
     this.gSnapAt = now;
     this.gHead = head;
     this.state = head.st;
@@ -808,7 +849,7 @@ export class GameScene extends Phaser.Scene {
     for (const id of gone) { const e = this.ents.get(id); if (e) { this.pool.put(e.img); this.ents.delete(id); } }
     for (const r of full) {
       let e = this.ents.get(r.id);
-      const key = this.texKeys[r.tex];
+      const key = this.texKeys[r.tex] ?? '__MISSING';
       if (!e) {
         e = { img: this.pool.get(key, true).setPosition(r.x, r.y).setRotation(r.rot), fx: r.x, fy: r.y, tx: r.x, ty: r.y, fr: r.rot, tr: r.rot };
         this.ents.set(r.id, e);
@@ -883,7 +924,6 @@ export class GameScene extends Phaser.Scene {
   /** guest frame: send the joystick, predict our own hero, slide everything else toward the last snapshot */
   private guestFrame(dt: number): void {
     const now = this.time.now;
-    const head = this.gHead;
     let inp = { x: 0, y: 0 };
     if (this.state === 'play') inp = readInput();
     const changed = Math.abs(inp.x - this.gLastIn.x) + Math.abs(inp.y - this.gLastIn.y) > 0.05;
@@ -893,7 +933,9 @@ export class GameScene extends Phaser.Scene {
       this.gSent.push({ s, x: inp.x, y: inp.y, at: now });
       this.gLastIn = { x: inp.x, y: inp.y, at: now };
     }
-    if (!head) return;
+    this.playSnaps(now);
+    if (!this.gHead) return;
+    const head = this.gHead;
     const k = Math.min(1, (now - this.gSnapAt) / this.gSnapGap);
     for (const e of this.ents.values()) {
       let dr = e.tr - e.fr;
