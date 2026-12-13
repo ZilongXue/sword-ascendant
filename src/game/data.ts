@@ -13,7 +13,7 @@ export const SCHOOLS: Record<School, SchoolDef> = {
   thunder: { name: '雷法', color: '#b48cff', tiers: ['雷链弹跳 +2', '暴击率 +10%，雷类伤害 +25%', '暴击时引落天雷'] },
   fire: { name: '火法', color: '#ff8a3d', tiers: ['火类范围 +20%', '火类伤害 +30%', '被火烧死的妖怪会爆炸'] },
   body: { name: '体修', color: '#e0b040', tiers: ['最大生命 +20%，每秒回复 0.5', '受到伤害 -3', '受击时震开周围敌人'] },
-  array: { name: '阵符', color: '#6fe0c0', tiers: ['冷却 -10%', '拾取范围 +50%', '冷却再 -15%，范围 +15%'] },
+  array: { name: '阵符', color: '#6fe0c0', tiers: ['冷却 -10%', '拾取范围 +50%，阵法持续 +20%', '冷却再 -15%，范围 +15%'] },
 };
 
 export const SCHOOL_ORDER: School[] = ['sword', 'thunder', 'fire', 'body', 'array'];
@@ -33,8 +33,8 @@ export const DUALS: DualDef[] = [
   { id: 'swordBody', name: '剑体', need: ['sword', 'body'], desc: '金刚拳的冲击波会向四周甩出剑气' },
 ];
 
-export type StatKey = 'dmg' | 'cnt' | 'pierce' | 'cd' | 'r' | 'jumps';
-export const STAT_LABEL: Record<StatKey, string> = { dmg: '伤害', cnt: '数量', pierce: '穿透', cd: '冷却', r: '范围', jumps: '弹跳' };
+export type StatKey = 'dmg' | 'cnt' | 'pierce' | 'cd' | 'r' | 'jumps' | 'dur';
+export const STAT_LABEL: Record<StatKey, string> = { dmg: '伤害', cnt: '数量', pierce: '穿透', cd: '冷却', r: '范围', jumps: '弹跳', dur: '持续' };
 export type Stats = Partial<Record<StatKey, number>> & { spin?: number };
 
 export interface SkillDef {
@@ -74,7 +74,29 @@ export const SKILLS: Record<string, SkillDef> = {
     name: '金刚拳', tags: ['body'], desc: '一拳震出冲击波，击退四周妖怪',
     stats: (l) => ({ dmg: 14 + 5 * (l - 1), r: Math.min(90, 30 + 2 * (l - 1)), cd: Math.max(0.6, 2 * 0.95 ** (l - 1)) }),
   },
+  // 插旗布阵：逻辑在 formation.ts。cnt 是最多同时存在的阵旗数，决定能围多大的圈
+  formationFlag: {
+    name: '阵旗', tags: ['array'], desc: '走过的路上自动插旗，绕一圈回到旧旗旁即成阵：小圈杀阵、中圈困阵、大圈聚灵阵',
+    stats: (l) => ({ dmg: 10 + 3.6 * (l - 1), cnt: Math.min(14, 6 + l), dur: Math.min(16, 8 + 0.8 * (l - 1)) }),
+  },
 };
+
+export const SKILL_MAX = 8;
+export const PASSIVE_MAX = 5;
+
+/** 觉醒：技能满级 + 持有对应心法，可以觉醒成强化版（一次质变，替代无限堆等级） */
+export interface AwakenDef { skill: string; passive: string; name: string; desc: string; mod: (s: Stats) => Stats }
+export const AWAKEN: AwakenDef[] = [
+  { skill: 'flyingSword', passive: 'swordHeart', name: '天罡剑阵', desc: '飞剑 +4，伤害 ×2，环绕范围扩大', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: (s.cnt ?? 2) + 4, r: s.r! * 1.25 }) },
+  { skill: 'swordQi', passive: 'splitLight', name: '剑气纵横', desc: '剑气 +2 道，穿透 +4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 2, pierce: s.pierce! + 4 }) },
+  { skill: 'palmThunder', passive: 'thunderRoot', name: '九霄神雷', desc: '雷链多跳 5 次，伤害 ×2.2', mod: (s) => ({ ...s, dmg: s.dmg! * 2.2, jumps: s.jumps! + 5 }) },
+  { skill: 'thunderTalisman', passive: 'cycle', name: '五雷正法', desc: '每次多引 2 道天雷，范围 ×1.4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 2, r: s.r! * 1.4 }) },
+  { skill: 'samadhiFire', passive: 'fireHeart', name: '焚天真火', desc: '火球 +2，爆炸范围 ×1.4，伤害 ×2', mod: (s) => ({ ...s, dmg: s.dmg! * 2, cnt: s.cnt! + 2, r: s.r! * 1.4 }) },
+  { skill: 'fireLotus', passive: 'gatherQi', name: '业火红莲', desc: '火莲范围 ×1.4，灼烧伤害 ×2.5', mod: (s) => ({ ...s, dmg: s.dmg! * 2.5, r: s.r! * 1.4 }) },
+  { skill: 'formationFlag', passive: 'turtle', name: '周天星斗大阵', desc: '每个阵同时是杀阵、困阵和聚灵阵，持续 ×1.3', mod: (s) => ({ ...s, dur: s.dur! * 1.3 }) },
+  { skill: 'vajraFist', passive: 'immortalBody', name: '金刚法相', desc: '冲击波范围 ×1.5，伤害 ×2.2，冷却减半', mod: (s) => ({ ...s, dmg: s.dmg! * 2.2, r: s.r! * 1.5, cd: s.cd! * 0.5 }) },
+];
+export const awakenOf = (skill: string) => AWAKEN.find((a) => a.skill === skill);
 
 export interface PassiveDef {
   name: string;

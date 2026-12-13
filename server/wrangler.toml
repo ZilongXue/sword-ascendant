@@ -1,6 +1,18 @@
 name = "sword-ascendant-coop"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
+# workers.dev is blocked in mainland China; players use the hizilo.com names below.
+workers_dev = true
+routes = [
+  { pattern = "coop.hizilo.com", custom_domain = true },
+  { pattern = "game.hizilo.com", custom_domain = true },
+]
+
+# The game itself (vite build with VITE_BASE=/) is served from the same Worker.
+# Requests that match a file are answered from ../dist; everything else (/room/*) reaches the Worker.
+[assets]
+directory = "../dist"
+binding = "ASSETS"
 
 [[durable_objects.bindings]]
 name = "ROOM"

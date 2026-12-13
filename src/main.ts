@@ -1,3 +1,4 @@
+import { moveOrImport } from './move';
 import Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
 import './style.css';
@@ -20,7 +21,10 @@ muteBtn.onpointerdown = (e) => {
   muteBtn.classList.toggle('muted', isMuted());
 };
 
-new Phaser.Game({
+// on the old github.io address this navigates away; the game below never gets to run there
+moveOrImport();
+
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#9cd08a',
@@ -29,5 +33,26 @@ new Phaser.Game({
   fps: { target: 60 },
   scene: [BootScene, GameScene],
 });
+
+// Phaser's RESIZE mode can miss a rotation: when the parent changes size while a refresh is
+// running, it records the new parent size but keeps the old game size, so a phone that opens
+// in landscape can stay stuck at the portrait size (half the screen) until it is rotated again.
+// Compare the canvas with its container after every viewport change, and refresh if they differ.
+const host = document.getElementById('game')!;
+const fitGame = () => {
+  const r = host.getBoundingClientRect();
+  const g = game.scale.gameSize;
+  if (r.width > 0 && r.height > 0 && (Math.round(r.width) !== Math.round(g.width) || Math.round(r.height) !== Math.round(g.height))) {
+    game.scale.getParentBounds();
+    game.scale.refresh();
+  }
+};
+const settle = () => { for (const ms of [50, 250, 600, 1200]) setTimeout(fitGame, ms); };
+addEventListener('resize', settle);
+addEventListener('orientationchange', settle);
+screen.orientation?.addEventListener('change', settle);
+window.visualViewport?.addEventListener('resize', settle);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) settle(); });
+setInterval(fitGame, 1000);
 
 if (import.meta.env.PROD) registerSW({ immediate: true });
