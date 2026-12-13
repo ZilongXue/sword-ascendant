@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <meta name="theme-color" content="#0e1220" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>Sword Ascendant 御剑登仙</title>
+</head>
+<body>
+  <div id="game"></div>
+
+  <div id="hud" hidden>
+    <div id="xp"><div id="xpf"></div></div>
+    <div id="top">
+      <div class="col">
+        <div id="realm">练气 1 层</div>
+        <div id="hpbar"><div id="hpf"></div><span id="hpt"></span></div>
+      </div>
+      <div id="time">00:00</div>
+      <div class="col right">
+        <div id="kills">斩妖 0</div>
+        <div class="btns"><button id="btn-mute" aria-label="静音">音</button><button id="btn-pause" aria-label="暂停">停</button></div>
+      </div>
+    </div>
+    <div id="boss" hidden><div id="bossn">血魔老祖</div><div id="bossbar"><div id="bossf"></div></div></div>
+    <div id="inv"></div>
+    <button id="ult" aria-label="释放神通"><span>神通</span><i id="ultf"></i></button>
+  </div>
+
+  <div id="joy"><div id="knob"></div></div>
+  <div id="banner"></div>
+  <div id="toast"></div>
+
+  <div class="ov" id="ov-start">
+    <div class="box">
+      <h1>御剑登仙</h1>
+      <p class="en">SWORD ASCENDANT</p>
+      <p class="sub">妖魔破封，下山斩妖。拾取灵气升级，自由拼出你的修仙流派，看你能飞升到第几重天。</p>
+      <div class="ctrl">
+        <div><b>手机</b>按住屏幕任意处拖动走位，招式自动释放</div>
+        <div><b>电脑</b>WASD 或方向键移动，空格放神通，Esc 暂停</div>
+      </div>
+      <p id="best" class="best"></p>
+      <button id="btn-start" class="big">开始修行</button>
+    </div>
+  </div>
+
+  <div class="ov" id="ov-level">
+    <div class="box wide">
+      <h2 id="lv-title">境界提升</h2>
+      <div id="res" class="res"></div>
+      <div id="cards" class="cards"></div>
+      <div class="row"><button id="btn-reroll">重修（3）</button></div>
+    </div>
+  </div>
+
+  <div class="ov" id="ov-pause">
+    <div class="box wide">
+      <h2>调息中</h2>
+      <div id="pause-build"></div>
+      <div class="row"><button id="btn-resume" class="big">继续</button><button id="btn-quit">重新开始</button></div>
+    </div>
+  </div>
+
+  <div class="ov" id="ov-over">
+    <div class="box">
+      <h2 id="over-title">身死道消</h2>
+      <div id="over-stats" class="stats"></div>
+      <div class="row"><button id="btn-again" class="big">再入轮回</button></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

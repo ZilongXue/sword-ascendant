@@ -1,0 +1,1062 @@
+import Phaser from 'phaser';
+import { SPRITES, size } from './art';
+import {
+  DUALS, ENEMIES, PASSIVES, SCHOOLS, SCHOOL_ORDER, SKILLS, STAT_LABEL, TIER_AT,
+  majorRealm, realmName, type EnemyDef, type School, type StatKey, type Stats,
+} from './data';
+import { hud, type BuildItem, type CardOption } from '../ui/hud';
+import { sfx } from './sfx';
+import { onKey, readInput, clearInput } from './input';
+
+const TAU = Math.PI * 2;
+const R = Math.random;
+const MAX_ENEMIES = 420;
+const MAX_SKILLS = 6;
+const MAX_PASSIVES = 6;
+const BEST_KEY = 'sword-ascendant-best';
+
+type Img = Phaser.GameObjects.Image;
+type Tiers = Record<School, number>;
+
+interface Src { tags: School[]; x: number; y: number; kb?: number; noProc?: boolean }
+
+interface Enemy {
+  def: EnemyDef; img: Img; x: number; y: number; hp: number; mhp: number; spd: number; dmg: number; xp: number;
+  r: number; hh: number; kx: number; ky: number; flash: number; tinted: boolean; dead: boolean; elite: boolean; boss: boolean;
+  ph: number; an: number; orbitCd: number; st: number; stT: number; cdx: number; cdy: number; scale: number;
+}
+interface Proj {
+  kind: 'qi' | 'fire'; img: Img; x: number; y: number; vx: number; vy: number; life: number; dmg: number;
+  pierce: number; hit: Set<Enemy>; tags: School[]; tx: number; ty: number; r: number; noProc?: boolean;
+}
+interface Gem { img: Img; x: number; y: number; v: number; pull: boolean; sp: number; dead?: boolean }
+interface Item { kind: 'chest' | 'pill' | 'orb'; img: Img; x: number; y: number; big: boolean; dead?: boolean }
+interface Part { img: Img; x: number; y: number; vx: number; vy: number; life: number; ml: number }
+interface Num { t: Phaser.GameObjects.BitmapText; x: number; y: number; life: number }
+interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
+interface SkillRt { id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number }
+
+class Pool {
+  private free: Img[] = [];
+  constructor(private scene: Phaser.Scene) {}
+  get(tex: string): Img {
+    const i = this.free.pop() ?? this.scene.add.image(0, 0, tex);
+    return i.setTexture(tex).setVisible(true).setActive(true).setAlpha(1).setScale(1).setRotation(0).clearTint().setFlipX(false);
+  }
+  put(i: Img): void {
+    i.setVisible(false).setActive(false);
+    this.free.push(i);
+  }
+}
+
+const xpNeed = (l: number) => Math.floor(3 + l * 2.5 + l ** 1.5);
+// ?debug in the URL: no damage taken and 5x spirit, for testing long runs.
+const DEBUG = new URLSearchParams(location.search).has('debug');
+const fmtNum = (n: number) => (n < 10000 ? String(n) : n < 1e6 ? (n / 1e3).toFixed(n < 1e5 ? 1 : 0) + 'K' : (n / 1e6).toFixed(1) + 'M');
+const hex = (c: string) => parseInt(c.slice(1), 16);
+
+export class GameScene extends Phaser.Scene {
+  private state: 'ready' | 'play' | 'menu' | 'pause' | 'over' = 'ready';
+  private pool!: Pool;
+  private numPool: Phaser.GameObjects.BitmapText[] = [];
+  private bg!: Phaser.GameObjects.TileSprite;
+  private under!: Phaser.GameObjects.Graphics;
+  private over!: Phaser.GameObjects.Graphics;
+
+  private p = { x: 0, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, level: 1, xp: 0, next: xpNeed(1) };
+  private pImg!: Img;
+  private pShadow!: Img;
+  private t = 0;
+  private stop = 0;
+  private kills = 0;
+  private ult = 0;
+  private ultUses = 0;
+  private pending = 0;
+  private rerolls = 3;
+  private insight = 0;
+  private spawnAcc = 0;
+  private eliteT = 60;
+  private bossT = 300;
+  private bosses = 0;
+  private swordStormT = 6;
+
+  private enemies: Enemy[] = [];
+  private projs: Proj[] = [];
+  private gems: Gem[] = [];
+  private items: Item[] = [];
+  private parts: Part[] = [];
+  private nums: Num[] = [];
+  private fx: Fx[] = [];
+  private skills: SkillRt[] = [];
+  private passives = new Map<string, number>();
+  private grid = new Map<number, Enemy[]>();
+
+  private S = {
+    might: 1, crit: 0.05, critM: 1.8, area: 1, spd: 1, mag: 1, xpMul: 1, cd: 1, multi: 0, armor: 0, regen: 0,
+    fireArea: 1, school: { sword: 1, thunder: 1, fire: 1, body: 1, array: 1 } as Record<School, number>,
+  };
+  private counts: Record<School, number> = { sword: 0, thunder: 0, fire: 0, body: 0, array: 0 };
+  private tier: Tiers = { sword: 0, thunder: 0, fire: 0, body: 0, array: 0 };
+  private duals = new Set<string>();
+
+  constructor() {
+    super('game');
+  }
+
+  // ---------------------------------------------------------------- setup
+  create(): void {
+    this.resetState();
+    this.pool = new Pool(this);
+    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile').setOrigin(0).setDepth(-1e6);
+    this.under = this.add.graphics().setDepth(-1e5);
+    this.over = this.add.graphics().setDepth(1e6);
+    this.pShadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4);
+    this.pImg = this.add.image(0, 0, 'hero0');
+    this.cameras.main.startFollow(this.pImg, true, 1, 1);
+    this.fitCamera();
+    this.scale.on('resize', this.fitCamera, this);
+    this.events.once('shutdown', () => this.scale.off('resize', this.fitCamera, this));
+
+    onKey('pause', () => this.togglePause());
+    onKey('ult', () => this.castUlt());
+    document.getElementById('btn-pause')!.onclick = () => this.togglePause();
+    document.getElementById('ult')!.onclick = () => this.castUlt();
+    document.onvisibilitychange = () => { if (document.hidden && this.state === 'play') this.togglePause(); };
+
+    this.addSkill('swordQi');
+    this.recalc(true);
+
+    if (this.registry.get('autostart')) this.begin();
+    else hud.showStart(this.bestText(), () => this.begin());
+  }
+
+  private resetState(): void {
+    this.state = 'ready';
+    this.p = { x: 0, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, level: 1, xp: 0, next: xpNeed(1) };
+    this.t = this.stop = this.kills = this.ult = this.ultUses = this.pending = this.insight = this.spawnAcc = this.bosses = 0;
+    this.rerolls = 3;
+    this.eliteT = 60;
+    this.bossT = 300;
+    this.swordStormT = 6;
+    this.enemies = []; this.projs = []; this.gems = []; this.items = []; this.parts = []; this.nums = []; this.fx = [];
+    this.skills = []; this.passives = new Map(); this.numPool = []; this.duals = new Set();
+  }
+
+  private begin(): void {
+    if (DEBUG) {
+      this.t = Number(new URLSearchParams(location.search).get('t') || 0);
+      this.bossT = 300 - (this.t % 300);
+    }
+    this.state = 'play';
+    clearInput();
+    hud.show(true);
+    hud.boss(false);
+    this.refreshInventory();
+  }
+
+  private fitCamera(): void {
+    const cam = this.cameras.main;
+    const w = this.scale.width, h = this.scale.height;
+    cam.setSize(w, h);
+    cam.setZoom(Math.max(1, Math.round(Math.min(w, h) / 210)));
+  }
+
+  private bestText(): string {
+    try {
+      const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null');
+      if (b) return `最佳记录：${this.fmtTime(b.time)}，${b.realm}，斩妖 ${b.kills}`;
+    } catch { /* storage unavailable */ }
+    return '';
+  }
+
+  private fmtTime(t: number): string {
+    t = Math.floor(t);
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  }
+
+  // ---------------------------------------------------------------- main loop
+  update(_time: number, delta: number): void {
+    const dt = Math.min(delta / 1000, 1 / 30);
+    const v = this.cameras.main.worldView;
+    const bx = Math.floor(v.x) - 32, by = Math.floor(v.y) - 32;
+    this.bg.setPosition(bx, by).setSize(Math.ceil(v.width) + 64, Math.ceil(v.height) + 64);
+    this.bg.tilePositionX = bx;
+    this.bg.tilePositionY = by;
+
+    if (this.state === 'play') {
+      if (this.stop > 0) this.stop -= dt;
+      else this.sim(dt);
+      hud.update({ hp: this.p.hp, mhp: this.p.mhp, xp: this.p.xp, next: this.p.next, realm: realmName(this.p.level), time: this.t, kills: this.kills, ult: this.ult / this.ultNeed() });
+      if (this.pending > 0 && this.state === 'play') this.openLevelUp();
+    }
+    this.draw(this.state === 'play' && this.stop <= 0 ? dt : 0);
+  }
+
+  private sim(dt: number): void {
+    this.t += dt;
+    const p = this.p;
+    const inp = readInput();
+    const sp = 70 * this.S.spd;
+    p.x += inp.x * sp * dt;
+    p.y += inp.y * sp * dt;
+    if (inp.x || inp.y) {
+      p.dx = inp.x; p.dy = inp.y;
+      p.anim += dt * 8;
+      if (Math.abs(inp.x) > 0.1) p.face = inp.x < 0 ? -1 : 1;
+    }
+    p.inv -= dt;
+    p.hp = Math.min(p.mhp, p.hp + this.S.regen * dt);
+    this.pImg.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y);
+    this.pImg.setAlpha(p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
+    this.pShadow.setPosition(Math.round(p.x), Math.round(p.y) + 8);
+
+    this.spawner(dt);
+    this.buildGrid();
+    this.updateEnemies(dt);
+    this.updateSkills(dt);
+    this.updateProjs(dt);
+    this.updatePickups(dt);
+    this.cleanup();
+  }
+
+  // ---------------------------------------------------------------- spawning
+  private hpMul(): number { return 1 + this.t / 50 + (this.t / 170) ** 2; }
+
+  private spawner(dt: number): void {
+    const t = this.t;
+    const target = Math.min(MAX_ENEMIES, 10 + t * 0.6);
+    this.spawnAcc += dt * Math.min(45, 1.2 + t / 12);
+    while (this.spawnAcc >= 1) {
+      this.spawnAcc--;
+      if (this.enemies.length < target) this.spawn(this.pickType());
+    }
+    this.eliteT -= dt;
+    if (this.eliteT <= 0) { this.eliteT = 70; this.spawn(this.pickType(), 1); }
+    this.bossT -= dt;
+    if (this.bossT <= 0) {
+      this.bossT = 300;
+      this.spawn('boss', 2);
+      hud.banner('血魔老祖 破封而出', '#ff4d5e', 2600);
+      sfx('boss');
+      this.cameras.main.shake(400, 0.01);
+    }
+    // swarm ring every 50s
+    if (Math.floor((t - dt) / 50) !== Math.floor(t / 50) && t > 20) {
+      const n = Math.min(60, 18 + Math.floor(t / 15));
+      const type = this.pickType();
+      for (let i = 0; i < n; i++) this.spawn(type, 0, (i / n) * TAU);
+    }
+  }
+
+  private pickType(): string {
+    const list = Object.entries(ENEMIES).filter(([, d]) => d.weight > 0 && this.t >= d.from);
+    let sum = list.reduce((s, [, d]) => s + d.weight, 0) * R();
+    for (const [k, d] of list) if ((sum -= d.weight) <= 0) return k;
+    return 'wolf';
+  }
+
+  private spawn(key: string, kind = 0, ang = R() * TAU): Enemy {
+    const d = ENEMIES[key];
+    const v = this.cameras.main.worldView;
+    const dist = Math.hypot(v.width, v.height) / 2 + 14 + R() * 16;
+    const elite = kind === 1, boss = kind === 2;
+    if (boss) this.bosses++;
+    const hm = this.hpMul() * (elite ? 14 : boss ? 1 + (this.bosses - 1) * 0.6 : 1);
+    const scale = elite ? 1.7 : 1;
+    const img = this.pool.get(d.sprite + '0').setScale(scale);
+    if (elite) img.setTint(0xffe0a0);
+    const sz = size(SPRITES[d.sprite][0]);
+    const e: Enemy = {
+      def: d, img, x: this.p.x + Math.cos(ang) * dist, y: this.p.y + Math.sin(ang) * dist,
+      hp: d.hp * hm, mhp: d.hp * hm, spd: d.spd * (1 + Math.min(0.45, this.t / 1300)) * (0.9 + R() * 0.2) * (elite ? 0.9 : 1),
+      dmg: d.dmg * (1 + this.t / 240) * (elite ? 1.8 : 1), xp: d.xp * (elite ? 12 : 1), r: d.r * scale, hh: (sz.h * scale) / 2,
+      kx: 0, ky: 0, flash: 0, tinted: elite, dead: false, elite, boss, ph: R() * TAU, an: R() * 2, orbitCd: 0,
+      st: 0, stT: 3, cdx: 0, cdy: 0, scale,
+    };
+    this.enemies.push(e);
+    return e;
+  }
+
+  // ---------------------------------------------------------------- enemies
+  private key(cx: number, cy: number): number { return (cx + 32768) * 65536 + (cy + 32768); }
+
+  private buildGrid(): void {
+    this.grid.clear();
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const k = this.key(Math.floor(e.x / 24), Math.floor(e.y / 24));
+      let a = this.grid.get(k);
+      if (!a) this.grid.set(k, (a = []));
+      a.push(e);
+    }
+  }
+
+  private query(x: number, y: number, r: number, cb: (e: Enemy) => void): void {
+    const m = r + 12;
+    const x0 = Math.floor((x - m) / 24), x1 = Math.floor((x + m) / 24), y0 = Math.floor((y - m) / 24), y1 = Math.floor((y + m) / 24);
+    for (let cx = x0; cx <= x1; cx++)
+      for (let cy = y0; cy <= y1; cy++) {
+        const a = this.grid.get(this.key(cx, cy));
+        if (!a) continue;
+        for (const e of a) {
+          if (e.dead) continue;
+          const dx = e.x - x, dy = e.y - y, rr = r + e.r;
+          if (dx * dx + dy * dy <= rr * rr) cb(e);
+        }
+      }
+  }
+
+  private nearest(x: number, y: number, maxR: number, skip?: Set<Enemy>): Enemy | null {
+    let best: Enemy | null = null, bd = maxR * maxR;
+    for (const e of this.enemies) {
+      if (e.dead || skip?.has(e)) continue;
+      const d = (e.x - x) ** 2 + (e.y - y) ** 2;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  private randomVisible(): Enemy | null {
+    const v = this.cameras.main.worldView;
+    for (let i = 0; i < 16 && this.enemies.length; i++) {
+      const e = this.enemies[(R() * this.enemies.length) | 0];
+      if (!e.dead && v.contains(e.x, e.y)) return e;
+    }
+    return this.nearest(this.p.x, this.p.y, 200);
+  }
+
+  private updateEnemies(dt: number): void {
+    const p = this.p;
+    const v = this.cameras.main.worldView;
+    const far = Math.hypot(v.width, v.height) * 0.85;
+    const dec = Math.exp(-dt * 9);
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const dx = p.x - e.x, dy = p.y - e.y, l = Math.hypot(dx, dy) || 1;
+      let vx = (dx / l) * e.spd, vy = (dy / l) * e.spd;
+      if (e.def.wobble) {
+        e.ph += dt * 6;
+        const w = Math.sin(e.ph) * 22;
+        vx += (-dy / l) * w;
+        vy += (dx / l) * w;
+      }
+      if (e.boss) {
+        e.stT -= dt;
+        if (e.st === 0 && e.stT <= 0) { e.st = 1; e.stT = 0.7; }
+        else if (e.st === 1) {
+          vx = vy = 0;
+          if (e.stT <= 0) { e.st = 2; e.stT = 0.55; e.cdx = dx / l; e.cdy = dy / l; sfx('dash'); this.cameras.main.shake(150, 0.004); }
+        } else if (e.st === 2) {
+          vx = e.cdx * 200; vy = e.cdy * 200;
+          if (e.stT <= 0) { e.st = 0; e.stT = 2.5 + R() * 2; }
+        }
+      }
+      e.x += (vx + e.kx) * dt;
+      e.y += (vy + e.ky) * dt;
+      e.kx *= dec;
+      e.ky *= dec;
+      e.flash -= dt;
+      e.orbitCd -= dt;
+      e.an += dt * (e.spd / 10);
+      if (l > far && !e.boss) {
+        e.x = p.x + (dx / l) * far * 0.9;
+        e.y = p.y + (dy / l) * far * 0.9;
+      }
+      if (l < e.r + 5) this.hurtPlayer(e.dmg);
+
+      const flash = e.flash > 0 || (e.boss && e.st === 1 && Math.floor(this.t * 16) % 2 === 0);
+      if (flash) { e.img.setTintFill(0xffffff); e.tinted = true; }
+      else if (e.tinted) { if (e.elite) e.img.setTint(0xffe0a0); else e.img.clearTint(); e.tinted = e.elite; }
+      e.img.setTexture(e.def.sprite + (Math.floor(e.an) % 2)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.y);
+    }
+    // separation inside each grid cell
+    for (const a of this.grid.values()) {
+      const n = Math.min(a.length, 14);
+      for (let i = 0; i < n; i++)
+        for (let j = i + 1; j < n; j++) {
+          const A = a[i], B = a[j];
+          let dx = B.x - A.x, dy = B.y - A.y;
+          const d2 = dx * dx + dy * dy, rr = A.r + B.r;
+          if (d2 < rr * rr && d2 > 0.01) {
+            const d = Math.sqrt(d2), o = ((rr - d) / d) * 0.25;
+            dx *= o; dy *= o;
+            if (!A.boss) { A.x -= dx; A.y -= dy; }
+            if (!B.boss) { B.x += dx; B.y += dy; }
+          }
+        }
+    }
+    const boss = this.enemies.find((e) => e.boss && !e.dead);
+    hud.boss(!!boss, boss ? boss.hp / boss.mhp : 0, boss ? boss.def.name : '');
+  }
+
+  // ---------------------------------------------------------------- damage
+  private hurt(e: Enemy, base: number, src: Src): void {
+    if (e.dead) return;
+    const S = this.S;
+    let m = S.might;
+    for (const t of src.tags) m *= S.school[t];
+    const crit = R() < S.crit;
+    const d = Math.max(1, Math.round(base * m * (0.9 + R() * 0.2) * (crit ? S.critM : 1)));
+    e.hp -= d;
+    e.flash = 0.08;
+    if (!e.boss && src.kb) {
+      const dx = e.x - src.x, dy = e.y - src.y, l = Math.hypot(dx, dy) || 1, f = (src.kb * 60) / (e.elite ? 3 : 1);
+      e.kx += (dx / l) * f;
+      e.ky += (dy / l) * f;
+    }
+    this.number(e.x + (R() - 0.5) * 6, e.y - e.hh - 2, d, crit ? 0xffe14a : 0xffffff, crit);
+    sfx(crit ? 'crit' : 'hit');
+    if (!src.noProc) {
+      if (crit && this.tier.thunder >= 3) this.strike(e.x, e.y, 14, base * 0.6);
+      else if (src.tags.includes('sword') && this.duals.has('thunderSword') && R() < 0.15) this.strike(e.x, e.y, 12, base * 0.8);
+    }
+    if (e.hp <= 0) this.kill(e, src);
+  }
+
+  private kill(e: Enemy, src: Src): void {
+    e.dead = true;
+    this.kills++;
+    this.ult = Math.min(this.ultNeed(), this.ult + (e.boss ? 40 : e.elite ? 8 : 1));
+    this.burst(e.x, e.y, hex(e.def.color), e.boss ? 60 : e.elite ? 24 : 7, e.boss ? 120 : 60);
+    sfx('die');
+    const v = e.xp * (1 + this.t / 300);
+    this.dropGem(e.x, e.y, v);
+    if (e.elite || e.boss) this.dropItem('chest', e.x, e.y, e.boss);
+    else if (R() < 0.008) this.dropItem('pill', e.x, e.y);
+    else if (R() < 0.0025) this.dropItem('orb', e.x, e.y);
+    if (this.tier.fire >= 3 && src.tags.includes('fire') && !src.noProc) this.explode(e.x, e.y, 18, 8 + 2 * this.p.level, true);
+    if (e.boss) {
+      this.stop = 0.25;
+      this.cameras.main.shake(500, 0.015);
+      this.cameras.main.flash(300, 255, 220, 160);
+      hud.banner('斩杀 血魔老祖', '#f0c060');
+      sfx('realm');
+    } else if (e.elite) {
+      this.stop = 0.06;
+      this.cameras.main.shake(150, 0.006);
+    }
+  }
+
+  private hurtPlayer(dmg: number): void {
+    const p = this.p;
+    if (p.inv > 0 || this.state !== 'play' || DEBUG) return;
+    const d = Math.max(1, Math.round(dmg - this.S.armor));
+    p.hp -= d;
+    p.inv = 0.6;
+    this.stop = 0.05;
+    this.cameras.main.shake(140, 0.008);
+    sfx('hurt');
+    this.number(p.x, p.y - 12, d, 0xff4d5e, false);
+    this.burst(p.x, p.y, 0xff4d5e, 8, 50);
+    if (this.tier.body >= 3) this.shockwave(p.x, p.y, 40, 10 + 3 * p.level, 3, ['body'], true);
+    if (p.hp <= 0) this.gameOver();
+  }
+
+  // ---------------------------------------------------------------- effects that deal damage
+  private strike(x: number, y: number, r: number, dmg: number): void {
+    const pts: number[][] = [];
+    let cx = x + (R() - 0.5) * 10;
+    for (let yy = y - 90; yy < y; yy += 10) { pts.push([cx, yy]); cx += (R() - 0.5) * 10; }
+    pts.push([x, y]);
+    this.fx.push({ kind: 'strike', x, y, r, life: 0.2, ml: 0.2, color: 0xc8b0ff, pts });
+    this.query(x, y, r, (e) => this.hurt(e, dmg, { tags: ['thunder'], x, y, kb: 0.6, noProc: true }));
+    this.burst(x, y, 0xe0d0ff, 6, 60);
+    sfx('strike');
+  }
+
+  private explode(x: number, y: number, r: number, dmg: number, noProc = false): void {
+    this.fx.push({ kind: 'boom', x, y, r, life: 0.3, ml: 0.3, color: 0xff8a3d });
+    this.query(x, y, r, (e) => this.hurt(e, dmg, { tags: ['fire'], x, y, kb: 2, noProc }));
+    this.burst(x, y, 0xff8a3d, 14, 90);
+    this.burst(x, y, 0xfff0a0, 6, 50);
+    this.cameras.main.shake(90, 0.003);
+    sfx('boom');
+    if (this.duals.has('thunderFire') && !noProc) {
+      const first = this.nearest(x, y, r + 30);
+      if (first) this.chain(first, x, y, 3, dmg * 0.4, true);
+    }
+  }
+
+  private chain(first: Enemy, x: number, y: number, jumps: number, dmg: number, noProc = false): void {
+    const hit = new Set<Enemy>();
+    const pts: number[][] = [[x, y]];
+    let cur: Enemy | null = first;
+    for (let i = 0; i <= jumps && cur; i++) {
+      hit.add(cur);
+      pts.push([cur.x, cur.y]);
+      this.hurt(cur, dmg, { tags: ['thunder'], x: cur.x, y: cur.y, kb: 0.3, noProc });
+      const c: Enemy = cur;
+      cur = null;
+      let bd = 60 * 60;
+      this.query(c.x, c.y, 60, (e) => {
+        if (hit.has(e)) return;
+        const d = (e.x - c.x) ** 2 + (e.y - c.y) ** 2;
+        if (d < bd) { bd = d; cur = e; }
+      });
+    }
+    this.fx.push({ kind: 'bolt', x, y, r: 0, life: 0.16, ml: 0.16, color: 0xb48cff, pts });
+    sfx('zap');
+  }
+
+  private shockwave(x: number, y: number, r: number, dmg: number, kb: number, tags: School[], noProc = false): void {
+    this.fx.push({ kind: 'ring', x, y, r, life: 0.3, ml: 0.3, color: 0xf0d080 });
+    this.query(x, y, r, (e) => this.hurt(e, dmg, { tags, x, y, kb, noProc }));
+  }
+
+  private fireQi(x: number, y: number, ang: number, dmg: number, pierce: number, noProc = false): void {
+    const img = this.pool.get('qi0').setRotation(ang);
+    this.projs.push({ kind: 'qi', img, x, y, vx: Math.cos(ang) * 230, vy: Math.sin(ang) * 230, life: 0.9, dmg, pierce, hit: new Set(), tags: ['sword'], tx: 0, ty: 0, r: 4, noProc });
+  }
+
+  // ---------------------------------------------------------------- skills
+  private skillStats(id: string, l: number): Stats { return SKILLS[id].stats(l); }
+
+  private addSkill(id: string): void {
+    this.skills.push({ id, l: 1, cd: 0.3, a: 0, orbs: [], tick: 0 });
+  }
+
+  private updateSkills(dt: number): void {
+    const p = this.p, S = this.S, T = this.tier;
+    for (const w of this.skills) {
+      const st = this.skillStats(w.id, w.l);
+      w.cd -= dt;
+      switch (w.id) {
+        case 'flyingSword': {
+          const n = Math.min(16, (st.cnt ?? 2) + S.multi + (T.sword >= 1 ? 1 : 0));
+          while (w.orbs.length < n) w.orbs.push(this.pool.get('sword0'));
+          while (w.orbs.length > n) this.pool.put(w.orbs.pop()!);
+          w.a += dt * (st.spin ?? 3);
+          const r = (st.r ?? 26) * S.area;
+          w.orbs.forEach((img, i) => {
+            const ang = w.a + (i * TAU) / n;
+            const x = p.x + Math.cos(ang) * r, y = p.y + Math.sin(ang) * r * 0.8;
+            img.setPosition(Math.round(x), Math.round(y)).setRotation(ang + Math.PI).setDepth(y);
+            this.query(x, y, 4, (e) => {
+              if (e.orbitCd > 0) return;
+              e.orbitCd = 0.3;
+              this.hurt(e, st.dmg!, { tags: ['sword'], x: p.x, y: p.y, kb: 1 });
+            });
+          });
+          break;
+        }
+        case 'swordQi': {
+          if (w.cd > 0) break;
+          const tg = this.nearest(p.x, p.y, 170);
+          if (!tg) break;
+          w.cd = st.cd! * S.cd;
+          const n = Math.min(20, st.cnt! + S.multi + (T.sword >= 1 ? 1 : 0));
+          const a0 = Math.atan2(tg.y - p.y, tg.x - p.x);
+          for (let i = 0; i < n; i++) this.fireQi(p.x, p.y, a0 + (i - (n - 1) / 2) * 0.16, st.dmg!, st.pierce!);
+          sfx('qi');
+          break;
+        }
+        case 'palmThunder': {
+          if (w.cd > 0) break;
+          const tg = this.nearest(p.x, p.y, 140);
+          if (!tg) break;
+          w.cd = st.cd! * S.cd;
+          this.chain(tg, p.x, p.y - 4, st.jumps! + (T.thunder >= 1 ? 2 : 0), st.dmg!);
+          break;
+        }
+        case 'thunderTalisman': {
+          if (w.cd > 0) break;
+          w.cd = st.cd! * S.cd;
+          const n = st.cnt! + Math.floor(S.multi / 2);
+          for (let i = 0; i < n; i++) {
+            const tg = this.randomVisible();
+            if (tg) this.time.delayedCall(i * 90, () => this.strike(tg.x, tg.y, st.r! * S.area, st.dmg!));
+          }
+          break;
+        }
+        case 'samadhiFire': {
+          if (w.cd > 0) break;
+          w.cd = st.cd! * S.cd;
+          const n = st.cnt! + Math.floor(S.multi / 2);
+          for (let i = 0; i < n; i++) {
+            const tg = this.randomVisible();
+            const tx = tg ? tg.x : p.x + (R() - 0.5) * 120, ty = tg ? tg.y : p.y + (R() - 0.5) * 80;
+            const a = Math.atan2(ty - p.y, tx - p.x);
+            const img = this.pool.get('fireball0');
+            this.projs.push({ kind: 'fire', img, x: p.x, y: p.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, life: 3, dmg: st.dmg!, pierce: 0, hit: new Set(), tags: ['fire'], tx, ty, r: st.r! * S.area * S.fireArea });
+          }
+          break;
+        }
+        case 'fireLotus': {
+          w.tick -= dt;
+          w.a += dt;
+          if (w.tick > 0) break;
+          w.tick = 0.45;
+          const r = st.r! * S.area * S.fireArea;
+          this.query(p.x, p.y, r, (e) => this.hurt(e, st.dmg!, { tags: ['fire'], x: p.x, y: p.y, kb: 0.2 }));
+          break;
+        }
+        case 'vajraFist': {
+          if (w.cd > 0) break;
+          if (!this.nearest(p.x, p.y, st.r! * S.area + 10)) break;
+          w.cd = st.cd! * S.cd;
+          this.shockwave(p.x, p.y, st.r! * S.area, st.dmg!, 2.6, ['body']);
+          this.cameras.main.shake(80, 0.004);
+          sfx('boom');
+          if (this.duals.has('swordBody')) for (let i = 0; i < 8; i++) this.fireQi(p.x, p.y, (i * TAU) / 8, st.dmg! * 0.6, 3, true);
+          break;
+        }
+      }
+    }
+    if (T.sword >= 3) {
+      this.swordStormT -= dt;
+      if (this.swordStormT <= 0) {
+        this.swordStormT = 6;
+        for (let i = 0; i < 24; i++) this.fireQi(p.x, p.y, (i * TAU) / 24, 12 + 2.5 * p.level, 4, true);
+        sfx('ult');
+      }
+    }
+  }
+
+  private updateProjs(dt: number): void {
+    for (const pr of this.projs) {
+      pr.life -= dt;
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      pr.img.setPosition(Math.round(pr.x), Math.round(pr.y)).setDepth(pr.y + 100);
+      if (pr.kind === 'qi') {
+        this.query(pr.x, pr.y, pr.r, (e) => {
+          if (pr.pierce <= 0 || pr.hit.has(e)) return;
+          pr.hit.add(e);
+          pr.pierce--;
+          this.hurt(e, pr.dmg, { tags: pr.tags, x: pr.x - pr.vx * 0.05, y: pr.y - pr.vy * 0.05, kb: 1, noProc: pr.noProc });
+        });
+        if (pr.pierce <= 0) pr.life = 0;
+      } else {
+        pr.img.setRotation(pr.img.rotation + dt * 10);
+        if (R() < 0.5) this.particle(pr.x, pr.y, 0xff8a3d, (R() - 0.5) * 20, (R() - 0.5) * 20, 0.3);
+        if ((pr.tx - pr.x) ** 2 + (pr.ty - pr.y) ** 2 < 25) { this.explode(pr.tx, pr.ty, pr.r, pr.dmg); pr.life = 0; }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- pickups
+  private dropGem(x: number, y: number, v: number): void {
+    if (this.gems.length > 350) {
+      const g = this.gems[(R() * this.gems.length) | 0];
+      g.v += v;
+      return;
+    }
+    const tierIdx = v < 3 ? 0 : v < 12 ? 1 : v < 50 ? 2 : 3;
+    const img = this.pool.get(`gem${tierIdx}0`).setDepth(-1000);
+    this.gems.push({ img, x: x + (R() - 0.5) * 4, y: y + (R() - 0.5) * 4, v, pull: false, sp: 30 });
+  }
+
+  private dropItem(kind: Item['kind'], x: number, y: number, big = false): void {
+    const img = this.pool.get(`${kind}0`).setDepth(-900);
+    if (big) img.setScale(1.5);
+    this.items.push({ kind, img, x, y, big });
+  }
+
+  private updatePickups(dt: number): void {
+    const p = this.p;
+    const mr = 24 * this.S.mag;
+    for (const g of this.gems) {
+      const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 1;
+      if (g.pull || d < mr) {
+        g.pull = true;
+        g.sp += dt * 520;
+        g.x += (dx / d) * Math.min(d, g.sp * dt);
+        g.y += (dy / d) * Math.min(d, g.sp * dt);
+        if (d < 6) { g.dead = true; this.gainXp(g.v); }
+      }
+      g.img.setPosition(Math.round(g.x), Math.round(g.y + Math.sin(this.t * 4 + g.x) * 1));
+    }
+    for (const it of this.items) {
+      const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy) || 1;
+      if (d < mr * 0.6) { it.x += (dx / d) * 90 * dt; it.y += (dy / d) * 90 * dt; }
+      it.img.setPosition(Math.round(it.x), Math.round(it.y + Math.sin(this.t * 3) * 1.5));
+      if (d < 9) { it.dead = true; this.collect(it); }
+    }
+  }
+
+  private collect(it: Item): void {
+    if (it.kind === 'pill') {
+      const h = this.p.mhp * 0.3;
+      this.p.hp = Math.min(this.p.mhp, this.p.hp + h);
+      this.number(this.p.x, this.p.y - 14, Math.round(h), 0x7fffa0, false);
+      hud.toast('服下回春丹，恢复生命');
+      sfx('level');
+    } else if (it.kind === 'orb') {
+      for (const g of this.gems) g.pull = true;
+      hud.toast('聚灵珠：吸取全场灵气');
+      sfx('chest');
+    } else {
+      const n = it.big ? 3 : 1;
+      const got: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const opts = this.rollOptions(1, true);
+        if (!opts.length) break;
+        got.push(this.applyOption(opts[0]));
+      }
+      this.cameras.main.flash(200, 255, 230, 160);
+      this.burst(it.x, it.y, 0xf0c060, 30, 110);
+      hud.toast('宝箱：' + got.join('、'));
+      sfx('chest');
+    }
+  }
+
+  private gainXp(v: number): void {
+    const p = this.p;
+    p.xp += v * this.S.xpMul * (DEBUG ? 5 : 1);
+    sfx('pick');
+    while (p.xp >= p.next) {
+      p.xp -= p.next;
+      p.level++;
+      p.next = xpNeed(p.level);
+      this.pending++;
+      if (p.level % 10 === 0) this.breakthrough();
+      else {
+        this.fx.push({ kind: 'flashRing', x: p.x, y: p.y, r: 50, life: 0.4, ml: 0.4, color: 0x8affd0 });
+        this.query(p.x, p.y, 50, (e) => { if (!e.boss) { const dx = e.x - p.x, dy = e.y - p.y, l = Math.hypot(dx, dy) || 1; e.kx += (dx / l) * 160; e.ky += (dy / l) * 160; } });
+        sfx('level');
+      }
+    }
+  }
+
+  private breakthrough(): void {
+    const p = this.p;
+    const v = this.cameras.main.worldView;
+    hud.banner(`突破 · ${majorRealm(p.level)}`, '#f0c060', 2600);
+    this.cameras.main.flash(400, 200, 240, 255);
+    this.cameras.main.shake(300, 0.01);
+    this.stop = 0.15;
+    this.fx.push({ kind: 'flashRing', x: p.x, y: p.y, r: Math.max(v.width, v.height), life: 0.6, ml: 0.6, color: 0xf0c060 });
+    for (const e of this.enemies) if (!e.dead && v.contains(e.x, e.y)) this.hurt(e, 30 + 10 * p.level, { tags: [], x: p.x, y: p.y, kb: 3, noProc: true });
+    sfx('realm');
+  }
+
+  // ---------------------------------------------------------------- ultimate
+  private ultNeed(): number { return Math.min(320, 100 + 25 * this.ultUses); }
+
+  private castUlt(): void {
+    if (this.state !== 'play' || this.ult < this.ultNeed()) return;
+    this.ult = 0;
+    this.ultUses++;
+    const p = this.p;
+    hud.banner('神通 · 万剑归宗', '#4fd6e0', 1600);
+    this.cameras.main.flash(250, 160, 240, 255);
+    sfx('ult');
+    const dmg = 30 + 8 * p.level;
+    for (let i = 0; i < 40; i++) {
+      this.time.delayedCall(i * 22, () => {
+        if (this.state === 'over') return;
+        const tg = this.randomVisible();
+        const v = this.cameras.main.worldView;
+        const tx = tg ? tg.x : v.x + R() * v.width, ty = tg ? tg.y : v.y + R() * v.height;
+        const img = this.pool.get('sword0').setRotation(Math.PI).setScale(2).setDepth(1e5).setPosition(tx, ty - 80);
+        this.tweens.add({
+          targets: img, y: ty, duration: 120, ease: 'Quad.easeIn',
+          onComplete: () => {
+            this.pool.put(img);
+            this.fx.push({ kind: 'ring', x: tx, y: ty, r: 16, life: 0.2, ml: 0.2, color: 0x4fd6e0 });
+            this.burst(tx, ty, 0x4fd6e0, 6, 70);
+            this.query(tx, ty, 16, (e) => this.hurt(e, dmg, { tags: ['sword'], x: tx, y: ty, kb: 2, noProc: true }));
+            this.cameras.main.shake(40, 0.003);
+          },
+        });
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- level up & build
+  private rollOptions(n: number, ownedOnly = false): { kind: 'skill' | 'passive' | 'insight'; id: string }[] {
+    const owned = new Set<School>();
+    for (const s of this.skills) SKILLS[s.id].tags.forEach((t) => owned.add(t));
+    for (const id of this.passives.keys()) PASSIVES[id].tags.forEach((t) => owned.add(t));
+    const syn = (tags: School[]) => (tags.some((t) => owned.has(t)) ? 1.6 : 1);
+    const pool: { kind: 'skill' | 'passive'; id: string; w: number }[] = [];
+    for (const id of Object.keys(SKILLS)) {
+      const have = this.skills.some((s) => s.id === id);
+      if (have) pool.push({ kind: 'skill', id, w: 2 });
+      else if (!ownedOnly && this.skills.length < MAX_SKILLS) pool.push({ kind: 'skill', id, w: 3 * syn(SKILLS[id].tags) });
+    }
+    for (const id of Object.keys(PASSIVES)) {
+      if (this.passives.has(id)) pool.push({ kind: 'passive', id, w: 1.5 });
+      else if (!ownedOnly && this.passives.size < MAX_PASSIVES) pool.push({ kind: 'passive', id, w: 2 * syn(PASSIVES[id].tags) });
+    }
+    const out: { kind: 'skill' | 'passive' | 'insight'; id: string }[] = [];
+    while (out.length < n && pool.length) {
+      let r = pool.reduce((s, o) => s + o.w, 0) * R();
+      const i = pool.findIndex((o) => (r -= o.w) <= 0);
+      const [o] = pool.splice(i < 0 ? 0 : i, 1);
+      out.push({ kind: o.kind, id: o.id });
+    }
+    if (!out.length) out.push({ kind: 'insight', id: 'insight' });
+    return out;
+  }
+
+  private describe(o: { kind: 'skill' | 'passive' | 'insight'; id: string }): CardOption {
+    if (o.kind === 'insight') return { icon: 'insight', name: '悟道', tags: [], level: `第 ${this.insight + 1} 次`, isNew: false, desc: '所有伤害 +3%，可无限叠加' };
+    if (o.kind === 'skill') {
+      const def = SKILLS[o.id];
+      const cur = this.skills.find((s) => s.id === o.id);
+      if (!cur) {
+        const s = def.stats(1);
+        return { icon: o.id, name: def.name, tags: def.tags, level: '新功法', isNew: true, desc: `${def.desc}。伤害 ${Math.round(s.dmg!)}${s.cd ? `，冷却 ${s.cd.toFixed(1)}s` : ''}` };
+      }
+      const a = def.stats(cur.l), b = def.stats(cur.l + 1);
+      const fmt = (k: StatKey, v: number) => (k === 'cd' ? v.toFixed(2) + 's' : String(Math.round(v)));
+      const diffs = (Object.keys(STAT_LABEL) as StatKey[])
+        .filter((k) => a[k] !== undefined && fmt(k, a[k]!) !== fmt(k, b[k]!))
+        .map((k) => `${STAT_LABEL[k]} ${fmt(k, a[k]!)} → ${fmt(k, b[k]!)}`);
+      return { icon: o.id, name: def.name, tags: def.tags, level: `Lv ${cur.l} → ${cur.l + 1}`, isNew: false, desc: diffs.join('，') };
+    }
+    const def = PASSIVES[o.id];
+    const l = this.passives.get(o.id) ?? 0;
+    return { icon: o.id, name: def.name, tags: def.tags, level: l ? `Lv ${l} → ${l + 1}` : '新心法', isNew: !l, desc: def.desc(l + 1) };
+  }
+
+  private applyOption(o: { kind: 'skill' | 'passive' | 'insight'; id: string }): string {
+    let label: string;
+    if (o.kind === 'insight') { this.insight++; label = '悟道'; }
+    else if (o.kind === 'skill') {
+      const cur = this.skills.find((s) => s.id === o.id);
+      if (cur) cur.l++;
+      else this.addSkill(o.id);
+      label = `${SKILLS[o.id].name} Lv${cur ? cur.l : 1}`;
+    } else {
+      const l = (this.passives.get(o.id) ?? 0) + 1;
+      this.passives.set(o.id, l);
+      label = `${PASSIVES[o.id].name} Lv${l}`;
+    }
+    this.recalc();
+    this.refreshInventory();
+    return label;
+  }
+
+  private openLevelUp(): void {
+    this.state = 'menu';
+    clearInput();
+    let opts = this.rollOptions(3);
+    const show = () =>
+      hud.showLevelUp(
+        `境界提升 · ${realmName(this.p.level - this.pending + 1)}`,
+        opts.map((o) => this.describe(o)),
+        this.rerolls,
+        this.counts,
+        [...this.duals].map((id) => DUALS.find((d) => d.id === id)!.name),
+        (i) => {
+          sfx('click');
+          this.applyOption(opts[i]);
+          this.pending--;
+          this.state = 'play';
+        },
+        () => {
+          if (this.rerolls <= 0) return;
+          this.rerolls--;
+          sfx('click');
+          opts = this.rollOptions(3);
+          show();
+        },
+      );
+    show();
+  }
+
+  private recalc(silent = false): void {
+    const P = (id: string) => this.passives.get(id) ?? 0;
+    const counts: Record<School, number> = { sword: 0, thunder: 0, fire: 0, body: 0, array: 0 };
+    for (const s of this.skills) for (const t of SKILLS[s.id].tags) counts[t]++;
+    for (const id of this.passives.keys()) for (const t of PASSIVES[id].tags) counts[t]++;
+    const tier = {} as Tiers;
+    for (const s of SCHOOL_ORDER) tier[s] = TIER_AT.filter((n) => counts[s] >= n).length;
+    const duals = new Set(DUALS.filter((d) => tier[d.need[0]] >= 1 && tier[d.need[1]] >= 1).map((d) => d.id));
+
+    if (!silent) {
+      const msgs: string[] = [];
+      for (const s of SCHOOL_ORDER) if (tier[s] > this.tier[s]) msgs.push(`${SCHOOLS[s].name}共鸣 ${TIER_AT[tier[s] - 1]}：${SCHOOLS[s].tiers[tier[s] - 1]}`);
+      for (const d of DUALS) if (duals.has(d.id) && !this.duals.has(d.id)) msgs.push(`双修·${d.name}：${d.desc}`);
+      if (msgs.length) { hud.toast(msgs.join('　'), 3600); sfx('chest'); }
+    }
+    this.counts = counts;
+    this.tier = tier;
+    this.duals = duals;
+
+    const S = this.S;
+    S.might = (1 + 0.1 * P('swordHeart')) * (1 + 0.03 * this.insight);
+    S.crit = 0.05 + 0.06 * P('thunderRoot') + (tier.thunder >= 2 ? 0.1 : 0);
+    S.critM = 1.8 + 0.1 * P('thunderRoot');
+    S.area = (1 + 0.1 * P('fireHeart')) * (tier.array >= 3 ? 1.15 : 1);
+    S.spd = 1 + Math.min(1, 0.08 * P('windStep'));
+    S.mag = (1 + 0.3 * P('gatherQi')) * (tier.array >= 2 ? 1.5 : 1);
+    S.xpMul = 1 + 0.05 * P('gatherQi');
+    S.cd = Math.max(0.3, 0.92 ** P('cycle')) * (tier.array >= 1 ? 0.9 : 1) * (tier.array >= 3 ? 0.85 : 1);
+    S.multi = P('splitLight');
+    S.armor = tier.body >= 2 ? 3 : 0;
+    S.regen = 0.4 * P('immortalBody');
+    S.fireArea = tier.fire >= 1 ? 1.2 : 1;
+    S.school = { sword: tier.sword >= 2 ? 1.25 : 1, thunder: tier.thunder >= 2 ? 1.25 : 1, fire: tier.fire >= 2 ? 1.3 : 1, body: 1, array: 1 };
+    const mhp = (100 + 25 * P('immortalBody')) * (tier.body >= 1 ? 1.2 : 1);
+    this.p.hp += Math.max(0, mhp - this.p.mhp);
+    this.p.mhp = mhp;
+    this.p.hp = Math.min(this.p.hp, mhp);
+  }
+
+  private buildLists(): { skills: BuildItem[]; passives: BuildItem[] } {
+    return {
+      skills: this.skills.map((s) => ({ id: s.id, name: SKILLS[s.id].name, level: s.l })),
+      passives: [...this.passives].map(([id, l]) => ({ id, name: PASSIVES[id].name, level: l })),
+    };
+  }
+
+  private refreshInventory(): void {
+    const b = this.buildLists();
+    hud.inventory([...b.skills, ...b.passives]);
+  }
+
+  private togglePause(): void {
+    if (this.state === 'play') {
+      this.state = 'pause';
+      clearInput();
+      const b = this.buildLists();
+      hud.showPause(b.skills, b.passives, this.counts, [...this.duals].map((id) => DUALS.find((d) => d.id === id)!.name),
+        () => { this.state = 'play'; },
+        () => this.restart());
+    } else if (this.state === 'pause') {
+      hud.hidePause();
+      this.state = 'play';
+    }
+  }
+
+  private gameOver(): void {
+    this.state = 'over';
+    this.cameras.main.shake(400, 0.015);
+    this.burst(this.p.x, this.p.y, 0xe8eef5, 40, 120);
+    this.pImg.setVisible(false);
+    const realm = realmName(this.p.level);
+    try {
+      const b = JSON.parse(localStorage.getItem(BEST_KEY) || 'null');
+      if (!b || this.t > b.time) localStorage.setItem(BEST_KEY, JSON.stringify({ time: this.t, realm, kills: this.kills }));
+    } catch { /* storage unavailable */ }
+    const rows: [string, string][] = [
+      ['坚持时间', this.fmtTime(this.t)],
+      ['境界', realm],
+      ['斩妖', String(this.kills)],
+      ['功法', this.skills.map((s) => `${SKILLS[s.id].name} ${s.l}`).join('、') || '无'],
+    ];
+    this.time.delayedCall(700, () => hud.showGameOver(rows, () => this.restart()));
+  }
+
+  private restart(): void {
+    hud.boss(false);
+    this.registry.set('autostart', true);
+    this.scene.restart();
+  }
+
+  // ---------------------------------------------------------------- visuals
+  private particle(x: number, y: number, color: number, vx: number, vy: number, life: number): void {
+    if (this.parts.length > 700) return;
+    const img = this.pool.get('px').setTint(color).setDepth(1e5).setScale(R() < 0.3 ? 1 : 0.5);
+    this.parts.push({ img, x, y, vx, vy, life, ml: life });
+  }
+
+  private burst(x: number, y: number, color: number, n: number, speed: number): void {
+    for (let i = 0; i < n; i++) {
+      const a = R() * TAU, s = speed * (0.3 + R() * 0.7);
+      this.particle(x, y, R() < 0.25 ? 0xffffff : color, Math.cos(a) * s, Math.sin(a) * s, 0.3 + R() * 0.3);
+    }
+  }
+
+  private number(x: number, y: number, n: number, color: number, big: boolean): void {
+    if (this.nums.length > 110 && !big) return;
+    const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setLetterSpacing(-1);
+    t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(Math.round(x), Math.round(y));
+    this.nums.push({ t, x, y, life: big ? 0.8 : 0.6 });
+  }
+
+  private draw(dt: number): void {
+    const u = this.under, o = this.over;
+    u.clear();
+    o.clear();
+    const p = this.p;
+
+    // fire lotus aura
+    const lotus = this.skills.find((s) => s.id === 'fireLotus');
+    if (lotus) {
+      const r = this.skillStats('fireLotus', lotus.l).r! * this.S.area * this.S.fireArea;
+      u.fillStyle(0xff8a3d, 0.1).fillEllipse(p.x, p.y + 2, r * 2, r * 1.6);
+      u.lineStyle(1, 0xffb050, 0.6).strokeEllipse(p.x, p.y + 2, r * 2, r * 1.6);
+      for (let i = 0; i < 8; i++) {
+        const a = lotus.a * 0.8 + (i * TAU) / 8;
+        u.fillStyle(0xffb050, 0.5).fillRect(Math.round(p.x + Math.cos(a) * r * 0.85), Math.round(p.y + 2 + Math.sin(a) * r * 0.68), 2, 2);
+      }
+    }
+    // magnet hint & boss telegraph
+    for (const e of this.enemies) {
+      if (e.boss && e.st === 1) {
+        u.lineStyle(2, 0xff2020, 0.5).lineBetween(e.x, e.y, p.x, p.y);
+      }
+    }
+
+    for (const f of this.fx) {
+      f.life -= dt;
+      const k = Math.max(0, f.life / f.ml);
+      if (f.kind === 'ring') {
+        const r = f.r * (1 - k * 0.7);
+        u.lineStyle(2, f.color, k).strokeEllipse(f.x, f.y, r * 2, r * 1.6);
+        u.fillStyle(f.color, k * 0.15).fillEllipse(f.x, f.y, r * 2, r * 1.6);
+      } else if (f.kind === 'flashRing') {
+        const r = f.r * (1 - k);
+        o.lineStyle(3, f.color, k).strokeCircle(f.x, f.y, r);
+      } else if (f.kind === 'boom') {
+        const r = f.r * (1 - k * k * 0.6);
+        o.fillStyle(f.color, k * 0.45).fillCircle(f.x, f.y, r);
+        o.fillStyle(0xfff0a0, k * 0.8).fillCircle(f.x, f.y, r * 0.45 * k);
+        o.lineStyle(1, 0xffd080, k).strokeCircle(f.x, f.y, r);
+      } else if (f.kind === 'bolt' || f.kind === 'strike') {
+        const pts = f.pts!;
+        for (const [w, c, a] of [[3, f.color, 0.45 * k], [1, 0xffffff, k]] as [number, number, number][]) {
+          o.lineStyle(w, c, a);
+          o.beginPath();
+          pts.forEach(([x, y], i) => {
+            const j = i && i < pts.length - 1 ? (R() - 0.5) * 4 : 0;
+            if (i) o.lineTo(x + j, y + j); else o.moveTo(x, y);
+          });
+          o.strokePath();
+        }
+        if (f.kind === 'strike') u.lineStyle(1, f.color, k).strokeEllipse(f.x, f.y, f.r * 2, f.r * 1.4);
+      }
+    }
+    this.fx = this.fx.filter((f) => f.life > 0);
+
+    for (const pt of this.parts) {
+      pt.life -= dt;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.92;
+      pt.vy *= 0.92;
+      pt.img.setPosition(Math.round(pt.x), Math.round(pt.y)).setAlpha(Math.min(1, (pt.life / pt.ml) * 2));
+      if (pt.life <= 0) this.pool.put(pt.img);
+    }
+    this.parts = this.parts.filter((pt) => pt.life > 0);
+
+    for (const n of this.nums) {
+      n.life -= dt;
+      n.y -= dt * 22;
+      n.t.setPosition(Math.round(n.x), Math.round(n.y)).setAlpha(Math.min(1, n.life * 4));
+      if (n.life <= 0) { n.t.setVisible(false); this.numPool.push(n.t); }
+    }
+    this.nums = this.nums.filter((n) => n.life > 0);
+
+    // low health vignette
+    if (this.state === 'play' && p.hp < p.mhp * 0.3) {
+      const v = this.cameras.main.worldView;
+      o.lineStyle(6, 0xff2030, 0.25 + 0.15 * Math.sin(this.t * 8)).strokeRect(v.x + 3, v.y + 3, v.width - 6, v.height - 6);
+    }
+  }
+
+  private cleanup(): void {
+    if (this.enemies.some((e) => e.dead)) {
+      this.enemies = this.enemies.filter((e) => { if (e.dead) this.pool.put(e.img); return !e.dead; });
+    }
+    if (this.projs.some((x) => x.life <= 0)) {
+      this.projs = this.projs.filter((x) => { if (x.life <= 0) this.pool.put(x.img); return x.life > 0; });
+    }
+    if (this.gems.some((g) => g.dead)) this.gems = this.gems.filter((g) => { if (g.dead) this.pool.put(g.img); return !g.dead; });
+    if (this.items.some((i) => i.dead)) this.items = this.items.filter((i) => { if (i.dead) this.pool.put(i.img); return !i.dead; });
+  }
+}

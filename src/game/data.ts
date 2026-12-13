@@ -1,0 +1,131 @@
+// Game content tables. Add new skills, passives, enemies here; the systems read them.
+
+export type School = 'sword' | 'thunder' | 'fire' | 'body' | 'array';
+
+export interface SchoolDef {
+  name: string;
+  color: string;
+  tiers: [string, string, string]; // effects at 2 / 4 / 6 tags
+}
+
+export const SCHOOLS: Record<School, SchoolDef> = {
+  sword: { name: '剑修', color: '#4fd6e0', tiers: ['飞剑与剑气数量 +1', '剑类伤害 +25%', '每 6 秒万剑齐发'] },
+  thunder: { name: '雷法', color: '#b48cff', tiers: ['雷链弹跳 +2', '暴击率 +10%，雷类伤害 +25%', '暴击时引落天雷'] },
+  fire: { name: '火法', color: '#ff8a3d', tiers: ['火类范围 +20%', '火类伤害 +30%', '被火烧死的妖怪会爆炸'] },
+  body: { name: '体修', color: '#e0b040', tiers: ['最大生命 +20%', '受到伤害 -3', '受击时震开周围敌人'] },
+  array: { name: '阵符', color: '#6fe0c0', tiers: ['冷却 -10%', '拾取范围 +50%', '冷却再 -15%，范围 +15%'] },
+};
+
+export const SCHOOL_ORDER: School[] = ['sword', 'thunder', 'fire', 'body', 'array'];
+export const TIER_AT = [2, 4, 6];
+
+export interface DualDef {
+  id: string;
+  name: string;
+  need: [School, School];
+  desc: string;
+}
+
+// 双修: both schools at tier 1 (2 tags each)
+export const DUALS: DualDef[] = [
+  { id: 'thunderSword', name: '雷剑', need: ['sword', 'thunder'], desc: '剑类命中有 15% 几率引下落雷' },
+  { id: 'thunderFire', name: '雷火', need: ['thunder', 'fire'], desc: '火焰爆炸时向周围放出雷链' },
+  { id: 'swordBody', name: '剑体', need: ['sword', 'body'], desc: '金刚拳的冲击波会向四周甩出剑气' },
+];
+
+export type StatKey = 'dmg' | 'cnt' | 'pierce' | 'cd' | 'r' | 'jumps';
+export const STAT_LABEL: Record<StatKey, string> = { dmg: '伤害', cnt: '数量', pierce: '穿透', cd: '冷却', r: '范围', jumps: '弹跳' };
+export type Stats = Partial<Record<StatKey, number>> & { spin?: number };
+
+export interface SkillDef {
+  name: string;
+  tags: School[];
+  desc: string;
+  stats: (l: number) => Stats;
+}
+
+const f = Math.floor;
+export const SKILLS: Record<string, SkillDef> = {
+  flyingSword: {
+    name: '御剑术', tags: ['sword'], desc: '飞剑绕身旋转，碰到即伤',
+    stats: (l) => ({ dmg: 8 + 2.6 * (l - 1), cnt: Math.min(12, 2 + f(l / 2)), r: 26 + Math.min(30, 1.2 * l), spin: 2.6 + Math.min(3, 0.1 * l) }),
+  },
+  swordQi: {
+    name: '剑气斩', tags: ['sword'], desc: '朝最近的妖怪斩出可穿透的剑气',
+    stats: (l) => ({ dmg: 12 + 3.4 * (l - 1), cnt: 1 + f(l / 3), pierce: 2 + f(l / 4), cd: Math.max(0.25, 0.7 * 0.96 ** (l - 1)) }),
+  },
+  palmThunder: {
+    name: '掌心雷', tags: ['thunder'], desc: '雷链在妖怪之间弹跳',
+    stats: (l) => ({ dmg: 12 + 4.2 * (l - 1), jumps: 2 + f(l / 2), cd: Math.max(0.3, 1.4 * 0.95 ** (l - 1)) }),
+  },
+  thunderTalisman: {
+    name: '引雷符', tags: ['thunder', 'array'], desc: '符箓引天雷劈向随机妖怪',
+    stats: (l) => ({ dmg: 16 + 5 * (l - 1), cnt: 1 + f(l / 3), r: Math.min(40, 14 + 0.8 * l), cd: Math.max(0.4, 1.8 * 0.95 ** (l - 1)) }),
+  },
+  samadhiFire: {
+    name: '三昧火', tags: ['fire'], desc: '掷出火球，落地爆炸',
+    stats: (l) => ({ dmg: 20 + 6.5 * (l - 1), cnt: 1 + f(l / 4), r: Math.min(60, 20 + 1.6 * (l - 1)), cd: Math.max(0.5, 2.2 * 0.95 ** (l - 1)) }),
+  },
+  fireLotus: {
+    name: '火莲', tags: ['fire', 'array'], desc: '脚下火莲持续灼烧身边的妖怪',
+    stats: (l) => ({ dmg: 4 + 1.6 * (l - 1), r: Math.min(90, 24 + 2.2 * (l - 1)) }),
+  },
+  vajraFist: {
+    name: '金刚拳', tags: ['body'], desc: '一拳震出冲击波，击退四周妖怪',
+    stats: (l) => ({ dmg: 14 + 5 * (l - 1), r: Math.min(90, 30 + 2 * (l - 1)), cd: Math.max(0.6, 2 * 0.95 ** (l - 1)) }),
+  },
+};
+
+export interface PassiveDef {
+  name: string;
+  tags: School[];
+  desc: (l: number) => string;
+}
+
+export const PASSIVES: Record<string, PassiveDef> = {
+  swordHeart: { name: '剑心通明', tags: ['sword'], desc: (l) => `所有伤害 +${10 * l}%` },
+  thunderRoot: { name: '雷灵根', tags: ['thunder'], desc: (l) => `暴击率 +${6 * l}%，暴击伤害 +${10 * l}%` },
+  fireHeart: { name: '离火之心', tags: ['fire'], desc: (l) => `攻击范围 +${10 * l}%` },
+  immortalBody: { name: '不灭体', tags: ['body'], desc: (l) => `最大生命 +${25 * l}，每秒回复 ${(0.4 * l).toFixed(1)}` },
+  windStep: { name: '风行诀', tags: ['body'], desc: (l) => `移动速度 +${Math.round(100 * Math.min(1, 0.08 * l))}%` },
+  gatherQi: { name: '聚灵诀', tags: ['array'], desc: (l) => `拾取范围 +${30 * l}%，灵气获取 +${5 * l}%` },
+  cycle: { name: '周天运转', tags: ['array'], desc: (l) => `冷却缩短至 ${Math.round(100 * Math.max(0.3, 0.92 ** l))}%` },
+  splitLight: { name: '分光化影', tags: ['sword'], desc: (l) => `投射物数量 +${l}` },
+};
+
+export interface EnemyDef {
+  name: string;
+  sprite: string;
+  hp: number;
+  spd: number;
+  dmg: number;
+  xp: number;
+  r: number;
+  color: string;
+  from: number; // seconds into the run when it starts appearing
+  weight: number;
+  wobble?: boolean;
+}
+
+export const ENEMIES: Record<string, EnemyDef> = {
+  wolf: { name: '小妖狼', sprite: 'wolf', hp: 10, spd: 32, dmg: 5, xp: 1, r: 5, color: '#a4a2b8', from: 0, weight: 10 },
+  bee: { name: '毒蜂', sprite: 'bee', hp: 6, spd: 46, dmg: 5, xp: 1, r: 4, color: '#f0c040', from: 30, weight: 8, wobble: true },
+  ghost: { name: '鬼火', sprite: 'ghost', hp: 9, spd: 40, dmg: 6, xp: 1, r: 4, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
+  golem: { name: '石傀儡', sprite: 'golem', hp: 42, spd: 18, dmg: 11, xp: 3, r: 6, color: '#8a8076', from: 110, weight: 4 },
+  demon: { name: '魔修弟子', sprite: 'demon', hp: 20, spd: 32, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 180, weight: 5 },
+  boss: { name: '血魔老祖', sprite: 'boss', hp: 1600, spd: 26, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
+};
+
+export const REALMS = ['练气', '筑基', '金丹', '元婴', '化神', '炼虚', '合体', '大乘', '渡劫'];
+
+export function realmName(level: number): string {
+  const i = Math.floor(level / 10);
+  const layer = (level % 10) + (i === 0 ? 0 : 1);
+  if (i < REALMS.length) return `${REALMS[i]} ${layer} 层`;
+  return `仙人 第 ${i - REALMS.length + 1} 重天`;
+}
+
+export function majorRealm(level: number): string {
+  const i = Math.floor(level / 10);
+  return i < REALMS.length ? REALMS[i] : `仙人 第 ${i - REALMS.length + 1} 重天`;
+}
