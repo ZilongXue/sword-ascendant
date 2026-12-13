@@ -12,6 +12,7 @@ import { loadMeta, lv, saveMeta, settle, type Meta } from './meta';
 import { onKey, readInput, clearInput } from './input';
 import { getLink, setLink, type Link } from './net';
 import { decodeSnap, SnapWriter, type Rec } from './snap';
+import { drawMed, medHit, medRow, medStand, newMed, sitting, tickMed, MED, type MedState } from './meditate';
 
 const TAU = Math.PI * 2;
 const R = Math.random;
@@ -28,7 +29,7 @@ const SNAP_MS = 66;
 
 interface RunSave {
   t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
-  revives?: number; bossKills?: number; map?: string; cleared?: boolean; jie?: number; curse?: number;
+  revives?: number; bossKills?: number; med?: [number, number]; map?: string; cleared?: boolean; jie?: number; curse?: number;
   hp: number; level: number; xp: number; skills: [string, number, number?][]; passives: [string, number][];
 }
 
@@ -54,6 +55,8 @@ interface Hero {
   pending: number; opts: Opt[] | null; down: boolean; reviveT: number;
   inp: { x: number; y: number }; seq: number; vw: number; vh: number;
   shieldN: number; shieldT: number; stealT: number; stealAcc: number;
+  /** 打坐顿悟 */
+  med: MedState;
   dmgSchool: Record<string, number>; dmgTotal: number; win: number[]; winCur: number; peakDps: number;
 }
 
@@ -302,7 +305,7 @@ export class GameScene extends Phaser.Scene {
       idx, remote, meta, x: idx * 24, y: 0, hp: 100, mhp: 100, inv: 0, face: 1, dx: 1, dy: 0, anim: 0, img, shadow,
       skills: [], passives: new Map(), S: baseStats(), counts: zeroSchools(), tier: zeroSchools(), duals: new Set(),
       insight: 0, ult: 0, ultUses: 0, rerolls: 3, revives: 0, swordStormT: 6, lavaT: 0, pending: 0, opts: null, down: false, reviveT: 0,
-      shieldN: 0, shieldT: 0, stealT: 0, stealAcc: 0,
+      shieldN: 0, shieldT: 0, stealT: 0, stealAcc: 0, med: newMed(),
       dmgSchool: {}, dmgTotal: 0, win: [], winCur: 0, peakDps: 0,
       inp: { x: 0, y: 0 }, seq: 0, vw: 400, vh: 220,
     };
@@ -519,7 +522,7 @@ export class GameScene extends Phaser.Scene {
       boss: boss ? [boss.hp / boss.mhp, this.bossName] : null,
       heroes: this.heroes.map((h) => {
         const lotus = h.skills.find((s) => s.id === 'fireLotus');
-        return [Math.round(h.x), Math.round(h.y), lotus ? this.skillStats('fireLotus', lotus.l, lotus.evo).r! * h.S.area * h.S.fireArea : 0, lotus?.a ?? 0, h.down ? h.reviveT / REVIVE_TIME : -1];
+        return [Math.round(h.x), Math.round(h.y), lotus ? this.skillStats('fireLotus', lotus.l, lotus.evo).r! * h.S.area * h.S.fireArea : 0, lotus?.a ?? 0, h.down ? h.reviveT / REVIVE_TIME : -1, ...medRow(h.med)];
       }),
       hz: this.hazards.filter((z) => z.kind === 'beam' || this.seenBy(g, z.x, z.y)).map((z) => [HZ.indexOf(z.kind), Math.round(z.x), Math.round(z.y), z.r, +z.delay.toFixed(2), +(z.d0 ?? 1).toFixed(2), +z.life.toFixed(2), +(z.ang ?? 0).toFixed(3), z.len ?? 0]),
       tl: this.enemies.filter((e) => e.boss && e.st === 1 && e.tgt).map((e) => [Math.round(e.x), Math.round(e.y), Math.round(e.tgt!.x), Math.round(e.tgt!.y)]),
@@ -766,6 +769,7 @@ export class GameScene extends Phaser.Scene {
       t: this.t, kills: this.kills, ult: p.ult, ultUses: p.ultUses, rerolls: p.rerolls, insight: p.insight,
       eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, jie: this.jie, curse: this.curse, hp: p.hp,
       level: this.team.level, xp: this.team.xp, skills: p.skills.map((s) => [s.id, s.l, s.evo ? 1 : 0]), passives: [...p.passives],
+      med: [p.med.prog, p.med.done],
     };
     try { localStorage.setItem(RUN_KEY, JSON.stringify(save)); } catch { /* storage unavailable */ }
   }
@@ -789,6 +793,7 @@ export class GameScene extends Phaser.Scene {
     p.skills = [];
     for (const [id, l, evo] of s.skills) if (SKILLS[id]) { this.addSkill(p, id); Object.assign(p.skills[p.skills.length - 1], { l, evo: !!evo }); }
     p.passives = new Map(s.passives.filter(([id]) => PASSIVES[id]));
+    if (s.med) { p.med.prog = s.med[0]; p.med.done = s.med[1]; p.med.told = true; }
     this.team = { level: s.level, xp: s.xp, next: xpNeed(s.level) };
     this.recalc(p, true);
     p.hp = Math.min(p.mhp, Math.max(1, s.hp));
@@ -914,8 +919,9 @@ export class GameScene extends Phaser.Scene {
           p.shieldT -= dt;
           if (p.shieldT <= 0) { p.shieldN++; p.shieldT = p.S.shieldCd; }
         } else p.shieldT = p.S.shieldCd;
-      }
-      p.img.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture('hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
+        this.tickMeditation(p, !!(inp.x || inp.y), dt);
+      } else medStand(p.med);
+      p.img.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture(sitting(p.med) ? 'heroSit0' : 'hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
       p.img.setRotation(p.down ? -Math.PI / 2 : 0);
       p.img.setAlpha(p.down ? 0.6 : p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
       if (p.down) p.img.setTint(0x808890);
@@ -944,6 +950,26 @@ export class GameScene extends Phaser.Scene {
     this.updateProjs(dt);
     this.updatePickups(dt);
     this.cleanup();
+  }
+
+  /** 打坐顿悟：松开摇杆入定，悟满换一次额外的功法选择 */
+  private tickMeditation(p: Hero, moving: boolean, dt: number): void {
+    let crowd = 0;
+    if (!moving && p.med.still >= MED.settle) this.query(p.x, p.y, MED.crowdR, () => { crowd++; });
+    const was = sitting(p.med);
+    if (!tickMed(p.med, moving, crowd, dt)) {
+      if (!was && sitting(p.med) && !p.med.told) {
+        p.med.told = true;
+        this.toast('盘膝打坐：静坐越久悟得越快，悟满可多选一次功法。小心被围！', 3600, p);
+      }
+      return;
+    }
+    p.pending++;
+    this.banner(this.heroes.length > 1 ? (p.idx === 0 ? '房主 · 顿悟！' : '队友 · 顿悟！') : '顿悟 · 灵台清明', '#c8a8ff', 2000);
+    this.snd('level', p);
+    this.addFx({ kind: 'flashRing', x: p.x, y: p.y, r: 46, life: 0.5, ml: 0.5, color: 0xc8a8ff });
+    this.burst(p.x, p.y - 6, 0xc8a8ff, 16, 60);
+    this.query(p.x, p.y, 46, (e) => { if (!e.boss) { const dx = e.x - p.x, dy = e.y - p.y, l = Math.hypot(dx, dy) || 1; e.kx += (dx / l) * 140; e.ky += (dy / l) * 140; } });
   }
 
   /** co-op: stand next to a fallen partner to help them up */
@@ -1601,6 +1627,8 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     const d = Math.max(1, Math.round((dmg - p.S.armor) * (1 - p.S.dr)));
+    if (sitting(p.med)) this.toast('入定被打断', 1200, p);
+    medHit(p.med);
     p.hp -= d;
     p.inv = 0.6;
     this.stop = 0.05;
@@ -2065,7 +2093,7 @@ export class GameScene extends Phaser.Scene {
 
   private offerPick(h: Hero, reroll = false): void {
     if (!h.opts || reroll) h.opts = this.rollOptions(h, 3);
-    const title = `境界提升 · ${realmName(this.team.level - h.pending + 1)}`;
+    const title = h.med.queued > 0 ? `打坐顿悟 · 第 ${h.med.done - h.med.queued + 1} 次` : `境界提升 · ${realmName(this.team.level - h.pending + 1 + h.med.queued)}`;
     const opts = h.opts.map((o) => this.describe(h, o));
     const duals = [...h.duals].map((id) => DUALS.find((d) => d.id === id)!.name);
     if (h.remote) {
@@ -2089,6 +2117,7 @@ export class GameScene extends Phaser.Scene {
     this.applyOption(h, o);
     h.opts = null;
     h.pending--;
+    if (h.med.queued > 0) h.med.queued--;
     if (h.pending > 0) { this.offerPick(h); return; }
     if (this.heroes.every((x) => x.pending <= 0)) {
       if (this.state === 'menu') this.state = 'play';
@@ -2379,6 +2408,14 @@ export class GameScene extends Phaser.Scene {
         o.strokePath();
       }
     }
+    // 打坐：脚下莲印、头顶顿悟进度
+    const tnow = this.time.now / 1000;
+    const puff = (x: number, y: number, c: number, vx: number, vy: number, l: number) => this.particle(x, y, c, vx, vy, l);
+    if (this.role === 'guest') this.gLotus.forEach((a, i) => {
+      const me = i === this.gHead?.hud[10];
+      if (a.length > 7 && a[4] < 0) drawMed(u, o, me ? this.me.x : a[0], me ? this.me.y : a[1], a[5], a[6], a[7], tnow, puff);
+    });
+    else for (const h of this.heroes) if (!h.down) { const [f, st, rt] = medRow(h.med); drawMed(u, o, h.x, h.y, f, st, rt, tnow, puff); }
     // hazards: pools and telegraphs
     const now = this.time.now / 1000;
     for (const h of this.hazards) {
