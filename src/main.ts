@@ -1,3 +1,4 @@
+import { moveOrImport } from './move';
 import Phaser from 'phaser';
 import { registerSW } from 'virtual:pwa-register';
 import './style.css';
@@ -19,6 +20,9 @@ muteBtn.onpointerdown = (e) => {
   setMuted(!isMuted());
   muteBtn.classList.toggle('muted', isMuted());
 };
+
+// on the old github.io address this navigates away; the game below never gets to run there
+moveOrImport();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
