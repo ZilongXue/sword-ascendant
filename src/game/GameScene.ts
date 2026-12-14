@@ -40,6 +40,7 @@ const R = Math.random;
 const MAX_ENEMIES = 420;
 import { LUNHUI, MIGHT_SOFT, ROMAN, ZT_STEP, heroById, lh, lunhuiFirstBonus, lunhuiOpen, lunhuiStoneMul } from './endgame';
 
+import { DAO, SMITE_FROM, daoStep, smiteCount, smiteDmg, smiteGap } from './director';
 const MAX_SKILLS = 6;
 const MAX_PASSIVES = 6;
 const BEST_KEY = 'sword-ascendant-best';
@@ -52,7 +53,7 @@ const SNAP_MS = 66;
 
 interface RunSave {
   t: number; kills: number; ult: number; ultUses: number; rerolls: number; insight: number; eliteT: number; bossT: number; bosses: number;
-  revives?: number; bossKills?: number; med?: [number, number]; map?: string; cleared?: boolean; jie?: number; curse?: number; karma?: KarmaState; seed?: number; lh?: number;
+  revives?: number; bossKills?: number; med?: [number, number]; map?: string; cleared?: boolean; jie?: number; curse?: number; karma?: KarmaState; seed?: number; lh?: number; dao?: number;
   hp: number; level: number; xp: number; skills: [string, number, number?][]; passives: [string, number][];
   seized?: [string, number][]; souls?: [string, number][];
 }
@@ -244,6 +245,13 @@ export class GameScene extends Phaser.Scene {
   private jie = 0;
   /** 本局的轮回境（0 = 不入轮回） */
   private lh = 0;
+  /** 天道压制：新刷小怪的血量倍率，随玩家清怪速度升降（director.ts） */
+  private dao = 1;
+  private daoPeak = 1;
+  private daoAcc = { t: 0, sum: 0, n: 0, shown: 1 };
+  /** 下一次天谴的时间点（局内秒） */
+  private smiteT = SMITE_FROM;
+  private smiteTold = false;
   private jieT = 180;
   private curse = 0;
   private event: GameEvent | null = null;
@@ -490,6 +498,7 @@ export class GameScene extends Phaser.Scene {
     this.link = null;
     this.team = { level: 1, xp: 0, next: xpNeed(1) };
     this.t = this.stop = this.kills = this.spawnAcc = this.bosses = this.bossKills = this.clearBonus = this.bonusStones = this.jie = this.curse = this.slowT = this.lh = 0;
+    this.dao = this.daoPeak = 1; this.daoAcc = { t: 0, sum: 0, n: 0, shown: 1 }; this.smiteT = SMITE_FROM; this.smiteTold = false;
     this.jieT = 180; this.eventT = 80; this.event = null; this.pull = null; this.lastEvent = '';
     this.beastT = KARMA.beastFirst; this.hunterT = KARMA.hunterEvery;
     this.cleared = false;
@@ -1015,7 +1024,7 @@ export class GameScene extends Phaser.Scene {
     const p = this.me;
     const save: RunSave = {
       t: this.t, kills: this.kills, ult: p.ult, ultUses: p.ultUses, rerolls: p.rerolls, insight: p.insight,
-      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, jie: this.jie, curse: this.curse, karma: p.karma, seed: this.seed, lh: this.lh, hp: p.hp,
+      eliteT: this.eliteT, bossT: this.bossT, bosses: this.bosses, revives: p.revives, bossKills: this.bossKills, map: this.map.id, cleared: this.cleared, jie: this.jie, curse: this.curse, karma: p.karma, seed: this.seed, lh: this.lh, dao: this.dao, hp: p.hp,
       level: this.team.level, xp: this.team.xp, skills: p.skills.map((s) => [s.id, s.l, s.evo ? 1 : 0]), passives: [...p.passives],
       seized: p.seized.map((s) => [s.id, s.l]), souls: [...p.souls],
       med: [p.med.prog, p.med.done],
@@ -1036,7 +1045,9 @@ export class GameScene extends Phaser.Scene {
 
   private restoreRun(s: RunSave): void {
     const p = this.me;
-    Object.assign(this, { t: s.t, kills: s.kills, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false, jie: s.jie ?? 0, curse: s.curse ?? 0, lh: s.lh ?? 0 });
+    Object.assign(this, { t: s.t, kills: s.kills, eliteT: s.eliteT, bossT: s.bossT, bosses: s.bosses, bossKills: s.bossKills ?? 0, cleared: s.cleared ?? false, jie: s.jie ?? 0, curse: s.curse ?? 0, lh: s.lh ?? 0, dao: s.dao ?? 1 });
+    this.daoPeak = this.dao;
+    this.smiteT = Math.max(this.t + 5, SMITE_FROM); this.smiteTold = this.t > SMITE_FROM;
     Object.assign(p, { ult: s.ult, ultUses: s.ultUses, rerolls: s.rerolls, insight: s.insight, revives: s.revives ?? 0, karma: { ...newKarma(), ...s.karma } });
     this.applyMap(s.map ?? 'qingyun', s.seed);
     p.skills = [];
@@ -1215,6 +1226,8 @@ export class GameScene extends Phaser.Scene {
     this.tickRevive(dt);
 
     this.spawner(dt);
+    this.daoTick(dt);
+    this.smiteTick();
     if (this.pull) { this.pull.t -= dt; if (this.pull.t <= 0) this.pull = null; }
     this.updateEvent(dt);
     this.karmaTick(dt);
@@ -1280,6 +1293,39 @@ export class GameScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- spawning
   private hpMul(): number { return (1 + this.t / 45 + (this.t / 150) ** 2.2) * this.map.tier * (this.heroes.length > 1 ? COOP_HP : 1); }
+
+  /** 天道压制：每秒看一次小怪死在多远，还没走近就被清光，就让新怪更硬 */
+  private daoTick(dt: number): void {
+    const a = this.daoAcc;
+    a.t += dt;
+    if (a.t < 1) return;
+    this.dao = daoStep(this.dao, this.t, this.lh, a.n ? a.sum / a.n : 0, a.n);
+    this.daoPeak = Math.max(this.daoPeak, this.dao);
+    a.t = a.sum = a.n = 0;
+    // 每翻一倍提示一次，让玩家知道怪变硬是因为自己太强
+    if (this.dao >= a.shown * 2) {
+      a.shown *= 2;
+      this.toast(L(`天道压制 ×${a.shown}：你清怪太快，妖魔随之变强`, `Heaven's Balance ×${a.shown}: you clear too fast, so demons grow tougher`), 2600);
+    } else if (this.dao < a.shown / 2.5) a.shown = Math.max(1, a.shown / 2);
+  }
+
+  /** 天谴：4 分钟后定期在每人脚下和前方落雷，逼人走位 */
+  private smiteTick(): void {
+    if (this.t < this.smiteT || this.event?.kind === 'thunder') return;
+    this.smiteT = this.t + smiteGap(this.t, this.lh);
+    if (!this.smiteTold) {
+      this.smiteTold = true;
+      this.banner(L('天谴降临', 'Heavenly Smite'), '#8ad8ff', 2200);
+      this.toast(L('之后会定期在你脚下落雷：看到蓝圈就走开', 'Lightning will now fall at your feet from time to time: move when you see a blue circle'), 4000);
+    }
+    const n = smiteCount(this.t);
+    for (const h of this.alive()) {
+      const dmg = smiteDmg(this.t, h.mhp), sp = 76 * h.S.spd * 1.1;
+      const spots: [number, number][] = [[h.x, h.y], [h.x + h.dx * sp, h.y + h.dy * sp]];
+      for (let i = 2; i < n; i++) { const a = R() * TAU, d = 26 + R() * 30; spots.push([h.x + Math.cos(a) * d, h.y + Math.sin(a) * d]); }
+      spots.forEach(([x, y], i) => this.hazards.push({ kind: 'strike', x, y, r: 17, delay: 1.1 + i * 0.15, life: 0, dmg, tick: 0 }));
+    }
+  }
 
   private spawner(dt: number): void {
     const t = this.t;
@@ -1601,9 +1647,10 @@ export class GameScene extends Phaser.Scene {
       e.spd *= 1 + 0.04 * this.jie;
     }
     if (this.lh) { const k = lh.hp(this.lh); e.hp *= k; e.mhp *= k; }
+    if (!boss && this.dao > 1) { e.hp *= this.dao; e.mhp *= this.dao; e.dmg *= this.dao ** DAO.dmgPow; }
     if (boss) {
-      // Boss 至少要扛住全队约 12 秒的总输出（含清小怪），后期不会被秒
-      const need = this.teamDps() * 12 * hpScale;
+      // Boss 至少要扛住全队约 8 秒的总输出（含清小怪）。天道压制让小怪吃满伤害后，测到的输出更接近真实值，所以从 12 秒降到 8 秒
+      const need = this.teamDps() * 8 * hpScale;
       if (need > e.mhp) e.hp = e.mhp = need;
     }
     // 轮回境：精英至少要扛住全队几秒的输出，靠堆数值秒不掉，避免后期割草
@@ -2401,6 +2448,12 @@ export class GameScene extends Phaser.Scene {
   private kill(e: Enemy, src: Src): void {
     e.dead = true;
     this.kills++;
+    if (!e.boss && !e.elite && e.beast === undefined) {
+      // 天道压制：记下它死在离玩家多远的地方（相对画面大小）
+      const n = this.nearestHero(e.x, e.y), v = this.viewOf(n);
+      this.daoAcc.sum += Math.min(1.2, Math.hypot(e.x - n.x, e.y - n.y) / (Math.hypot(v.width, v.height) / 2));
+      this.daoAcc.n++;
+    }
     const h = src.by;
     h.heat = Math.min(60, h.heat + 1);
     this.karmaKill(h, e);
@@ -3982,6 +4035,7 @@ export class GameScene extends Phaser.Scene {
     const rows = (h: Hero): [string, string][] => [
       [L('地图', 'Map'), this.map.name + (this.cleared ? L('（已通关）', ' (cleared)') : '')],
       [L('角色', 'Character'), heroById(h.meta.hero).name],
+      ...(this.daoPeak > 1.5 ? [[L('天道压制', "Heaven's Balance"), L(`最高 ×${this.daoPeak.toFixed(1)}`, `peak ×${this.daoPeak.toFixed(1)}`)] as [string, string]] : []),
       ...(this.lh ? [[L('轮回境', 'Samsara'), L(`${ROMAN[this.lh]}（灵石 ×${lunhuiStoneMul(this.lh).toFixed(1)}）`, `${ROMAN[this.lh]} (stones ×${lunhuiStoneMul(this.lh).toFixed(1)})`)] as [string, string]] : []),
       [L('坚持时间', 'Time survived'), this.fmtTime(this.t)],
       [L('境界', 'Realm'), realm],

@@ -47,7 +47,8 @@ export function frenzyCount(age: number): number {
  * 通关后的 Boss 带 2 个，每两重劫数多 1 个，最多 4 个。
  */
 export function mechCount(bossNo: number, cleared: boolean, jie: number): number {
-  if (bossNo < 3 && !cleared) return 0;
+  // 第一只 Boss 不带机制，第二只带一种，镇守和之后的带两种起
+  if (bossNo < 3 && !cleared) return bossNo === 2 ? 1 : 0;
   return Math.min(4, 2 + Math.floor(jie / 2));
 }
 
