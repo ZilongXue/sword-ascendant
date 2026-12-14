@@ -1,5 +1,6 @@
 import './install.css';
 import { L } from '../i18n';
+import { onSettings, settings } from '../game/perf';
 
 // 「安装到手机」：开始界面上的一个按钮。
 // - 安卓 Chrome / Edge / 三星等支持 PWA 安装的浏览器：一键弹出系统安装框
@@ -110,15 +111,19 @@ async function onInstall(): Promise<void> {
     <p class="ins-tip">If there's no such option, open this page in <b>Chrome</b> or <b>Edge</b> to install in one tap.</p>`));
 }
 
-/** Android: go fullscreen on the first tap of 开始/继续 when not already an installed fullscreen app.
- *  This also hides the black title bar Chrome draws over an old out-of-scope home-screen icon. */
-function fullscreenOnStart(): void {
-  if (!android || !document.documentElement.requestFullscreen) return;
+/** Phones in a browser tab: go fullscreen on any tap (a browser only allows it from a tap), so the
+ *  address bar never has to be swiped away by hand. Re-enters after the phone left fullscreen, e.g.
+ *  after switching apps. Off in 设置 → 全屏. Installed apps opened from the icon are fullscreen already. */
+function autoFullscreen(): void {
+  const el = document.documentElement;
+  if (!mobile || !el.requestFullscreen) return;
   const go = () => {
-    if (document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return;
-    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refused: keep playing windowed */ });
+    if (!settings.full || document.fullscreenElement || matchMedia('(display-mode: fullscreen)').matches) return;
+    el.requestFullscreen({ navigationUI: 'hide' }).catch(() => { /* refused: keep playing windowed */ });
   };
-  for (const id of ['btn-start', 'btn-continue']) $(id)?.addEventListener('pointerup', go);
+  addEventListener('pointerup', go, true);
+  addEventListener('touchend', go, true);
+  onSettings(() => { if (!settings.full && document.fullscreenElement) void document.exitFullscreen().catch(() => {}); });
 }
 
 /** opened from an icon installed at the old github.io address: explain the title bar and how to fix it */
@@ -163,6 +168,6 @@ export function setupInstall(): void {
   b.onclick = (e) => { e.stopPropagation(); void onInstall(); };
   row.appendChild(b);
   refresh();
-  fullscreenOnStart();
+  autoFullscreen();
   oldAppNotice();
 }
