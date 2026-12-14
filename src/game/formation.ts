@@ -3,6 +3,7 @@
 // 双人时，一人走到队友的旗旁、队友也站到自己的旗旁，两条旗链合成一个合围大阵。
 // 只依赖 FormHost 这几个回调，GameScene 里只有少量挂钩。
 import type Phaser from 'phaser';
+import { L } from '../i18n';
 
 type Img = Phaser.GameObjects.Image;
 type G = Phaser.GameObjects.Graphics;
@@ -16,9 +17,9 @@ const MIN_AREA = 1400;
 const SMALL = 7000, LARGE = 20000;
 
 export const enum Kind { Kill = 0, Trap = 1, Gather = 2 }
-export const KIND_NAME = ['杀阵', '困阵', '聚灵阵'];
+export const KIND_NAME = [L('杀阵', 'Killing Array'), L('困阵', 'Binding Array'), L('聚灵阵', 'Qi-Gathering Array')];
 export const KIND_COLOR = [0x4fd6e0, 0xb48cff, 0xffe14a];
-const KIND_TIP = ['阵中剑雨不停', '阵中妖怪寸步难行', '阵中斩妖灵气翻倍'];
+const KIND_TIP = [L('阵中剑雨不停', 'Swords rain inside without end'), L('阵中妖怪寸步难行', 'Demons inside can barely move'), L('阵中斩妖灵气翻倍', 'Kills inside give double qi')];
 
 export interface FormHero {
   idx: number; x: number; y: number; down: boolean;
@@ -119,7 +120,7 @@ export class Formations<E extends { x: number; y: number; dead: boolean; boss: b
     const img = this.host.img('flag0').setPosition(Math.round(h.x) + 3, Math.round(h.y) - 5).setDepth(Math.round(h.y) - 1);
     if (h.idx === 1) img.setTint(0xc8e0ff);
     this.flags.push({ img, x: h.x, y: h.y, life: FLAG_LIFE, owner: h.idx });
-    if (!this.told && mine.length >= 2) { this.told = true; this.host.say('绕一圈回到旧阵旗旁，即可成阵', '#6fe0c0', h.idx); }
+    if (!this.told && mine.length >= 2) { this.told = true; this.host.say(L('绕一圈回到旧阵旗旁，即可成阵', 'Loop back to an old flag to form an array'), '#6fe0c0', h.idx); }
   }
 
   private tryClose(h: FormHero, heroes: FormHero[]): void {
@@ -161,8 +162,8 @@ export class Formations<E extends { x: number; y: number; dead: boolean; boss: b
       f.img.setTint(color);
     }
     this.forms.push({ kinds, pts, owner: h.idx, joint, x0, y0, x1, y1, area, k: k * (joint ? 1.25 : 1), life: ml, ml, tick: 0, dmg: h.dmg, imgs: chain.map((f) => f.img) });
-    const name = h.evo ? '周天星斗大阵' : (joint ? '合围·' : '') + KIND_NAME[kind];
-    this.host.say(`${name}　${h.evo ? '三阵合一' : KIND_TIP[kind]}`, '#' + color.toString(16).padStart(6, '0'), h.idx);
+    const name = h.evo ? L('周天星斗大阵', 'Grand Star Array') : (joint ? L('合围·', 'Joint ') : '') + KIND_NAME[kind];
+    this.host.say(`${name}${L('　', ' · ')}${h.evo ? L('三阵合一', 'three arrays in one') : KIND_TIP[kind]}`, '#' + color.toString(16).padStart(6, '0'), h.idx);
     this.host.ring((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, color);
     this.host.sfx('chest', h.idx);
     return true;

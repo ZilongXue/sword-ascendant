@@ -171,7 +171,7 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
 .mp b { color: var(--ink); font: 900 15px/1.2 var(--serif); }
 .mp small { font-size: 11px; color: var(--ink2); line-height: 1.35; }
 .mp.on { box-shadow: inset 0 0 0 3px var(--gold), inset 0 -4px 0 var(--paper3); background-color: #fff8e4; }
-.mp.on::after { content: '已选'; position: absolute; right: 4px; top: 2px; font: 900 10px/14px var(--sans); color: var(--line); background: var(--gold); padding: 0 5px; }
+.mp.on::after { content: var(--sel-txt, '已选'); position: absolute; right: 4px; top: 2px; font: 900 10px/14px var(--sans); color: var(--line); background: var(--gold); padding: 0 5px; }
 .mp:disabled { filter: grayscale(.8); }
 .mp:active { box-shadow: inset 0 0 0 3px var(--gold); }
 
@@ -336,3 +336,9 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
   #fz-preview img, #fz-preview .tags, #fz-preview .lv { display: none; }
   #fz-preview .ds { font-size: 12px; }
 }
+
+/* ------------------------------------------------------------------ 语言 */
+.lang-en { --sel-txt: 'Selected'; }
+.lang-btn { position: absolute; z-index: 2; top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); min-height: 0; padding: 4px 10px; font-size: 12px; }
+/* 英文名字长：Boss 名条允许折行，免得抗性和破甲提示被省略号吃掉 */
+.lang-en #bossn { white-space: normal; font-size: 11px; }

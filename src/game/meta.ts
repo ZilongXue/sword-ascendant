@@ -1,4 +1,5 @@
 // 宗门：局外成长。灵石在每局结束时结算，用来买永久修炼和解锁起手功法。
+import { L } from '../i18n';
 const META_KEY = 'sword-ascendant-meta-v1';
 
 export interface Meta {
@@ -16,18 +17,18 @@ export interface Meta {
 export interface Upgrade { id: string; name: string; icon: string; max: number; base: number; desc: (l: number) => string }
 
 export const UPGRADES: Upgrade[] = [
-  { id: 'might', name: '道心', icon: 'swordHeart', max: 5, base: 40, desc: (l) => `全部伤害 +${l * 6}%` },
-  { id: 'body', name: '淬体', icon: 'immortalBody', max: 5, base: 35, desc: (l) => `气血上限 +${l * 10}%` },
-  { id: 'armor', name: '金身', icon: 'armor', max: 3, base: 80, desc: (l) => `每次受伤减免 ${l} 点` },
-  { id: 'regen', name: '回春', icon: 'fireLotus', max: 3, base: 60, desc: (l) => `每秒回复 ${(l * 0.4).toFixed(1)} 气血` },
-  { id: 'pill', name: '丹道', icon: 'pill', max: 3, base: 40, desc: (l) => `丹药回血 +${l * 25}%，掉率 +${l * 20}%` },
-  { id: 'guard', name: '护体', icon: 'gangQi', max: 2, base: 90, desc: (l) => `常驻 ${l} 层罡气护盾，12 秒回充一层` },
-  { id: 'spd', name: '身法', icon: 'windStep', max: 5, base: 30, desc: (l) => `移动速度 +${l * 4}%` },
-  { id: 'mag', name: '灵觉', icon: 'gatherQi', max: 4, base: 25, desc: (l) => `拾取范围 +${l * 20}%` },
-  { id: 'xp', name: '悟道', icon: 'insight', max: 5, base: 45, desc: (l) => `灵气获取 +${l * 8}%` },
-  { id: 'reroll', name: '天机', icon: 'reroll', max: 3, base: 70, desc: (l) => `每局刷新次数 +${l}` },
-  { id: 'luck', name: '福缘', icon: 'luck', max: 4, base: 50, desc: (l) => `灵石收获 +${l * 15}%` },
-  { id: 'revive', name: '续命', icon: 'revive', max: 2, base: 200, desc: (l) => `每局可复活 ${l} 次` },
+  { id: 'might', name: L('道心', 'Dao Heart'), icon: 'swordHeart', max: 5, base: 40, desc: (l) => L(`全部伤害 +${l * 6}%`, `All damage +${l * 6}%`) },
+  { id: 'body', name: L('淬体', 'Body Tempering'), icon: 'immortalBody', max: 5, base: 35, desc: (l) => L(`气血上限 +${l * 10}%`, `Max HP +${l * 10}%`) },
+  { id: 'armor', name: L('金身', 'Golden Body'), icon: 'armor', max: 3, base: 80, desc: (l) => L(`每次受伤减免 ${l} 点`, `Each hit deals ${l} less damage`) },
+  { id: 'regen', name: L('回春', 'Rejuvenation'), icon: 'fireLotus', max: 3, base: 60, desc: (l) => L(`每秒回复 ${(l * 0.4).toFixed(1)} 气血`, `Regen ${(l * 0.4).toFixed(1)} HP/s`) },
+  { id: 'pill', name: L('丹道', 'Alchemy'), icon: 'pill', max: 3, base: 40, desc: (l) => L(`丹药回血 +${l * 25}%，掉率 +${l * 20}%`, `Pill healing +${l * 25}%, drop rate +${l * 20}%`) },
+  { id: 'guard', name: L('护体', 'Guardian Qi'), icon: 'gangQi', max: 2, base: 90, desc: (l) => L(`常驻 ${l} 层罡气护盾，12 秒回充一层`, `${l} permanent gang qi shield layer(s), one recharges every 12s`) },
+  { id: 'spd', name: L('身法', 'Footwork'), icon: 'windStep', max: 5, base: 30, desc: (l) => L(`移动速度 +${l * 4}%`, `Move speed +${l * 4}%`) },
+  { id: 'mag', name: L('灵觉', 'Spirit Sense'), icon: 'gatherQi', max: 4, base: 25, desc: (l) => L(`拾取范围 +${l * 20}%`, `Pickup range +${l * 20}%`) },
+  { id: 'xp', name: L('悟道', 'Enlightenment'), icon: 'insight', max: 5, base: 45, desc: (l) => L(`灵气获取 +${l * 8}%`, `Qi gain +${l * 8}%`) },
+  { id: 'reroll', name: L('天机', 'Heaven\'s Secret'), icon: 'reroll', max: 3, base: 70, desc: (l) => L(`每局刷新次数 +${l}`, `+${l} reroll(s) per run`) },
+  { id: 'luck', name: L('福缘', 'Fortune'), icon: 'luck', max: 4, base: 50, desc: (l) => L(`灵石收获 +${l * 15}%`, `Spirit stones +${l * 15}%`) },
+  { id: 'revive', name: L('续命', 'Extended Life'), icon: 'revive', max: 2, base: 200, desc: (l) => L(`每局可复活 ${l} 次`, `Revive ${l} time(s) per run`) },
 ];
 
 export const START_SKILLS = ['swordQi', 'flyingSword', 'palmThunder', 'thunderTalisman', 'samadhiFire', 'fireLotus', 'vajraFist'];

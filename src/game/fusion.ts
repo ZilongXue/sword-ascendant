@@ -9,6 +9,7 @@
 // - isFused(id) / parseFused(id)
 // - CAST / FLOW / END  每段的数据表；新功法只要在这里登记三段，就能参与拼接
 
+import { L } from '../i18n';
 import { SKILLS, type School, type SkillDef, type Stats } from './data';
 
 export type CastKind = 'orbit' | 'shot' | 'palm' | 'sky' | 'lob' | 'aura' | 'nova' | 'rain' | 'drift' | 'trail';
@@ -26,42 +27,42 @@ export interface PartDef<K extends string> {
 
 /** 每门原有功法的三段。新功法在这里加一行即可参与拼接。 */
 export const CAST: Record<string, PartDef<CastKind>> = {
-  flyingSword: { kind: 'orbit', word: '剑', label: '御剑环身', desc: '飞剑绕身旋转，碰到即发动' },
-  swordQi: { kind: 'shot', word: '斩', label: '剑气直射', desc: '朝最近的妖怪射出剑气' },
-  palmThunder: { kind: 'palm', word: '掌', label: '掌心点射', desc: '瞬间击中身前最近的妖怪' },
-  thunderTalisman: { kind: 'sky', word: '符', label: '符引天降', desc: '从天而降，落在随机妖怪头上' },
-  samadhiFire: { kind: 'lob', word: '火', label: '抛掷火球', desc: '掷向随机妖怪，落地发动' },
-  fireLotus: { kind: 'aura', word: '莲', label: '脚下莲台', desc: '持续灼烧身边妖怪，并不时发动' },
-  vajraFist: { kind: 'nova', word: '拳', label: '震地出拳', desc: '妖怪近身时震出冲击波' },
-  swordRain: { kind: 'rain', word: '雨', label: '万剑天落', desc: '数柄飞剑从天而降，落进妖群里' },
-  thunderOrb: { kind: 'drift', word: '珠', label: '雷珠缓行', desc: '放出一颗缓缓飘向妖怪的雷珠，不时对身边妖怪发动' },
-  shadowStep: { kind: 'trail', word: '影', label: '步步留影', desc: '移动时沿路留下残影，片刻后发动' },
+  flyingSword: { kind: 'orbit', word: L('剑', 'Sword'), label: L('御剑环身', 'Orbiting Swords'), desc: L('飞剑绕身旋转，碰到即发动', 'Flying swords orbit you and trigger on contact') },
+  swordQi: { kind: 'shot', word: L('斩', 'Slash'), label: L('剑气直射', 'Sword Qi Shot'), desc: L('朝最近的妖怪射出剑气', 'Fires sword qi at the nearest demon') },
+  palmThunder: { kind: 'palm', word: L('掌', 'Palm'), label: L('掌心点射', 'Palm Strike'), desc: L('瞬间击中身前最近的妖怪', 'Instantly hits the nearest demon in front of you') },
+  thunderTalisman: { kind: 'sky', word: L('符', 'Talisman'), label: L('符引天降', 'Talisman Drop'), desc: L('从天而降，落在随机妖怪头上', 'Falls from the sky onto a random demon') },
+  samadhiFire: { kind: 'lob', word: L('火', 'Fire'), label: L('抛掷火球', 'Lobbed Fireball'), desc: L('掷向随机妖怪，落地发动', 'Thrown at a random demon, triggers on landing') },
+  fireLotus: { kind: 'aura', word: L('莲', 'Lotus'), label: L('脚下莲台', 'Lotus Seat'), desc: L('持续灼烧身边妖怪，并不时发动', 'Keeps burning nearby demons and triggers now and then') },
+  vajraFist: { kind: 'nova', word: L('拳', 'Fist'), label: L('震地出拳', 'Ground Punch'), desc: L('妖怪近身时震出冲击波', 'Releases a shockwave when demons get close') },
+  swordRain: { kind: 'rain', word: L('雨', 'Rain'), label: L('万剑天落', 'Falling Swords'), desc: L('数柄飞剑从天而降，落进妖群里', 'Swords fall from the sky into the horde') },
+  thunderOrb: { kind: 'drift', word: L('珠', 'Orb'), label: L('雷珠缓行', 'Drifting Orb'), desc: L('放出一颗缓缓飘向妖怪的雷珠，不时对身边妖怪发动', 'Releases an orb that drifts toward demons, triggering on those near it') },
+  shadowStep: { kind: 'trail', word: L('影', 'Shadow'), label: L('步步留影', 'Afterimages'), desc: L('移动时沿路留下残影，片刻后发动', 'Moving leaves afterimages that trigger shortly after') },
 };
 
 export const FLOW: Record<string, PartDef<FlowKind>> = {
-  flyingSword: { kind: 'twin', word: '回风', label: '回旋再斩', desc: '0.3 秒后同一处再发动一次（七成威力）' },
-  swordQi: { kind: 'pierce', word: '贯日', label: '穿透', desc: '命中后剑气贯穿而出，继续穿透身后妖怪' },
-  palmThunder: { kind: 'bounce', word: '雷行', label: '弹跳', desc: '在妖怪之间弹跳，每跳一次都触发收势' },
-  thunderTalisman: { kind: 'land', word: '天降', label: '蓄势落下', desc: '延迟片刻落下，伤害与收势范围更大' },
-  samadhiFire: { kind: 'split', word: '流星', label: '分裂', desc: '命中后迸成三道火星四散' },
-  fireLotus: { kind: 'dot', word: '焚心', label: '灼烧', desc: '命中的妖怪持续灼烧 1.5 秒' },
-  vajraFist: { kind: 'area', word: '震岳', label: '化为范围', desc: '命中变成一圈范围伤害' },
-  swordRain: { kind: 'scatter', word: '飞花', label: '余剑追落', desc: '再落下两柄小剑，落在附近的妖怪身上（五成威力）' },
-  thunderOrb: { kind: 'magnet', word: '摄灵', label: '摄引', desc: '把周围的妖怪吸向命中处' },
-  shadowStep: { kind: 'fork', word: '分影', label: '分影', desc: '向两侧各分出一道残影，同样发动（五成威力）' },
+  flyingSword: { kind: 'twin', word: L('回风', 'Whirlwind'), label: L('回旋再斩', 'Echo Strike'), desc: L('0.3 秒后同一处再发动一次（七成威力）', 'Triggers again at the same spot 0.3s later (70% power)') },
+  swordQi: { kind: 'pierce', word: L('贯日', 'Sunpiercing'), label: L('穿透', 'Pierce'), desc: L('命中后剑气贯穿而出，继续穿透身后妖怪', 'Bursts through on hit and keeps piercing the demons behind') },
+  palmThunder: { kind: 'bounce', word: L('雷行', 'Leaping'), label: L('弹跳', 'Bounce'), desc: L('在妖怪之间弹跳，每跳一次都触发收势', 'Bounces between demons, triggering the finisher on every jump') },
+  thunderTalisman: { kind: 'land', word: L('天降', 'Heavenfall'), label: L('蓄势落下', 'Charged Drop'), desc: L('延迟片刻落下，伤害与收势范围更大', 'Lands after a short delay with more damage and a bigger finisher') },
+  samadhiFire: { kind: 'split', word: L('流星', 'Meteor'), label: L('分裂', 'Split'), desc: L('命中后迸成三道火星四散', 'Bursts into three scattering sparks on hit') },
+  fireLotus: { kind: 'dot', word: L('焚心', 'Searing'), label: L('灼烧', 'Burn'), desc: L('命中的妖怪持续灼烧 1.5 秒', 'Demons hit burn for 1.5s') },
+  vajraFist: { kind: 'area', word: L('震岳', 'Quaking'), label: L('化为范围', 'Area'), desc: L('命中变成一圈范围伤害', 'Hits become an area blast') },
+  swordRain: { kind: 'scatter', word: L('飞花', 'Petalfall'), label: L('余剑追落', 'Follow-up Swords'), desc: L('再落下两柄小剑，落在附近的妖怪身上（五成威力）', 'Two small swords fall on nearby demons (50% power)') },
+  thunderOrb: { kind: 'magnet', word: L('摄灵', 'Soulpull'), label: L('摄引', 'Pull'), desc: L('把周围的妖怪吸向命中处', 'Pulls nearby demons toward the impact') },
+  shadowStep: { kind: 'fork', word: L('分影', 'Forked'), label: L('分影', 'Fork'), desc: L('向两侧各分出一道残影，同样发动（五成威力）', 'Splits off an afterimage to each side that also triggers (50% power)') },
 };
 
 export const END: Record<string, PartDef<EndKind>> = {
-  flyingSword: { kind: 'cross', word: '裂空', label: '剑痕', desc: '留下剑痕，随即向四方迸出剑气' },
-  swordQi: { kind: 'execute', word: '断魂', label: '斩杀', desc: '残血小怪直接斩杀，其余追加一斩' },
-  palmThunder: { kind: 'zap', word: '惊雷', label: '余雷', desc: '雷光跳向附近两只妖怪' },
-  thunderTalisman: { kind: 'bolt', word: '引雷', label: '落雷', desc: '引下一道天雷' },
-  samadhiFire: { kind: 'blast', word: '爆炎', label: '爆炸', desc: '火焰爆炸，炸飞周围妖怪' },
-  fireLotus: { kind: 'lotus', word: '焚莲', label: '留下火莲', desc: '地上开出一朵火莲，灼烧 2 秒' },
-  vajraFist: { kind: 'quake', word: '撼山', label: '震退', desc: '冲击波震退周围妖怪' },
-  swordRain: { kind: 'pin', word: '钉魂', label: '钉住', desc: '把命中的妖怪钉在原地 0.8 秒' },
-  thunderOrb: { kind: 'shock', word: '麻痹', label: '麻痹', desc: '命中处一圈妖怪麻痹 2 秒：变慢，受到伤害 +25%' },
-  shadowStep: { kind: 'mend', word: '回元', label: '回元', desc: '每次发动为施法者回复少量气血（每秒有上限）' },
+  flyingSword: { kind: 'cross', word: L('裂空', 'Rifting'), label: L('剑痕', 'Sword Scar'), desc: L('留下剑痕，随即向四方迸出剑气', 'Leaves a sword scar that bursts sword qi in four directions') },
+  swordQi: { kind: 'execute', word: L('断魂', 'Severing'), label: L('斩杀', 'Execute'), desc: L('残血小怪直接斩杀，其余追加一斩', 'Executes weakened small demons; others take an extra slash') },
+  palmThunder: { kind: 'zap', word: L('惊雷', 'Thunderclap'), label: L('余雷', 'Arc'), desc: L('雷光跳向附近两只妖怪', 'Lightning arcs to two nearby demons') },
+  thunderTalisman: { kind: 'bolt', word: L('引雷', 'Stormcalling'), label: L('落雷', 'Lightning Bolt'), desc: L('引下一道天雷', 'Calls down a bolt of heavenly lightning') },
+  samadhiFire: { kind: 'blast', word: L('爆炎', 'Blazing'), label: L('爆炸', 'Explosion'), desc: L('火焰爆炸，炸飞周围妖怪', 'A fiery explosion that blasts nearby demons away') },
+  fireLotus: { kind: 'lotus', word: L('焚莲', 'Lotusfire'), label: L('留下火莲', 'Fire Lotus'), desc: L('地上开出一朵火莲，灼烧 2 秒', 'A fire lotus blooms on the ground, burning for 2s') },
+  vajraFist: { kind: 'quake', word: L('撼山', 'Earthshaking'), label: L('震退', 'Knockback'), desc: L('冲击波震退周围妖怪', 'A shockwave knocks back nearby demons') },
+  swordRain: { kind: 'pin', word: L('钉魂', 'Soulpinning'), label: L('钉住', 'Pin'), desc: L('把命中的妖怪钉在原地 0.8 秒', 'Pins demons hit in place for 0.8s') },
+  thunderOrb: { kind: 'shock', word: L('麻痹', 'Numbing'), label: L('麻痹', 'Paralyze'), desc: L('命中处一圈妖怪麻痹 2 秒：变慢，受到伤害 +25%', 'Demons around the impact are paralyzed for 2s: slowed and take +25% damage') },
+  shadowStep: { kind: 'mend', word: L('回元', 'Renewing'), label: L('回元', 'Restore'), desc: L('每次发动为施法者回复少量气血（每秒有上限）', 'Each trigger heals the caster a little (capped per second)') },
 };
 
 export const FUSE_PREFIX = 'fz:';
@@ -91,7 +92,7 @@ export function validFusion(f: Fused): boolean {
 
 export const fusedSources = (f: Fused) => [...new Set([f.cast, f.flow, f.end])];
 
-export function fusedName(f: Fused): string { return FLOW[f.flow].word + END[f.end].word + CAST[f.cast].word; }
+export function fusedName(f: Fused): string { return [FLOW[f.flow].word, END[f.end].word, CAST[f.cast].word].join(L('', ' ')); }
 
 export function fusedTags(f: Fused): School[] {
   const out: School[] = [];
@@ -100,7 +101,7 @@ export function fusedTags(f: Fused): School[] {
 }
 
 export function fusedDesc(f: Fused): string {
-  return `${CAST[f.cast].desc}；${FLOW[f.flow].desc}；${END[f.end].desc}`;
+  return [CAST[f.cast].desc, FLOW[f.flow].desc, END[f.end].desc].join(L('；', '. '));
 }
 
 /**

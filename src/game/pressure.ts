@@ -53,13 +53,15 @@ export function specialCount(t: number, jie: number): number {
   return Math.min(8, 2 + Math.floor((t - SPECIAL_FROM) / 150) + jie);
 }
 
+import { L } from '../i18n';
+
 export type Wave = 'ring' | 'double' | 'stampede' | 'wall' | 'pincer';
 export const WAVE_NAME: Record<Wave, string> = {
-  ring: '妖潮合围',
-  double: '铁桶阵 · 两重合围',
-  stampede: '妖群狂奔',
-  wall: '妖墙压境',
-  pincer: '两面夹击',
+  ring: L('妖潮合围', 'Demon Tide · Encirclement'),
+  double: L('铁桶阵 · 两重合围', 'Iron Barrel · Double Ring'),
+  stampede: L('妖群狂奔', 'Demon Stampede'),
+  wall: L('妖墙压境', 'Wall of Demons'),
+  pincer: L('两面夹击', 'Pincer Attack'),
 };
 
 /** 5 分钟前只有合围；之后随机阵型，不连着出同一种 */

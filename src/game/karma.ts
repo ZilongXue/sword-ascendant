@@ -2,6 +2,7 @@
 // 这里只放数据、数值和纯函数，战斗里的调用都在 GameScene 的「因果业力」一节。
 import { ICONS, SPRITES, type Sprite } from './art';
 import { ENEMIES, SKILLS, type Stats } from './data';
+import { L } from '../i18n';
 
 /** -1 入魔，0 未定，1 证道 */
 export type Path = -1 | 0 | 1;
@@ -73,19 +74,22 @@ export const stoneMul = (k: KarmaState) => 1 + 0.3 * daoOf(k) + (k.path === 1 ? 
 export const thunderMul = (ks: KarmaState[]) => 1 + 0.6 * Math.max(0, ...ks.map(demonOf));
 
 export function karmaLabel(k: KarmaState): string {
-  if (k.path === -1) return '入魔';
-  if (k.path === 1) return '证道';
+  if (k.path === -1) return L('入魔', 'Demonic');
+  if (k.path === 1) return L('证道', 'Enlightened');
   const v = Math.round(k.v);
-  return v < 0 ? `业力 ${-v}` : v > 0 ? `功德 ${v}` : '因果未定';
+  return v < 0 ? L(`业力 ${-v}`, `Sin ${-v}`) : v > 0 ? L(`功德 ${v}`, `Merit ${v}`) : L('因果未定', 'Karma unsettled');
 }
 
 export function karmaSummary(k: KarmaState): string {
-  return `${karmaLabel(k)}${k.path ? `（${k.v < 0 ? '业力' : '功德'} ${Math.abs(Math.round(k.v))}）` : ''} · 放生 ${k.freed} · 误杀 ${k.slain}`;
+  return L(
+    `${karmaLabel(k)}${k.path ? `（${k.v < 0 ? '业力' : '功德'} ${Math.abs(Math.round(k.v))}）` : ''} · 放生 ${k.freed} · 误杀 ${k.slain}`,
+    `${karmaLabel(k)}${k.path ? ` (${k.v < 0 ? 'Sin' : 'Merit'} ${Math.abs(Math.round(k.v))})` : ''} · Freed ${k.freed} · Wrongly slain ${k.slain}`,
+  );
 }
 
 export const HERO_TINT: Record<Path, number> = { [-1]: 0xff8a8a, 0: 0, 1: 0xfff0b0 };
 export const PATH_COLOR: Record<Path, string> = { [-1]: '#ff3050', 0: '#f0c060', 1: '#ffe080' };
-export const ULT_NAME: Record<Path, string> = { [-1]: '血祭', 0: '神通', 1: '佛光' };
+export const ULT_NAME: Record<Path, string> = { [-1]: L('血祭', 'Blood Rite'), 0: L('神通', 'Divine'), 1: L('佛光', 'Buddha Light') };
 
 // ---------------------------------------------------------------- 专属功法
 /** 只有走上对应道途的人才会在升级里看到 */
@@ -95,11 +99,11 @@ export const skillAllowed = (id: string, k: KarmaState) => !PATH_SKILL[id] || PA
 
 Object.assign(SKILLS, {
   bloodNova: {
-    name: '血煞魔光', tags: ['body', 'fire'], desc: '魔功：周身爆开血光，伤及四周妖怪并吸其精血回复气血',
+    name: L('血煞魔光', 'Blood Fiend Light'), tags: ['body', 'fire'], desc: L('魔功：周身爆开血光，伤及四周妖怪并吸其精血回复气血', 'Demonic art: blood light bursts around you, harming nearby demons and draining their essence to heal you'),
     stats: (l: number): Stats => ({ dmg: 18 + 6 * (l - 1), r: Math.min(100, 50 + 3 * (l - 1)), cd: Math.max(1.2, 3 * 0.94 ** (l - 1)) }),
   },
   goldenBell: {
-    name: '天罡金钟', tags: ['body', 'array'], desc: '正道：金钟罩体一震，定住四周妖怪，震散来袭的弹幕',
+    name: L('天罡金钟', 'Heavenly Golden Bell'), tags: ['body', 'array'], desc: L('正道：金钟罩体一震，定住四周妖怪，震散来袭的弹幕', 'Righteous art: a golden bell rings around you, freezing nearby demons and shattering incoming projectiles'),
     stats: (l: number): Stats => ({ dmg: 12 + 4 * (l - 1), r: Math.min(110, 55 + 3 * (l - 1)), cd: Math.max(2, 5 * 0.94 ** (l - 1)) }),
   },
 });
@@ -110,9 +114,9 @@ export const BELL_STUN = 1.2;
 
 // ---------------------------------------------------------------- 灵兽与正道追兵
 Object.assign(ENEMIES, {
-  deer: { name: '灵鹿', sprite: 'deer', hp: 40, spd: 18, dmg: 0, xp: 6, r: 6, color: '#f6e2b0', from: 1e9, weight: 0 },
-  kit: { name: '小灵狐', sprite: 'kit', hp: 30, spd: 22, dmg: 0, xp: 6, r: 5, color: '#ffffff', from: 1e9, weight: 0 },
-  hunter: { name: '正道剑修', sprite: 'hunter', hp: 26, spd: 30, dmg: 10, xp: 3, r: 5, color: '#8ad8ff', from: 1e9, weight: 0, ranged: true },
+  deer: { name: L('灵鹿', 'Spirit Deer'), sprite: 'deer', hp: 40, spd: 18, dmg: 0, xp: 6, r: 6, color: '#f6e2b0', from: 1e9, weight: 0 },
+  kit: { name: L('小灵狐', 'Spirit Fox Kit'), sprite: 'kit', hp: 30, spd: 22, dmg: 0, xp: 6, r: 5, color: '#ffffff', from: 1e9, weight: 0 },
+  hunter: { name: L('正道剑修', 'Righteous Swordsman'), sprite: 'hunter', hp: 26, spd: 30, dmg: 10, xp: 3, r: 5, color: '#8ad8ff', from: 1e9, weight: 0, ranged: true },
 });
 export const BEASTS = ['deer', 'kit'];
 
@@ -124,7 +128,7 @@ export function beastMove(t: number, ph: number, calm: boolean, spd: number): [n
 }
 
 export const beastLabel = (name: string, prog: number) =>
-  prog > 0 ? `放生 ${'▮'.repeat(Math.ceil(prog * 5))}${'▯'.repeat(5 - Math.ceil(prog * 5))}` : `${name} · 靠近放生`;
+  prog > 0 ? `${L('放生', 'Freeing')} ${'▮'.repeat(Math.ceil(prog * 5))}${'▯'.repeat(5 - Math.ceil(prog * 5))}` : L(`${name} · 靠近放生`, `${name} · stay close to free`);
 
 // ---------------------------------------------------------------- 像素图
 const DEER_PAL = { a: '#4a3020', b: '#c89860', c: '#f6e2b0', d: '#ffffff', e: '#1a1010', f: '#8ad8ff' };

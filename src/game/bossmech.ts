@@ -1,18 +1,20 @@
 // 后期 Boss 通用机制：镇守 Boss 和通关后的 Boss 每只随机带几个，不靠数值，靠机制逼你应对。
 
+import { L } from '../i18n';
+
 export type Mech = 'tianfa' | 'eyes' | 'noheal' | 'frenzy';
 
 export const MECH_NAME: Record<Mech, string> = {
-  tianfa: '破罡天罚',
-  eyes: '阵眼',
-  noheal: '禁疗领域',
-  frenzy: '狂暴天怒',
+  tianfa: L('破罡天罚', 'Shieldbreaker Judgment'),
+  eyes: L('阵眼', 'Array Eyes'),
+  noheal: L('禁疗领域', 'No-Heal Domain'),
+  frenzy: L('狂暴天怒', 'Heavenly Wrath'),
 };
 export const MECH_TIP: Record<Mech, string> = {
-  tianfa: '天罚落下时躲进金色安全圈，护盾和闪避都挡不住',
-  eyes: '限时打掉阵眼，否则 Boss 回血并放出弹幕',
-  noheal: 'Boss 身边的黑圈里不能回血，护盾也不回充',
-  frenzy: '久战不下 Boss 会狂暴，弹幕一圈比一圈密',
+  tianfa: L('天罚落下时躲进金色安全圈，护盾和闪避都挡不住', 'When judgment falls, get into the golden safe circle; shields and dodges won\'t save you'),
+  eyes: L('限时打掉阵眼，否则 Boss 回血并放出弹幕', 'Destroy the array eyes in time, or the boss heals and unleashes a barrage'),
+  noheal: L('Boss 身边的黑圈里不能回血，护盾也不回充', 'Inside the dark circle around the boss you can\'t heal and shields don\'t recharge'),
+  frenzy: L('久战不下 Boss 会狂暴，弹幕一圈比一圈密', 'Drag the fight out and the boss goes berserk, each barrage denser than the last'),
 };
 
 /** 天罚：最大气血的这个比例，无视护盾、闪避和无敌 */

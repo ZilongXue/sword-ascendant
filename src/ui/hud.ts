@@ -1,6 +1,7 @@
 import { ICONS, paint, size } from '../game/art';
 import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
 import { sceneryURL } from './scenery';
+import { L, SEP } from '../i18n';
 import { CAST, END, FLOW, MAX_FUSED, fusedDesc, fusedId, fusedName, fusedSources, fusedTags, skillIcon, validFusion, type Fused } from '../game/fusion';
 import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
 import { HEROES, LUNHUI, ROMAN, ZT_STEP, lunhuiBest, lunhuiOpen, lunhuiPeak, lunhuiStoneMul, ztCap, ztCost } from '../game/endgame';
@@ -43,9 +44,9 @@ export interface FuseOffer {
 
 type Seg = 'cast' | 'flow' | 'end';
 const SEGS: { k: Seg; name: string; tbl: typeof CAST | typeof FLOW | typeof END; hint: string }[] = [
-  { k: 'cast', name: '起手', tbl: CAST, hint: '怎么发出' },
-  { k: 'flow', name: '行气', tbl: FLOW, hint: '命中时怎么传开' },
-  { k: 'end', name: '收势', tbl: END, hint: '命中处留下什么' },
+  { k: 'cast', name: L('起手', 'Opening'), tbl: CAST, hint: L('怎么发出', 'how it\'s cast') },
+  { k: 'flow', name: L('行气', 'Flow'), tbl: FLOW, hint: L('命中时怎么传开', 'how it spreads on hit') },
+  { k: 'end', name: L('收势', 'Finisher'), tbl: END, hint: L('命中处留下什么', 'what it leaves behind') },
 ];
 
 export interface BuildItem {
@@ -53,6 +54,8 @@ export interface BuildItem {
   name: string;
   level: number;
 }
+
+const stonesTxt = (n: number) => L(`${n} 灵石`, `${n} stones`);
 
 const tagHTML = (tags: School[]) =>
   tags.map((t) => `<span class="tag" style="--tc:${SCHOOLS[t].color}">${SCHOOLS[t].name}</span>`).join('');
@@ -70,19 +73,19 @@ function detailHTML(s: School, counts: Record<School, number>, duals: string[]):
   const n = counts[s] || 0;
   const rows = TIER_AT.map((t, i) => {
     const ok = n >= t;
-    return `<li class="${ok ? 'ok' : ''}"><b>${t} 个</b>${ok ? '已激活' : `还差 ${t - n} 个`}：${esc(SCHOOLS[s].tiers[i])}</li>`;
+    return `<li class="${ok ? 'ok' : ''}"><b>${L(`${t} 个`, `${t} tags`)}</b>${ok ? L('已激活', 'Active') : L(`还差 ${t - n} 个`, `${t - n} more`)}${L('：', ': ')}${esc(SCHOOLS[s].tiers[i])}</li>`;
   });
   for (const d of DUALS.filter((d) => d.need.includes(s))) {
     const other = SCHOOLS[d.need[0] === s ? d.need[1] : d.need[0]].name;
     const ok = duals.includes(d.name);
-    rows.push(`<li class="${ok ? 'ok' : ''}"><b>双修·${esc(d.name)}</b>${ok ? '已激活' : `本流派和${other}各凑 2 个`}：${esc(d.desc)}</li>`);
+    rows.push(`<li class="${ok ? 'ok' : ''}"><b>${L('双修·', 'Dual Path · ')}${esc(d.name)}</b>${ok ? L('已激活', 'Active') : L(`本流派和${other}各凑 2 个`, `2 tags each of this and ${other}`)}${L('：', ': ')}${esc(d.desc)}</li>`);
   }
-  return `<div class="dh" style="color:color-mix(in srgb, ${SCHOOLS[s].color} 50%, #2e2620)">${SCHOOLS[s].name}：现有 ${n} 个标签</div><ul>${rows.join('')}</ul>`;
+  return `<div class="dh" style="color:color-mix(in srgb, ${SCHOOLS[s].color} 50%, #2e2620)">${L(`${SCHOOLS[s].name}：现有 ${n} 个标签`, `${SCHOOLS[s].name}: ${n} tag${n === 1 ? '' : 's'} so far`)}</div><ul>${rows.join('')}</ul>`;
 }
 
 function renderResonance(root: HTMLElement, counts: Record<School, number>, duals: string[]): void {
-  const dualLine = duals.length ? `<div class="duals">已激活双修：${duals.map((d) => `<b>${esc(d)}</b>`).join('、')}</div>` : '';
-  root.innerHTML = `<div class="res-head">流派共鸣<small>每个功法、心法都带流派标签（卡片上的彩色小字）。同一流派凑满 2 / 4 / 6 个就自动激活加成。点下面的流派查看详情。</small></div>
+  const dualLine = duals.length ? `<div class="duals">${L('已激活双修：', 'Dual Paths active: ')}${duals.map((d) => `<b>${esc(d)}</b>`).join(SEP)}</div>` : '';
+  root.innerHTML = `<div class="res-head">${L('流派共鸣', 'School Resonance')}<small>${L('每个功法、心法都带流派标签（卡片上的彩色小字）。同一流派凑满 2 / 4 / 6 个就自动激活加成。点下面的流派查看详情。', 'Every technique and art carries school tags (the colored labels on cards). Collect 2 / 4 / 6 of one school to unlock its bonuses. Tap a school below for details.')}</small></div>
     <div class="res">${chipsHTML(counts)}</div>${dualLine}<div class="res-detail" hidden></div>`;
   const detail = root.querySelector<HTMLElement>('.res-detail')!;
   let open: string | null = null;
@@ -136,7 +139,7 @@ class Hud {
     this.set('realm', 'text', s.realm);
     const t = Math.floor(s.time);
     this.set('time', 'text', `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`);
-    this.set('kills', 'text', `斩妖 ${s.kills}`);
+    this.set('kills', 'text', L(`斩妖 ${s.kills}`, `Slain ${s.kills}`));
     const h = `${Math.round(Math.min(1, s.ult) * 100)}%`;
     if (this.last.ulth !== h) {
       this.last.ulth = h;
@@ -185,8 +188,8 @@ class Hud {
     $('btn-sect').onclick = () => onSect();
     const cb = $('btn-continue');
     cb.hidden = !cont;
-    $('cont-info').textContent = cont ? `上次的修行：${cont.info}` : '';
-    $('btn-start').textContent = cont ? '新的修行' : '开始修行';
+    $('cont-info').textContent = cont ? L(`上次的修行：${cont.info}`, `Last journey: ${cont.info}`) : '';
+    $('btn-start').textContent = cont ? L('新的修行', 'New Journey') : L('开始修行', 'Begin');
     $('btn-start').classList.toggle('big', !cont);
     if (cont) cb.onclick = () => { this.overlay(null); cont.onContinue(); };
     this.overlay('ov-start');
@@ -214,7 +217,7 @@ class Hud {
       )
       .join('');
     const rr = $<HTMLButtonElement>('btn-reroll');
-    rr.textContent = `重修（${rerolls}）`;
+    rr.textContent = L(`重修（${rerolls}）`, `Reroll (${rerolls})`);
     rr.disabled = rerolls <= 0;
     rr.hidden = rerolls < 0; // 夺取神通的抉择不能重修
     rr.onclick = () => onReroll();
@@ -250,18 +253,19 @@ class Hud {
       const dup = offer.owned.includes(fusedId(sel));
       const src = fusedSources(sel);
       const notes: string[] = [];
-      if (!valid) notes.push('至少要用到两门不同的功法');
-      else if (dup) notes.push('这门功法已经领悟过了');
+      if (!valid) notes.push(L('至少要用到两门不同的功法', 'Use at least two different techniques'));
+      else if (dup) notes.push(L('这门功法已经领悟过了', 'You have already created this technique'));
       else {
-        notes.push(`代价：${src.map((id) => `${SKILLS[id].name} Lv${lvOf(id)}→${Math.max(1, lvOf(id) - 1)}`).join('、')}`);
-        notes.push(`新功法 Lv${Math.max(1, Math.floor(src.reduce((a, id) => a + lvOf(id), 0) / src.length))}，之后升级卡里可以继续提升`);
-        if (offer.replace) notes.push(`自创功法最多 ${MAX_FUSED} 门，将替换「${offer.replace}」`);
+        notes.push(L('代价：', 'Cost: ') + src.map((id) => `${SKILLS[id].name} Lv${lvOf(id)}→${Math.max(1, lvOf(id) - 1)}`).join(SEP));
+        const nl = Math.max(1, Math.floor(src.reduce((a, id) => a + lvOf(id), 0) / src.length));
+        notes.push(L(`新功法 Lv${nl}，之后升级卡里可以继续提升`, `New technique at Lv${nl}; level it up further from level-up cards`));
+        if (offer.replace) notes.push(L(`自创功法最多 ${MAX_FUSED} 门，将替换「${offer.replace}」`, `You can hold at most ${MAX_FUSED} created techniques; this replaces "${offer.replace}"`));
       }
       $('fz-preview').innerHTML = `<img alt="" src="${iconURL(sel.cast)}">
-        <div class="nm">${valid ? esc(fusedName(sel)) : '？？？'}</div>
-        <div class="lv new">自创功法</div>
+        <div class="nm">${valid ? esc(fusedName(sel)) : L('？？？', '???')}</div>
+        <div class="lv new">${L('自创功法', 'Created Technique')}</div>
         <div class="tags">${valid ? tagHTML(fusedTags(sel)) : ''}</div>
-        <div class="ds">${valid ? esc(fusedDesc(sel)) : '三段都来自同一门功法，那就是它本身。'}</div>
+        <div class="ds">${valid ? esc(fusedDesc(sel)) : L('三段都来自同一门功法，那就是它本身。', 'All three parts come from the same technique, so it is just that technique.')}</div>
         <div class="hint ${valid && !dup ? '' : 'strong'}">${notes.map(esc).join('<br>')}</div>`;
       ok.disabled = !valid || dup;
     };
@@ -275,10 +279,10 @@ class Hud {
   }
 
   showPause(skills: BuildItem[], passives: BuildItem[], counts: Record<School, number>, duals: string[], onResume: () => void, onQuit: () => void) {
-    const list = (a: BuildItem[]) => (a.length ? a.map((i) => `<span>${esc(i.name)} Lv${i.level}</span>`).join('') : '<span>暂无</span>');
+    const list = (a: BuildItem[]) => (a.length ? a.map((i) => `<span>${esc(i.name)} Lv${i.level}</span>`).join('') : `<span>${L('暂无', 'None yet')}</span>`);
     $('pause-build').innerHTML = `<div id="pause-res"></div>
-      <div><h3>功法</h3><div class="pb-list">${list(skills)}</div></div>
-      <div><h3>心法</h3><div class="pb-list">${list(passives)}</div></div>`;
+      <div><h3>${L('功法', 'Techniques')}</h3><div class="pb-list">${list(skills)}</div></div>
+      <div><h3>${L('心法', 'Arts')}</h3><div class="pb-list">${list(passives)}</div></div>`;
     renderResonance($('pause-res'), counts, duals);
     this.overlay('ov-pause');
     $('btn-resume').onclick = () => { this.overlay(null); onResume(); };
@@ -306,7 +310,7 @@ class Hud {
       const open = !d.need || m.cleared.includes(d.need), on = m.map === d.id, done = m.cleared.includes(d.id);
       const lock = MAPS.find((x) => x.id === d.need)?.name ?? '';
       return `<button class="mp ${on ? 'on' : ''}" data-mp="${d.id}" ${open ? '' : 'disabled'} style="--mc:${d.bg}">
-        <b>${esc(d.name)}${done ? ' ✓' : ''}</b><small>${esc(open ? d.desc : `通关${lock}解锁`)}</small></button>`;
+        <b>${esc(d.name)}${done ? ' ✓' : ''}</b><small>${esc(open ? d.desc : L(`通关${lock}解锁`, `Clear ${lock} to unlock`))}</small></button>`;
     }).join('');
     for (const b of el.querySelectorAll<HTMLButtonElement>('[data-mp]')) b.onclick = () => onPick(b.dataset.mp!);
   }
@@ -318,11 +322,12 @@ class Hud {
     if (best < 0) return;
     const cur = Math.min(m.lh, open);
     $('lh').innerHTML = Array.from({ length: open + 1 }, (_, n) =>
-      `<button data-lh="${n}" class="${n === cur ? 'on' : ''}">${n ? ROMAN[n] : '不入'}${n && n <= best ? '<small>✓</small>' : ''}</button>`).join('');
+      `<button data-lh="${n}" class="${n === cur ? 'on' : ''}">${n ? ROMAN[n] : L('不入', 'Off')}${n && n <= best ? '<small>✓</small>' : ''}</button>`).join('');
     const rules = LUNHUI.slice(0, cur).map((t) => t.rule);
     $('lh-rule').textContent = cur
-      ? `${rules.join('；')}。灵石 ×${lunhuiStoneMul(cur).toFixed(1)}${cur > best ? '，首次通关另有奖励' : ''}`
-      : best ? `本图最高通关轮回 ${ROMAN[best]}。` : '通关本图后可入轮回：每档加一条规则，灵石更多。';
+      ? L(`${rules.join('；')}。灵石 ×${lunhuiStoneMul(cur).toFixed(1)}${cur > best ? '，首次通关另有奖励' : ''}`,
+        `${rules.join('; ')}. Spirit stones ×${lunhuiStoneMul(cur).toFixed(1)}${cur > best ? ', plus a first-clear reward' : ''}`)
+      : best ? L(`本图最高通关轮回 ${ROMAN[best]}。`, `Highest Samsara cleared here: ${ROMAN[best]}.`) : L('通关本图后可入轮回：每档加一条规则，灵石更多。', 'Clear this map to enter Samsara: each tier adds a rule and more spirit stones.');
     for (const b of $('lh').querySelectorAll<HTMLButtonElement>('[data-lh]')) {
       b.onclick = () => { m.lh = Number(b.dataset.lh); saveMeta(m); this.renderLunhui(m, onChange); onChange(); };
     }
@@ -332,7 +337,7 @@ class Hud {
   renderHeroes(m: Meta, onChange: () => void) {
     $('heroes').innerHTML = HEROES.map((h) => {
       const own = m.heroes.includes(h.id);
-      return `<button data-hero="${h.id}" class="${m.hero === h.id ? 'on' : ''}" ${own ? '' : 'disabled'} title="${esc(h.perk + '；' + h.cost2)}">${esc(h.name)}${own ? '' : '<small>宗门解锁</small>'}</button>`;
+      return `<button data-hero="${h.id}" class="${m.hero === h.id ? 'on' : ''}" ${own ? '' : 'disabled'} title="${esc(h.perk + L('；', '; ') + h.cost2)}">${esc(h.name)}${own ? '' : `<small>${L('宗门解锁', 'Unlock in Sect')}</small>`}</button>`;
     }).join('');
     for (const b of $('heroes').querySelectorAll<HTMLButtonElement>('[data-hero]')) {
       b.onclick = () => { pickHero(m, b.dataset.hero!); this.renderHeroes(m, onChange); onChange(); };
@@ -340,7 +345,10 @@ class Hud {
   }
 
   showClear(name: string, unlocked: string, bonus: number, note: string, onContinue: () => void, onLeave: () => void) {
-    $('clear-text').textContent = `${name}已平定，通关奖励 ${bonus} 灵石。${note}${unlocked ? `新地图「${unlocked}」已解锁。` : ''}可以继续无尽挑战，也可以凯旋下山结算。`;
+    $('clear-text').textContent = L(
+      `${name}已平定，通关奖励 ${bonus} 灵石。${note}${unlocked ? `新地图「${unlocked}」已解锁。` : ''}可以继续无尽挑战，也可以凯旋下山结算。`,
+      `${name} is at peace. Clear reward: ${bonus} spirit stones. ${note}${unlocked ? `New map "${unlocked}" unlocked. ` : ''}Keep going in endless mode, or return in triumph and settle up.`,
+    );
     this.overlay('ov-clear');
     $('btn-endless').onclick = () => { this.overlay(null); onContinue(); };
     $('btn-leave').onclick = () => { this.overlay(null); onLeave(); };
@@ -353,20 +361,20 @@ class Hud {
       $('sect-ups').innerHTML = UPGRADES.map((u) => {
         const l = lv(m, u.id), maxed = l >= u.max, cost = upCost(u, l);
         return `<div class="up"><img alt="" src="${iconURL(u.icon)}"><div><b>${esc(u.name)}</b> <small>${l}/${u.max}</small>
-          <p>${esc(l ? u.desc(l) : '未修炼')}${maxed ? '' : `　<span class="nx">→ ${esc(u.desc(l + 1))}</span>`}</p></div>
-          <button data-up="${u.id}" ${maxed || m.stones < cost ? 'disabled' : ''}>${maxed ? '圆满' : `${cost} 灵石`}</button></div>`;
+          <p>${esc(l ? u.desc(l) : L('未修炼', 'Not trained'))}${maxed ? '' : `　<span class="nx">→ ${esc(u.desc(l + 1))}</span>`}</p></div>
+          <button data-up="${u.id}" ${maxed || m.stones < cost ? 'disabled' : ''}>${maxed ? L('圆满', 'Perfected') : stonesTxt(cost)}</button></div>`;
       }).join('');
       const zl = m.zt ?? 0, zcap = ztCap(m), zc = ztCost(zl), zfull = zl >= zcap;
       const pct = (l: number) => Math.round(l * ZT_STEP * 100);
-      $('sect-zt').innerHTML = `<div class="up"><img alt="" src="${iconURL('insight')}"><div><b>周天</b> <small>${zl}/${zcap}</small>
-        <p>全部伤害、气血上限各 +${pct(zl)}%　<span class="nx">→ +${pct(zl + 1)}%</span></p>
-        <p>${zfull ? `已到上限。通关更高的轮回境（现为 ${lunhuiPeak(m) ? ROMAN[lunhuiPeak(m)] : '无'}）再开 10 级` : '每通关一档轮回境，上限 +10 级'}</p></div>
-        <button data-zt="1" ${zfull || m.stones < zc ? 'disabled' : ''}>${zfull ? '待破境' : `${zc} 灵石`}</button></div>`;
+      $('sect-zt').innerHTML = `<div class="up"><img alt="" src="${iconURL('insight')}"><div><b>${L('周天', 'Celestial Cycle')}</b> <small>${zl}/${zcap}</small>
+        <p>${L(`全部伤害、气血上限各 +${pct(zl)}%`, `All damage and max HP +${pct(zl)}%`)}　<span class="nx">→ +${pct(zl + 1)}%</span></p>
+        <p>${zfull ? L(`已到上限。通关更高的轮回境（现为 ${lunhuiPeak(m) ? ROMAN[lunhuiPeak(m)] : '无'}）再开 10 级`, `At the cap. Clear a higher Samsara tier (now ${lunhuiPeak(m) ? ROMAN[lunhuiPeak(m)] : 'none'}) to open 10 more levels`) : L('每通关一档轮回境，上限 +10 级', 'Each Samsara tier cleared raises the cap by 10')}</p></div>
+        <button data-zt="1" ${zfull || m.stones < zc ? 'disabled' : ''}>${zfull ? L('待破境', 'Capped') : stonesTxt(zc)}</button></div>`;
       $('sect-heroes').innerHTML = HEROES.map((h) => {
         const own = m.heroes.includes(h.id), on = m.hero === h.id;
-        return `<div class="up"><img alt="" src="${iconURL(h.start)}"><div><b>${esc(h.name)}</b> <small>起手 ${esc(SKILLS[h.start].name)}</small>
+        return `<div class="up"><img alt="" src="${iconURL(h.start)}"><div><b>${esc(h.name)}</b> <small>${L('起手', 'Starts with')} ${esc(SKILLS[h.start].name)}</small>
           <p>${esc(h.perk)}　<span class="nx">${esc(h.cost2)}</span></p></div>
-          <button data-hero="${h.id}" ${on || (!own && m.stones < h.cost) ? 'disabled' : ''}>${on ? '出战中' : own ? '出战' : `${h.cost} 灵石`}</button></div>`;
+          <button data-hero="${h.id}" ${on || (!own && m.stones < h.cost) ? 'disabled' : ''}>${on ? L('出战中', 'Selected') : own ? L('出战', 'Select') : stonesTxt(h.cost)}</button></div>`;
       }).join('');
       const zb = $('sect-zt').querySelector<HTMLButtonElement>('[data-zt]')!;
       zb.onclick = () => {
@@ -384,7 +392,7 @@ class Hud {
       $('sect-skills').innerHTML = START_SKILLS.map((id) => {
         const own = m.owned.includes(id), on = m.start === id;
         return `<button class="sk ${on ? 'on' : ''}" data-sk="${id}" ${!own && m.stones < UNLOCK_COST ? 'disabled' : ''}>
-          <img alt="" src="${iconURL(id)}"><b>${esc(SKILLS[id].name)}</b><small>${on ? '起手中' : own ? '点选起手' : `${UNLOCK_COST} 灵石解锁`}</small></button>`;
+          <img alt="" src="${iconURL(id)}"><b>${esc(SKILLS[id].name)}</b><small>${on ? L('起手中', 'Starting') : own ? L('点选起手', 'Tap to start with') : L(`${UNLOCK_COST} 灵石解锁`, `Unlock: ${UNLOCK_COST} stones`)}</small></button>`;
       }).join('');
       for (const b of $('sect-ups').querySelectorAll<HTMLButtonElement>('[data-up]')) {
         b.onclick = () => {
