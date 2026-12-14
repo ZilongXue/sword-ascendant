@@ -1,6 +1,7 @@
 // 因果轴：挂在气血条下面的一条细条，中间是 0，左边红色业力，右边金色功德。
 import './karma.css';
 import { ULT_NAME, type Path } from '../game/karma';
+import { L } from '../i18n';
 
 let root: HTMLElement | null = null;
 let last = '';
@@ -38,5 +39,5 @@ export function karmaHud(v: number, path: Path, label: string): void {
 
 export function resetKarmaHud(): void {
   last = '';
-  karmaHud(0, 0, '因果未定');
+  karmaHud(0, 0, L('因果未定', 'Karma unsettled'));
 }

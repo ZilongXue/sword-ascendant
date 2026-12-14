@@ -3,6 +3,7 @@
 
 import { ICONS, SPRITES, type Sprite } from './art';
 import { AFFIXES, type School } from './data';
+import { L } from '../i18n';
 
 export type MoveId = 'bloodDemon' | 'fox' | 'roc' | 'stoneGeneral' | 'taotie' | 'zhulong' | 'painter';
 
@@ -17,42 +18,42 @@ export interface MoveDef { name: string; boss: string; tags: School[]; cd: (l: n
 
 export const MOVES: Record<MoveId, MoveDef> = {
   bloodDemon: {
-    name: '血河倒卷', boss: '血魔老祖', tags: ['body'], cd: (l) => Math.max(4, 7 - 0.5 * (l - 1)),
-    desc: (l) => `向四周放出两轮 ${4 + l} 道血光，命中回复气血`,
+    name: L('血河倒卷', 'Blood River Reversal'), boss: L('血魔老祖', 'Blood Demon Patriarch'), tags: ['body'], cd: (l) => Math.max(4, 7 - 0.5 * (l - 1)),
+    desc: (l) => L(`向四周放出两轮 ${4 + l} 道血光，命中回复气血`, `Two waves of ${4 + l} blood beams in all directions; hits heal you`),
   },
   fox: {
-    name: '狐火环', boss: '九尾妖狐', tags: ['fire'], cd: (l) => Math.max(3, 5.5 - 0.5 * (l - 1)),
-    desc: (l) => `放出两圈 ${14 + 2 * l} 枚可穿透的狐火，被烧到的妖怪迷惑减速`,
+    name: L('狐火环', 'Foxfire Ring'), boss: L('九尾妖狐', 'Nine-Tailed Fox'), tags: ['fire'], cd: (l) => Math.max(3, 5.5 - 0.5 * (l - 1)),
+    desc: (l) => L(`放出两圈 ${14 + 2 * l} 枚可穿透的狐火，被烧到的妖怪迷惑减速`, `Two rings of ${14 + 2 * l} piercing foxfires; burned demons are charmed and slowed`),
   },
   roc: {
-    name: '九天雷暴', boss: '雷翼鹏王', tags: ['thunder'], cd: (l) => Math.max(4.5, 8 - 0.6 * (l - 1)),
-    desc: (l) => `以自身为中心引下 ${l >= 3 ? 7 : 5}×${l >= 3 ? 7 : 5} 棋盘落雷，分两轮劈下`,
+    name: L('九天雷暴', 'Ninefold Thunderstorm'), boss: L('雷翼鹏王', 'Thunderwing Roc King'), tags: ['thunder'], cd: (l) => Math.max(4.5, 8 - 0.6 * (l - 1)),
+    desc: (l) => L(`以自身为中心引下 ${l >= 3 ? 7 : 5}×${l >= 3 ? 7 : 5} 棋盘落雷，分两轮劈下`, `Calls a ${l >= 3 ? 7 : 5}×${l >= 3 ? 7 : 5} checkerboard of lightning around you in two waves`),
   },
   stoneGeneral: {
-    name: '山崩地裂', boss: '石魔将', tags: ['body'], cd: (l) => Math.max(5, 8.5 - 0.6 * (l - 1)),
-    desc: (l) => `震出 ${l >= 3 ? 8 : 4} 道地裂，裂缝上的妖怪定身 ${(1 + 0.2 * l).toFixed(1)} 秒`,
+    name: L('山崩地裂', 'Earthsplitter'), boss: L('石魔将', 'Stone Demon General'), tags: ['body'], cd: (l) => Math.max(5, 8.5 - 0.6 * (l - 1)),
+    desc: (l) => L(`震出 ${l >= 3 ? 8 : 4} 道地裂，裂缝上的妖怪定身 ${(1 + 0.2 * l).toFixed(1)} 秒`, `Opens ${l >= 3 ? 8 : 4} fissures; demons on them are rooted for ${(1 + 0.2 * l).toFixed(1)}s`),
   },
   taotie: {
-    name: '饕餮吞天', boss: '饕餮', tags: ['array'], cd: (l) => Math.max(5, 9 - 0.6 * (l - 1)),
-    desc: (l) => `在妖群中张开巨口，把 ${80 + 10 * l} 范围内的妖怪吸到一处，随后一口嚼碎`,
+    name: L('饕餮吞天', 'Sky-Devouring Maw'), boss: L('饕餮', 'Taotie'), tags: ['array'], cd: (l) => Math.max(5, 9 - 0.6 * (l - 1)),
+    desc: (l) => L(`在妖群中张开巨口，把 ${80 + 10 * l} 范围内的妖怪吸到一处，随后一口嚼碎`, `Opens a giant maw in the horde, sucks in demons within ${80 + 10 * l} and crunches them in one bite`),
   },
   zhulong: {
-    name: '烛照九幽', boss: '烛龙', tags: ['fire'], cd: (l) => Math.max(4, 7.5 - 0.5 * (l - 1)),
-    desc: (l) => `睁眼吐出一道烛火，绕身横扫一周${l >= 3 ? '两次' : ''}，烧穿沿途妖怪`,
+    name: L('烛照九幽', 'Torchlight of the Nine Depths'), boss: L('烛龙', 'Zhulong'), tags: ['fire'], cd: (l) => Math.max(4, 7.5 - 0.5 * (l - 1)),
+    desc: (l) => L(`睁眼吐出一道烛火，绕身横扫一周${l >= 3 ? '两次' : ''}，烧穿沿途妖怪`, `Opens its eye and sweeps a beam of candlefire around you${l >= 3 ? ' twice' : ''}, burning through every demon in its path`),
   },
   painter: {
-    name: '泼墨山河', boss: '画中仙', tags: ['array'], cd: (l) => Math.max(4, 7 - 0.5 * (l - 1)),
-    desc: (l) => `泼出 ${2 + l} 团浓墨落进妖群，墨里的妖怪定身 ${(1.2 + 0.2 * l).toFixed(1)} 秒`,
+    name: L('泼墨山河', 'Ink-Splashed Landscape'), boss: L('画中仙', 'Painted Immortal'), tags: ['array'], cd: (l) => Math.max(4, 7 - 0.5 * (l - 1)),
+    desc: (l) => L(`泼出 ${2 + l} 团浓墨落进妖群，墨里的妖怪定身 ${(1.2 + 0.2 * l).toFixed(1)} 秒`, `Splashes ${2 + l} blots of ink into the horde; demons in the ink are rooted for ${(1.2 + 0.2 * l).toFixed(1)}s`),
   },
 };
 
 export interface SoulDef { name: string; desc: (l: number) => string }
 export const SOULS: Record<string, SoulDef> = {
-  shield: { name: '护盾精魄', desc: (l) => `护盾 +${l} 层，回充更快` },
-  split: { name: '分裂精魄', desc: (l) => `斩妖时 ${15 * l}% 几率从尸身迸出 3 道剑气` },
-  berserk: { name: '狂暴精魄', desc: (l) => `气血低于一半时伤害 +${25 * l}%，移速 +10%` },
-  swift: { name: '迅捷精魄', desc: (l) => `移速 +${8 * l}%，冷却 -${5 * l}%` },
-  ward: { name: '抗性精魄', desc: (l) => `受到伤害 -${7 * l}%` },
+  shield: { name: L('护盾精魄', 'Shield Essence'), desc: (l) => L(`护盾 +${l} 层，回充更快`, `+${l} shield layer(s), faster recharge`) },
+  split: { name: L('分裂精魄', 'Splitting Essence'), desc: (l) => L(`斩妖时 ${15 * l}% 几率从尸身迸出 3 道剑气`, `Kills have a ${15 * l}% chance to burst 3 sword qi from the corpse`) },
+  berserk: { name: L('狂暴精魄', 'Berserk Essence'), desc: (l) => L(`气血低于一半时伤害 +${25 * l}%，移速 +10%`, `Below half HP: damage +${25 * l}%, move speed +10%`) },
+  swift: { name: L('迅捷精魄', 'Swift Essence'), desc: (l) => L(`移速 +${8 * l}%，冷却 -${5 * l}%`, `Move speed +${8 * l}%, cooldown -${5 * l}%`) },
+  ward: { name: L('抗性精魄', 'Ward Essence'), desc: (l) => L(`受到伤害 -${7 * l}%`, `Damage taken -${7 * l}%`) },
 };
 
 export interface SeizeSlot { id: MoveId; l: number; cd: number }
@@ -84,21 +85,21 @@ export const seizeIcon = (o: SeizeOffer) => (o.kind === 'move' ? moveIcon(o.id) 
 export const SKIP_STONES = 20;
 
 export function describeSeize(h: SeizeHolder, o: SeizeOffer, a: SeizeAction): SeizeCard {
-  if (a === 'skip') return { icon: 'stone', name: '放它散去', tags: [], level: '', isNew: false, desc: `不夺取，本局结算 +${SKIP_STONES} 灵石` };
+  if (a === 'skip') return { icon: 'stone', name: L('放它散去', 'Let It Fade'), tags: [], level: '', isNew: false, desc: L(`不夺取，本局结算 +${SKIP_STONES} 灵石`, `Don't seize it; +${SKIP_STONES} spirit stones at the end of the run`) };
   const move = o.kind === 'move';
   const name = move ? MOVES[o.id as MoveId].name : SOULS[o.id].name;
   const tags = move ? MOVES[o.id as MoveId].tags : [];
   const desc = (l: number) => (move ? MOVES[o.id as MoveId].desc(l) : SOULS[o.id].desc(l));
   const cur = move ? h.seized.find((s) => s.id === o.id)?.l ?? 0 : h.souls.get(o.id) ?? 0;
   if (a === 'up') return { icon: seizeIcon(o), name, tags, level: `Lv ${cur} → ${cur + 1}`, isNew: false, desc: desc(cur + 1) };
-  const base: SeizeCard = { icon: seizeIcon(o), name, tags, level: move ? `夺自${MOVES[o.id as MoveId].boss}` : '精魄', isNew: true, desc: desc(1) };
+  const base: SeizeCard = { icon: seizeIcon(o), name, tags, level: move ? L(`夺自${MOVES[o.id as MoveId].boss}`, `Seized from ${MOVES[o.id as MoveId].boss}`) : L('精魄', 'Essence'), isNew: true, desc: desc(1) };
   if (a === 'take') {
-    base.hint = { text: move ? `神通每隔 ${MOVES[o.id as MoveId].cd(1).toFixed(1)} 秒自动施放，最多夺 ${MOVE_SLOTS} 门` : `被动生效，最多夺 ${SOUL_SLOTS} 种`, strong: true };
+    base.hint = { text: move ? L(`神通每隔 ${MOVES[o.id as MoveId].cd(1).toFixed(1)} 秒自动施放，最多夺 ${MOVE_SLOTS} 门`, `Casts itself every ${MOVES[o.id as MoveId].cd(1).toFixed(1)}s; hold up to ${MOVE_SLOTS}`) : L(`被动生效，最多夺 ${SOUL_SLOTS} 种`, `Passive; hold up to ${SOUL_SLOTS}`), strong: true };
     return base;
   }
   const i = Number(a.slice(3));
   const old = move ? MOVES[h.seized[i].id].name : SOULS[[...h.souls.keys()][i]].name;
-  base.hint = { text: `替换掉「${old}」`, strong: true };
+  base.hint = { text: L(`替换掉「${old}」`, `Replaces "${old}"`), strong: true };
   return base;
 }
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { MapDef } from './data';
+import { L } from '../i18n';
 import { Ground, TERRAIN, Terrain } from './terrain';
 
 // The living stage: every run rolls a "局况" (season / sky) for its map, scatters seeded landmarks,
@@ -27,35 +28,35 @@ const VG_LM = ['temple', 'pagoda', 'well', 'shrine'];
 const VO_LM = ['crater', 'altar', 'dragon'];
 const VARIANTS: Record<string, Variant[]> = {
   qingyun: [
-    { id: 'spring', name: '春 · 桃花纷飞', ground: 'tile-qingyun', tint: 0xffffff, swap: {}, base: ['petals'], pool: ['petals', 'sunbeams', 'clear', 'rain'],
+    { id: 'spring', name: L('春 · 桃花纷飞', 'Spring · Peach Blossoms'), ground: 'tile-qingyun', tint: 0xffffff, swap: {}, base: ['petals'], pool: ['petals', 'sunbeams', 'clear', 'rain'],
       night: 0.42, nightCol: 0x6a78c0, tree: 'spring', bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0xf2a6c0, 0xffe0ec, 0xffffff], lm: QY_LM, ter: 'spring' },
-    { id: 'summer', name: '夏 · 烟雨青山', ground: 'tile-qingyun-summer', tint: 0xffffff, swap: { peach: 'peach-summer', flowers: 'flowers-summer' }, base: [], pool: ['rain', 'sunbeams', 'fog', 'clear'],
+    { id: 'summer', name: L('夏 · 烟雨青山', 'Summer · Misty Rain'), ground: 'tile-qingyun-summer', tint: 0xffffff, swap: { peach: 'peach-summer', flowers: 'flowers-summer' }, base: [], pool: ['rain', 'sunbeams', 'fog', 'clear'],
       night: 0.45, nightCol: 0x5a70b8, tree: 'summer', bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0x8ad070, 0xb8e890], lm: QY_LM, ter: 'summer' },
-    { id: 'autumn', name: '秋 · 红枫满山', ground: 'tile-qingyun-autumn', tint: 0xfff6ea,
+    { id: 'autumn', name: L('秋 · 红枫满山', 'Autumn · Red Maples'), ground: 'tile-qingyun-autumn', tint: 0xfff6ea,
       swap: { peach: 'peach-autumn', flowers: 'flowers-autumn', bamboo: 'bamboo-autumn', rock: 'rock-autumn' }, base: ['leaves'], pool: ['leaves', 'sunbeams', 'clear', 'fog'],
       night: 0.42, nightCol: 0x7a70b0, tree: 'autumn', bird: 'sparrow', fly: 'crane', butterflies: false, fireflies: true, fall: [0xe0602a, 0xf0a040, 0xc04028, 0xf8c050], lm: QY_LM, ter: 'autumn' },
-    { id: 'winter', name: '冬 · 瑞雪丰年', ground: 'tile-qingyun-winter', tint: 0xf4f8ff,
+    { id: 'winter', name: L('冬 · 瑞雪丰年', 'Winter · Auspicious Snow'), ground: 'tile-qingyun-winter', tint: 0xf4f8ff,
       swap: { pine: 'pine-winter', peach: 'peach-winter', flowers: 'flowers-winter', bamboo: 'bamboo-winter', rock: 'rock-winter', pond: 'pond-winter', pavilion: 'pavilion-winter' },
       base: ['snow'], pool: ['snow', 'fog', 'clear', 'sunbeams'], night: 0.38, nightCol: 0x7080c8, tree: 'winter', bird: 'sparrow', fly: 'crane', fall: [0xd84050, 0xffe8ec], lm: QY_LM, ter: 'winter', w: 2 },
   ],
   // 竹海古寺 (the map keeps its old id so saves and unlocks carry over)
   village: [
-    { id: 'mist', name: '晨雾 · 竹影婆娑', ground: 'tile-bamboo', tint: 0xffffff, swap: {}, base: ['fog'], pool: ['fog', 'sunbeams', 'leaves', 'clear'],
+    { id: 'mist', name: L('晨雾 · 竹影婆娑', 'Morning Mist · Swaying Bamboo'), ground: 'tile-bamboo', tint: 0xffffff, swap: {}, base: ['fog'], pool: ['fog', 'sunbeams', 'leaves', 'clear'],
       night: 0.45, nightCol: 0x4a6a98, bird: 'sparrow', fly: 'crane', butterflies: true, fireflies: true, fall: [0x8ad070, 0x5aa050, 0xb8e890], lm: VG_LM, ter: 'bamboo' },
-    { id: 'rain', name: '夜雨 · 古寺钟声', ground: 'tile-bamboo', groundTint: 0xe4eeea, tint: 0xe8f0f0, swap: {}, base: ['rain'], pool: ['rain', 'fog', 'clear'],
+    { id: 'rain', name: L('夜雨 · 古寺钟声', 'Night Rain · Temple Bells'), ground: 'tile-bamboo', groundTint: 0xe4eeea, tint: 0xe8f0f0, swap: {}, base: ['rain'], pool: ['rain', 'fog', 'clear'],
       night: 0.5, nightCol: 0x3a5088, bird: 'crow', fly: 'crow', fireflies: true, fall: [0x5aa050], lm: VG_LM, ter: 'bamboo' },
-    { id: 'moon', name: '月下 · 萤火竹林', ground: 'tile-bamboo', tint: 0xeef2ff, swap: {}, base: ['wisps'], pool: ['fog', 'clear', 'leaves'],
+    { id: 'moon', name: L('月下 · 萤火竹林', 'Moonlight · Firefly Grove'), ground: 'tile-bamboo', tint: 0xeef2ff, swap: {}, base: ['wisps'], pool: ['fog', 'clear', 'leaves'],
       night: 0.55, nightCol: 0x3a4a90, bird: 'sparrow', fly: 'crane', fireflies: true, wisp: 0xc8ff90, fall: [0x8ad070, 0x5aa050], lm: VG_LM, ter: 'bamboo' },
-    { id: 'autumn', name: '秋 · 黄竹禅意', ground: 'tile-bamboo-autumn', tint: 0xfff6ea, swap: { bigbamboo: 'bigbamboo-autumn', bamboo: 'bamboo-autumn', fern: 'fern-autumn' },
+    { id: 'autumn', name: L('秋 · 黄竹禅意', 'Autumn · Golden Bamboo'), ground: 'tile-bamboo-autumn', tint: 0xfff6ea, swap: { bigbamboo: 'bigbamboo-autumn', bamboo: 'bamboo-autumn', fern: 'fern-autumn' },
       base: ['leaves'], pool: ['leaves', 'sunbeams', 'clear', 'fog'], night: 0.45, nightCol: 0x6a6098, bird: 'sparrow', fly: 'crane', fireflies: true,
       fall: [0xf0c040, 0xd8a030, 0xe8d060], lm: VG_LM, ter: 'bambooAutumn' },
   ],
   volcano: [
-    { id: 'ash', name: '灰烬 · 天昏地暗', ground: 'tile-volcano', groundTint: 0xe8e0dc, tint: 0xf4ece8, swap: {}, base: ['ash', 'embers'], pool: ['ash', 'embers', 'meteors'],
+    { id: 'ash', name: L('灰烬 · 天昏地暗', 'Ashfall · Darkened Sky'), ground: 'tile-volcano', groundTint: 0xe8e0dc, tint: 0xf4ece8, swap: {}, base: ['ash', 'embers'], pool: ['ash', 'embers', 'meteors'],
       night: 0.35, nightCol: 0x803030, bird: 'firecrow', fly: 'firecrow', ember: 0xff8a3a, lm: VO_LM, ter: 'volcano' },
-    { id: 'meteor', name: '流火 · 天降火雨', ground: 'tile-volcano', tint: 0xffffff, swap: {}, base: ['embers'], pool: ['meteors', 'embers', 'ash'],
+    { id: 'meteor', name: L('流火 · 天降火雨', 'Meteor Fire · Burning Rain'), ground: 'tile-volcano', tint: 0xffffff, swap: {}, base: ['embers'], pool: ['meteors', 'embers', 'ash'],
       night: 0.4, nightCol: 0x702838, bird: 'firecrow', fly: 'firecrow', ember: 0xffb050, lm: VO_LM, ter: 'volcano' },
-    { id: 'obsidian', name: '黑曜 · 紫焰幽光', ground: 'tile-volcano', groundTint: 0xe0d8f0, tint: 0xf0e8ff, swap: { spire: 'spire-obsidian', basalt: 'basalt-obsidian', crystal: 'crystal-obsidian' },
+    { id: 'obsidian', name: L('黑曜 · 紫焰幽光', 'Obsidian · Violet Flames'), ground: 'tile-volcano', groundTint: 0xe0d8f0, tint: 0xf0e8ff, swap: { spire: 'spire-obsidian', basalt: 'basalt-obsidian', crystal: 'crystal-obsidian' },
       base: ['embers'], pool: ['embers', 'meteors', 'ash'], night: 0.4, nightCol: 0x502870, bird: 'firecrow', fly: 'firecrow', ember: 0xc070ff, lm: VO_LM, ter: 'volcano' },
   ],
 };
@@ -66,18 +67,18 @@ interface LmDef {
   wisp?: number; smoke?: boolean; lava?: boolean; ember?: boolean; fall?: boolean; ripple?: boolean; flat?: boolean;
 }
 const LANDMARKS: Record<string, LmDef> = {
-  swordtomb: { name: '剑冢', tex: 'lm-swordtomb', r: 46, beam: 0x8ad8ff, spark: 0xbfefff },
-  spring: { name: '灵泉', tex: 'lm-spring', r: 44, beam: 0xfff0a0, spark: 0xffffff, glow: [0, -16, 0x8ad8ff, 2.2], ripple: true },
-  bigtree: { name: '千年古树', tex: 'lm-bigtree', r: 42, fall: true },
-  herbs: { name: '药圃', tex: 'lm-herbs', r: 44, spark: 0xd8ffb0, flat: true },
-  dummies: { name: '练剑场', tex: 'lm-dummies', r: 46, flat: true },
-  temple: { name: '古寺', tex: 'lm-temple', r: 56, smoke: true, glow: [0, -14, 0xffc060, 1.6] },
-  pagoda: { name: '舍利塔', tex: 'lm-pagoda', r: 30, beam: 0xffe8a0, spark: 0xfff0c0 },
-  well: { name: '古井', tex: 'lm-well', r: 30, wisp: 1, glow: [0, -14, 0x4ac0a0, 1.4] },
-  shrine: { name: '山神祠', tex: 'lm-shrine', r: 40, smoke: true, glow: [0, -24, 0xff6a50, 1.2] },
-  crater: { name: '火山口', tex: 'lm-crater', r: 46, lava: true, smoke: true, glow: [0, -24, 0xff6a2a, 2.4] },
-  altar: { name: '熔岩祭坛', tex: 'lm-altar', r: 36, beam: 0xff7030, spark: 0xffd060, glow: [0, -26, 0xff8a3a, 1.6] },
-  dragon: { name: '龙骨', tex: 'lm-dragon', r: 48, ember: true, glow: [-34, -18, 0xff6a2a, 0.6] },
+  swordtomb: { name: L('剑冢', 'Sword Tomb'), tex: 'lm-swordtomb', r: 46, beam: 0x8ad8ff, spark: 0xbfefff },
+  spring: { name: L('灵泉', 'Spirit Spring'), tex: 'lm-spring', r: 44, beam: 0xfff0a0, spark: 0xffffff, glow: [0, -16, 0x8ad8ff, 2.2], ripple: true },
+  bigtree: { name: L('千年古树', 'Ancient Tree'), tex: 'lm-bigtree', r: 42, fall: true },
+  herbs: { name: L('药圃', 'Herb Garden'), tex: 'lm-herbs', r: 44, spark: 0xd8ffb0, flat: true },
+  dummies: { name: L('练剑场', 'Sword Yard'), tex: 'lm-dummies', r: 46, flat: true },
+  temple: { name: L('古寺', 'Old Temple'), tex: 'lm-temple', r: 56, smoke: true, glow: [0, -14, 0xffc060, 1.6] },
+  pagoda: { name: L('舍利塔', 'Relic Pagoda'), tex: 'lm-pagoda', r: 30, beam: 0xffe8a0, spark: 0xfff0c0 },
+  well: { name: L('古井', 'Old Well'), tex: 'lm-well', r: 30, wisp: 1, glow: [0, -14, 0x4ac0a0, 1.4] },
+  shrine: { name: L('山神祠', 'Mountain Shrine'), tex: 'lm-shrine', r: 40, smoke: true, glow: [0, -24, 0xff6a50, 1.2] },
+  crater: { name: L('火山口', 'Crater'), tex: 'lm-crater', r: 46, lava: true, smoke: true, glow: [0, -24, 0xff6a2a, 2.4] },
+  altar: { name: L('熔岩祭坛', 'Lava Altar'), tex: 'lm-altar', r: 36, beam: 0xff7030, spark: 0xffd060, glow: [0, -26, 0xff8a3a, 1.6] },
+  dragon: { name: L('龙骨', 'Dragon Bones'), tex: 'lm-dragon', r: 48, ember: true, glow: [-34, -18, 0xff6a2a, 0.6] },
 };
 
 const GLOW_PROPS: Record<string, [number, number, number, boolean]> = {

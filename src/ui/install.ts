@@ -1,4 +1,5 @@
 import './install.css';
+import { L } from '../i18n';
 
 // 「安装到手机」：开始界面上的一个按钮。
 // - 安卓 Chrome / Edge / 三星等支持 PWA 安装的浏览器：一键弹出系统安装框
@@ -62,8 +63,8 @@ function guide(html: string, arrow = false): void {
     ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
   }
   ov.innerHTML = `${arrow ? '<div class="ins-arrow" aria-hidden="true"></div>' : ''}<div class="box">
-    <h2>安装到手机</h2><div class="ins-body">${html}</div>
-    <div class="row"><button id="btn-ins-close" class="big">知道了</button></div></div>`;
+    <h2>${L('安装到手机', 'Install the App')}</h2><div class="ins-body">${html}</div>
+    <div class="row"><button id="btn-ins-close" class="big">${L('知道了', 'Got it')}</button></div></div>`;
   $('btn-ins-close')!.onclick = close;
   ov.classList.add('on');
 }
@@ -81,23 +82,32 @@ async function onInstall(): Promise<void> {
     return;
   }
   if (inApp) {
-    guide(`<p>${inWeChat ? '微信' : '当前 App'}里的浏览器不能安装应用。</p><ol class="ins-steps">
+    guide(L(`<p>${inWeChat ? '微信' : '当前 App'}里的浏览器不能安装应用。</p><ol class="ins-steps">
       ${step(1, '点右上角 <b>···</b>')}
       ${step(2, ios ? '选 <b>在 Safari 中打开</b>' : '选 <b>在浏览器中打开</b>')}
-      ${step(3, '在浏览器里再点一次 <b>安装到手机</b>')}</ol>`, true);
+      ${step(3, '在浏览器里再点一次 <b>安装到手机</b>')}</ol>`, `<p>The browser inside ${inWeChat ? 'WeChat' : 'this app'} can't install apps.</p><ol class="ins-steps">
+      ${step(1, 'Tap <b>···</b> in the top right')}
+      ${step(2, ios ? 'Choose <b>Open in Safari</b>' : 'Choose <b>Open in Browser</b>')}
+      ${step(3, 'In the browser, tap <b>Install the App</b> again')}</ol>`), true);
     return;
   }
   if (ios) {
-    guide(`<p>用 <b>Safari</b> 打开本页，然后：</p><ol class="ins-steps">
+    guide(L(`<p>用 <b>Safari</b> 打开本页，然后：</p><ol class="ins-steps">
       ${step(1, '点底部的 <b>分享</b> 按钮 <span class="ins-share" aria-hidden="true"></span>')}
       ${step(2, '下拉找到 <b>添加到主屏幕</b>')}
-      ${step(3, '点右上角 <b>添加</b>，桌面就有御剑登仙了')}</ol>`);
+      ${step(3, '点右上角 <b>添加</b>，桌面就有御剑登仙了')}</ol>`, `<p>Open this page in <b>Safari</b>, then:</p><ol class="ins-steps">
+      ${step(1, 'Tap the <b>Share</b> button at the bottom <span class="ins-share" aria-hidden="true"></span>')}
+      ${step(2, 'Scroll down to <b>Add to Home Screen</b>')}
+      ${step(3, 'Tap <b>Add</b> in the top right, and Sword Ascendant is on your home screen')}</ol>`));
     return;
   }
-  guide(`<p>这个浏览器没有弹出安装框，可以手动安装：</p><ol class="ins-steps">
+  guide(L(`<p>这个浏览器没有弹出安装框，可以手动安装：</p><ol class="ins-steps">
     ${step(1, '点浏览器的 <b>菜单</b>（右上角 ⋮ 或底部 ☰）')}
     ${step(2, '选 <b>安装应用</b> 或 <b>添加到主屏幕</b>')}</ol>
-    <p class="ins-tip">没有这个选项的话，用 <b>Chrome</b> 或 <b>Edge</b> 打开本页，就能一键安装。</p>`);
+    <p class="ins-tip">没有这个选项的话，用 <b>Chrome</b> 或 <b>Edge</b> 打开本页，就能一键安装。</p>`, `<p>This browser didn't offer to install. You can install it by hand:</p><ol class="ins-steps">
+    ${step(1, 'Open the browser <b>menu</b> (⋮ top right or ☰ at the bottom)')}
+    ${step(2, 'Choose <b>Install app</b> or <b>Add to Home screen</b>')}</ol>
+    <p class="ins-tip">If there's no such option, open this page in <b>Chrome</b> or <b>Edge</b> to install in one tap.</p>`));
 }
 
 /** Android: go fullscreen on the first tap of 开始/继续 when not already an installed fullscreen app.
@@ -128,11 +138,15 @@ function oldAppNotice(): void {
 }
 
 function showOldAppGuide(): void {
-  guide(`<p>你打开的是<b>旧地址</b>装的桌面图标，所以顶部会多一条黑色标题栏。换成新版就是全屏：</p><ol class="ins-steps">
+  guide(L(`<p>你打开的是<b>旧地址</b>装的桌面图标，所以顶部会多一条黑色标题栏。换成新版就是全屏：</p><ol class="ins-steps">
     ${step(1, '长按桌面上的旧图标，<b>卸载 / 移除</b>')}
     ${step(2, '回到这里点 <b>安装到手机</b>，装好新图标')}
     ${step(3, '以后从新图标打开，存档会保留')}</ol>
-    <div class="row"><button id="btn-ins-now" class="sect-btn ins-btn">现在安装</button></div>`);
+    <div class="row"><button id="btn-ins-now" class="sect-btn ins-btn">现在安装</button></div>`, `<p>You opened a home-screen icon installed from the <b>old address</b>, which is why there's a black title bar at the top. Switch to the new one for full screen:</p><ol class="ins-steps">
+    ${step(1, 'Long-press the old icon and <b>uninstall / remove</b> it')}
+    ${step(2, 'Come back here and tap <b>Install the App</b> to add the new icon')}
+    ${step(3, 'Open the game from the new icon from now on; your save is kept')}</ol>
+    <div class="row"><button id="btn-ins-now" class="sect-btn ins-btn">Install Now</button></div>`));
   const now = $('btn-ins-now');
   if (now) now.onclick = () => { close(); void onInstall(); };
 }
@@ -145,7 +159,7 @@ export function setupInstall(): void {
   const b = document.createElement('button');
   b.id = 'btn-install';
   b.className = 'sect-btn ins-btn';
-  b.textContent = '安装到手机';
+  b.textContent = L('安装到手机', 'Install App');
   b.onclick = (e) => { e.stopPropagation(); void onInstall(); };
   row.appendChild(b);
   refresh();

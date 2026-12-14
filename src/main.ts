@@ -10,6 +10,10 @@ import { mountPanel, perf } from './game/perf';
 import { setupSettings } from './ui/settings';
 import { setupInstall } from './ui/install';
 import { setupTextureKeeper } from './game/texkeep';
+import { EN, applyStatic, setLang } from './i18n';
+
+applyStatic();
+document.getElementById('btn-lang')!.onclick = () => setLang(EN ? 'zh' : 'en');
 
 setupInput(document.getElementById('game')!, document.getElementById('joy')!, document.getElementById('knob')!);
 

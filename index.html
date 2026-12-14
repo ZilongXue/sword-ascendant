@@ -17,22 +17,22 @@
     <div id="top">
       <div class="col">
         <div id="stat">
-          <div id="realm">练气 1 层</div>
+          <div id="realm" data-en="Qi Refining 1">练气 1 层</div>
           <div id="hpbar"><div id="hpf"></div><span id="hpt"></span></div>
         </div>
       </div>
       <div id="time">00:00</div>
       <div class="col right">
-        <div id="kills">斩妖 0</div>
+        <div id="kills" data-en="Slain 0">斩妖 0</div>
         <div class="btns">
-          <button id="btn-mute" class="ib" aria-label="静音"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M1 4h2l3-3h1v10h-1l-3-3h-2z"/><path class="on" d="M8 4h1v4h-1zM10 2h1v8h-1z"/><path class="off" d="M8 4h1v1h-1zM9 5h1v2h-1zM10 4h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1z"/></svg></button>
-          <button id="btn-pause" class="ib" aria-label="暂停"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M3 2h2v8h-2zM7 2h2v8h-2z"/></svg></button>
+          <button id="btn-mute" class="ib" aria-label="静音" data-en-aria="Mute"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M1 4h2l3-3h1v10h-1l-3-3h-2z"/><path class="on" d="M8 4h1v4h-1zM10 2h1v8h-1z"/><path class="off" d="M8 4h1v1h-1zM9 5h1v2h-1zM10 4h1v1h-1zM8 7h1v1h-1zM10 7h1v1h-1z"/></svg></button>
+          <button id="btn-pause" class="ib" aria-label="暂停" data-en-aria="Pause"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M3 2h2v8h-2zM7 2h2v8h-2z"/></svg></button>
         </div>
       </div>
     </div>
     <div id="boss" hidden><div id="bossn">血魔老祖</div><div id="bossbar"><div id="bossf"></div></div></div>
     <div id="inv"></div>
-    <button id="ult" aria-label="释放神通"><i id="ultf"></i><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path class="bl" d="M7 1h2v1h1v8h-4v-8h1z"/><path class="hl" d="M7 2h1v8h-1z"/><path class="gd" d="M3 10h10v2h-10zM7 12h2v3h-2zM6 15h4v1h-4z"/></svg><span>神通</span></button>
+    <button id="ult" aria-label="释放神通" data-en-aria="Use divine ability"><i id="ultf"></i><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path class="bl" d="M7 1h2v1h1v8h-4v-8h1z"/><path class="hl" d="M7 2h1v8h-1z"/><path class="gd" d="M3 10h10v2h-10zM7 12h2v3h-2zM6 15h4v1h-4z"/></svg><span data-en="Divine">神通</span></button>
   </div>
 
   <div id="joy"><div id="knob"></div></div>
@@ -41,97 +41,98 @@
   <pre id="perf"></pre>
   <div class="ov" id="ov-settings">
     <div class="box">
-      <h2>设置</h2>
+      <h2 data-en="Settings">设置</h2>
       <div id="set-rows" class="set-rows"></div>
-      <div class="row"><button id="btn-set-copy">复制诊断日志</button><button id="btn-set-close" class="big">完成</button></div>
+      <div class="row"><button id="btn-set-copy" data-en="Copy diagnostic log">复制诊断日志</button><button id="btn-set-close" class="big" data-en="Done">完成</button></div>
       <p id="set-note" class="best"></p>
       <textarea id="set-log" readonly hidden></textarea>
     </div>
   </div>
 
   <div class="ov scenic" id="ov-start">
+    <button id="btn-lang" class="lang-btn" data-en="中文">English</button>
     <div class="box start">
       <div class="st-hero">
         <h1>御剑登仙</h1>
         <p class="en">SWORD ASCENDANT</p>
-        <p class="sub">妖魔破封，下山斩妖。拾取灵气升级，自由拼出你的修仙流派，看你能飞升到第几重天。</p>
+        <p class="sub" data-en="The demons have broken their seals. Descend the mountain and cut them down, gather qi to grow stronger, forge your own path of cultivation, and see how many heavens you can ascend.">妖魔破封，下山斩妖。拾取灵气升级，自由拼出你的修仙流派，看你能飞升到第几重天。</p>
         <div class="ctrl">
-          <div><b>手机</b>按住屏幕任意处拖动走位，招式自动释放</div>
-          <div><b>电脑</b>WASD 或方向键移动，空格放神通，Esc 暂停</div>
+          <div data-en-html="<b>Phone</b>Hold and drag anywhere to move; attacks fire on their own"><b>手机</b>按住屏幕任意处拖动走位，招式自动释放</div>
+          <div data-en-html="<b>PC</b>WASD or arrow keys to move, Space for your divine ability, Esc to pause"><b>电脑</b>WASD 或方向键移动，空格放神通，Esc 暂停</div>
         </div>
         <p id="best" class="best"></p>
       </div>
       <div class="st-menu">
-        <div class="lbl">选择历练之地</div>
+        <div class="lbl" data-en="Choose where to train">选择历练之地</div>
         <div id="maps" class="maps"></div>
-        <div id="lh-wrap" hidden><div class="lbl">轮回境</div><div id="lh" class="lh"></div><p id="lh-rule" class="lh-rule"></p></div>
-        <div class="lbl">角色</div>
+        <div id="lh-wrap" hidden><div class="lbl" data-en="Samsara">轮回境</div><div id="lh" class="lh"></div><p id="lh-rule" class="lh-rule"></p></div>
+        <div class="lbl" data-en="Character">角色</div>
         <div id="heroes" class="lh"></div>
-        <div class="row"><button id="btn-continue" class="big" hidden>继续修行</button><button id="btn-start" class="big">开始修行</button></div>
+        <div class="row"><button id="btn-continue" class="big" hidden data-en="Continue">继续修行</button><button id="btn-start" class="big" data-en="Begin">开始修行</button></div>
         <p id="cont-info" class="best"></p>
-        <div class="row"><button id="btn-sect" class="sect-btn">宗门 · 修炼与藏经阁</button><button class="sect-btn btn-settings">设置</button></div>
+        <div class="row"><button id="btn-sect" class="sect-btn" data-en="Sect · Training &amp; Scriptures">宗门 · 修炼与藏经阁</button><button class="sect-btn btn-settings" data-en="Settings">设置</button></div>
       </div>
     </div>
   </div>
 
   <div class="ov" id="ov-level">
     <div class="box wide">
-      <h2 id="lv-title">境界提升</h2>
+      <h2 id="lv-title" data-en="Realm Up">境界提升</h2>
       <div id="res" class="resbox"></div>
       <div id="cards" class="cards"></div>
-      <div class="row"><button id="btn-reroll">重修（3）</button></div>
+      <div class="row"><button id="btn-reroll" data-en="Reroll (3)">重修（3）</button></div>
     </div>
   </div>
 
   <div class="ov" id="ov-fuse">
     <div class="box wide">
-      <h2 id="fz-title">自创功法</h2>
-      <p class="sub">从已有功法里各取一段，拼成一门新功法。用到的功法各降一级。</p>
+      <h2 id="fz-title" data-en="Create a Technique">自创功法</h2>
+      <p class="sub" data-en="Take one part from each of your techniques and fuse them into a new one. Each technique used drops one level.">从已有功法里各取一段，拼成一门新功法。用到的功法各降一级。</p>
       <div id="fz-rows"></div>
       <div id="fz-preview" class="card"></div>
-      <div class="row"><button id="btn-fz-skip">暂不参悟（悟道 +1）</button><button id="btn-fz-ok" class="big">参悟成法</button></div>
+      <div class="row"><button id="btn-fz-skip" data-en="Not now (Insight +1)">暂不参悟（悟道 +1）</button><button id="btn-fz-ok" class="big" data-en="Comprehend">参悟成法</button></div>
     </div>
   </div>
 
   <div class="ov" id="ov-pause">
     <div class="box wide">
-      <h2>调息中</h2>
+      <h2 data-en="Resting">调息中</h2>
       <div id="pause-build"></div>
-      <div class="row"><button id="btn-resume" class="big">继续</button><button class="btn-settings">设置</button><button id="btn-quit">重新开始</button></div>
+      <div class="row"><button id="btn-resume" class="big" data-en="Resume">继续</button><button class="btn-settings" data-en="Settings">设置</button><button id="btn-quit" data-en="Restart">重新开始</button></div>
     </div>
   </div>
 
   <div class="ov" id="ov-over">
     <div class="box">
-      <h2 id="over-title">身死道消</h2>
+      <h2 id="over-title" data-en="Fallen">身死道消</h2>
       <div id="over-stats" class="stats"></div>
       <p id="over-map" class="best"></p>
-      <div class="row"><button id="btn-sect2">宗门</button><button id="btn-home">回到首页 · 选地图</button><button id="btn-again" class="big">再入轮回</button></div>
+      <div class="row"><button id="btn-sect2" data-en="Sect">宗门</button><button id="btn-home" data-en="Home · Choose Map">回到首页 · 选地图</button><button id="btn-again" class="big" data-en="Go Again">再入轮回</button></div>
     </div>
   </div>
 
   <div class="ov" id="ov-clear">
     <div class="box">
-      <h2>镇守已斩 · 通关</h2>
+      <h2 data-en="Guardian Slain · Cleared">镇守已斩 · 通关</h2>
       <p id="clear-text" class="sub"></p>
-      <div class="row"><button id="btn-leave">凯旋下山</button><button id="btn-endless" class="big">继续无尽</button></div>
+      <div class="row"><button id="btn-leave" data-en="Return in Triumph">凯旋下山</button><button id="btn-endless" class="big" data-en="Keep Going (Endless)">继续无尽</button></div>
     </div>
   </div>
 
   <div class="ov scenic" id="ov-sect">
     <div class="box wide">
-      <h2>宗门</h2>
-      <p class="sub">每局结束按斩妖、坚持时间和斩杀的 Boss 结算灵石。修炼永久生效，藏经阁可换起手功法。</p>
-      <p class="stones"><i class="gem"></i>灵石 <b id="sect-stones">0</b></p>
-      <h3>修炼</h3>
+      <h2 data-en="Sect">宗门</h2>
+      <p class="sub" data-en="Each run pays spirit stones for kills, time survived and bosses slain. Training is permanent; the Scripture Pavilion sets your starting technique.">每局结束按斩妖、坚持时间和斩杀的 Boss 结算灵石。修炼永久生效，藏经阁可换起手功法。</p>
+      <p class="stones"><i class="gem"></i><span data-en="Spirit Stones">灵石</span> <b id="sect-stones">0</b></p>
+      <h3 data-en="Training">修炼</h3>
       <div id="sect-ups" class="ups"></div>
-      <h3>周天 · 不封顶修炼</h3>
+      <h3 data-en="Celestial Cycle · Endless Training">周天 · 不封顶修炼</h3>
       <div id="sect-zt" class="ups"></div>
-      <h3>角色</h3>
+      <h3 data-en="Characters">角色</h3>
       <div id="sect-heroes" class="ups"></div>
-      <h3>藏经阁 · 起手功法</h3>
+      <h3 data-en="Scripture Pavilion · Starting Technique">藏经阁 · 起手功法</h3>
       <div id="sect-skills" class="sks"></div>
-      <div class="row"><button id="btn-sect-back" class="big">返回</button></div>
+      <div class="row"><button id="btn-sect-back" class="big" data-en="Back">返回</button></div>
     </div>
   </div>
 

@@ -2,18 +2,19 @@
 // 只放数据和纯函数；GameScene 在开局、刷怪、结算几处读这里，宗门 / 开始界面负责展示。
 
 import type { Meta } from './meta';
+import { L } from '../i18n';
 
 // ---------------------------------------------------------------- 轮回境
 export interface LunhuiTier { n: number; name: string; rule: string }
 
 /** 规则逐档叠加：选 IV 档就同时带 I–IV 的全部规则 */
 export const LUNHUI: LunhuiTier[] = [
-  { n: 1, name: '轮回 I', rule: '妖魔气血 +50%' },
-  { n: 2, name: '轮回 II', rule: '开局即劫数一重' },
-  { n: 3, name: '轮回 III', rule: '精英多带一个词缀' },
-  { n: 4, name: '轮回 IV', rule: '丹药回血减半' },
-  { n: 5, name: '轮回 V', rule: '每只 Boss 至少带两种后期机制' },
-  { n: 6, name: '轮回 VI', rule: '没有刷新次数，精英小队多一只' },
+  { n: 1, name: L('轮回 I', 'Samsara I'), rule: L('妖魔气血 +50%', 'Demon HP +50%') },
+  { n: 2, name: L('轮回 II', 'Samsara II'), rule: L('开局即劫数一重', 'Start at Tribulation 1') },
+  { n: 3, name: L('轮回 III', 'Samsara III'), rule: L('精英多带一个词缀', 'Elites get one extra affix') },
+  { n: 4, name: L('轮回 IV', 'Samsara IV'), rule: L('丹药回血减半', 'Pills heal half as much') },
+  { n: 5, name: L('轮回 V', 'Samsara V'), rule: L('每只 Boss 至少带两种后期机制', 'Every boss has at least two late-game mechanics') },
+  { n: 6, name: L('轮回 VI', 'Samsara VI'), rule: L('没有刷新次数，精英小队多一只', 'No rerolls; elite squads get one more member') },
 ];
 export const LUNHUI_MAX = LUNHUI.length;
 export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
@@ -73,8 +74,8 @@ export interface HeroDef {
 }
 
 export const HEROES: HeroDef[] = [
-  { id: 'jianke', name: '青衫剑客', start: 'swordQi', cost: 0, perk: '投射物 +1', cost2: '没有代价' },
-  { id: 'tianshi', name: '天师', start: 'palmThunder', cost: 400, perk: '暴击率 +15%，暴击时 25% 几率引下天雷', cost2: '气血上限 -25%', tint: 0xe0d0ff },
-  { id: 'wuseng', name: '武僧', start: 'vajraFist', cost: 400, perk: '气血上限 +50%，受击时震开周围妖怪', cost2: '移速 -10%，拾取范围 -30%', tint: 0xffe0a8 },
+  { id: 'jianke', name: L('青衫剑客', 'Azure Swordsman'), start: 'swordQi', cost: 0, perk: L('投射物 +1', 'Projectiles +1'), cost2: L('没有代价', 'No drawback') },
+  { id: 'tianshi', name: L('天师', 'Celestial Master'), start: 'palmThunder', cost: 400, perk: L('暴击率 +15%，暴击时 25% 几率引下天雷', 'Crit rate +15%; crits have a 25% chance to call heavenly lightning'), cost2: L('气血上限 -25%', 'Max HP -25%'), tint: 0xe0d0ff },
+  { id: 'wuseng', name: L('武僧', 'Warrior Monk'), start: 'vajraFist', cost: 400, perk: L('气血上限 +50%，受击时震开周围妖怪', 'Max HP +50%; getting hit knocks back nearby demons'), cost2: L('移速 -10%，拾取范围 -30%', 'Move speed -10%, pickup range -30%'), tint: 0xffe0a8 },
 ];
 export const heroById = (id: string | undefined) => HEROES.find((h) => h.id === id) ?? HEROES[0];
