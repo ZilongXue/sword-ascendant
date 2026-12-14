@@ -3,6 +3,7 @@ import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from
 import { sceneryURL } from './scenery';
 import { CAST, END, FLOW, MAX_FUSED, fusedDesc, fusedId, fusedName, fusedSources, fusedTags, skillIcon, validFusion, type Fused } from '../game/fusion';
 import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
+import { HEROES, LUNHUI, ROMAN, ZT_STEP, lunhuiBest, lunhuiOpen, lunhuiPeak, lunhuiStoneMul, ztCap, ztCost } from '../game/endgame';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -94,6 +95,16 @@ function renderResonance(root: HTMLElement, counts: Record<School, number>, dual
       if (open) detail.innerHTML = detailHTML(s, counts, duals);
     };
   }
+}
+
+/** 换角色：顺便把起手功法换成它的招牌功法（白送，藏经阁里还能换回去） */
+function pickHero(m: Meta, id: string): void {
+  const h = HEROES.find((x) => x.id === id);
+  if (!h || !m.heroes.includes(id)) return;
+  m.hero = id;
+  if (!m.owned.includes(h.start)) m.owned.push(h.start);
+  m.start = h.start;
+  saveMeta(m);
 }
 
 class Hud {
@@ -300,8 +311,36 @@ class Hud {
     for (const b of el.querySelectorAll<HTMLButtonElement>('[data-mp]')) b.onclick = () => onPick(b.dataset.mp!);
   }
 
-  showClear(name: string, unlocked: string, bonus: number, onContinue: () => void, onLeave: () => void) {
-    $('clear-text').textContent = `${name}已平定，通关奖励 ${bonus} 灵石。${unlocked ? `新地图「${unlocked}」已解锁。` : ''}可以继续无尽挑战，也可以凯旋下山结算。`;
+  /** 开始界面的轮回境：通关过这张图才出现，只能选到通关过的最高档 + 1 */
+  renderLunhui(m: Meta, onChange: () => void) {
+    const best = lunhuiBest(m, m.map), open = lunhuiOpen(m, m.map);
+    $('lh-wrap').hidden = best < 0;
+    if (best < 0) return;
+    const cur = Math.min(m.lh, open);
+    $('lh').innerHTML = Array.from({ length: open + 1 }, (_, n) =>
+      `<button data-lh="${n}" class="${n === cur ? 'on' : ''}">${n ? ROMAN[n] : '不入'}${n && n <= best ? '<small>✓</small>' : ''}</button>`).join('');
+    const rules = LUNHUI.slice(0, cur).map((t) => t.rule);
+    $('lh-rule').textContent = cur
+      ? `${rules.join('；')}。灵石 ×${lunhuiStoneMul(cur).toFixed(1)}${cur > best ? '，首次通关另有奖励' : ''}`
+      : best ? `本图最高通关轮回 ${ROMAN[best]}。` : '通关本图后可入轮回：每档加一条规则，灵石更多。';
+    for (const b of $('lh').querySelectorAll<HTMLButtonElement>('[data-lh]')) {
+      b.onclick = () => { m.lh = Number(b.dataset.lh); saveMeta(m); this.renderLunhui(m, onChange); onChange(); };
+    }
+  }
+
+  /** 开始界面的角色：已解锁的可点选，未解锁的去宗门买 */
+  renderHeroes(m: Meta, onChange: () => void) {
+    $('heroes').innerHTML = HEROES.map((h) => {
+      const own = m.heroes.includes(h.id);
+      return `<button data-hero="${h.id}" class="${m.hero === h.id ? 'on' : ''}" ${own ? '' : 'disabled'} title="${esc(h.perk + '；' + h.cost2)}">${esc(h.name)}${own ? '' : '<small>宗门解锁</small>'}</button>`;
+    }).join('');
+    for (const b of $('heroes').querySelectorAll<HTMLButtonElement>('[data-hero]')) {
+      b.onclick = () => { pickHero(m, b.dataset.hero!); this.renderHeroes(m, onChange); onChange(); };
+    }
+  }
+
+  showClear(name: string, unlocked: string, bonus: number, note: string, onContinue: () => void, onLeave: () => void) {
+    $('clear-text').textContent = `${name}已平定，通关奖励 ${bonus} 灵石。${note}${unlocked ? `新地图「${unlocked}」已解锁。` : ''}可以继续无尽挑战，也可以凯旋下山结算。`;
     this.overlay('ov-clear');
     $('btn-endless').onclick = () => { this.overlay(null); onContinue(); };
     $('btn-leave').onclick = () => { this.overlay(null); onLeave(); };
@@ -317,6 +356,31 @@ class Hud {
           <p>${esc(l ? u.desc(l) : '未修炼')}${maxed ? '' : `　<span class="nx">→ ${esc(u.desc(l + 1))}</span>`}</p></div>
           <button data-up="${u.id}" ${maxed || m.stones < cost ? 'disabled' : ''}>${maxed ? '圆满' : `${cost} 灵石`}</button></div>`;
       }).join('');
+      const zl = m.zt ?? 0, zcap = ztCap(m), zc = ztCost(zl), zfull = zl >= zcap;
+      const pct = (l: number) => Math.round(l * ZT_STEP * 100);
+      $('sect-zt').innerHTML = `<div class="up"><img alt="" src="${iconURL('insight')}"><div><b>周天</b> <small>${zl}/${zcap}</small>
+        <p>全部伤害、气血上限各 +${pct(zl)}%　<span class="nx">→ +${pct(zl + 1)}%</span></p>
+        <p>${zfull ? `已到上限。通关更高的轮回境（现为 ${lunhuiPeak(m) ? ROMAN[lunhuiPeak(m)] : '无'}）再开 10 级` : '每通关一档轮回境，上限 +10 级'}</p></div>
+        <button data-zt="1" ${zfull || m.stones < zc ? 'disabled' : ''}>${zfull ? '待破境' : `${zc} 灵石`}</button></div>`;
+      $('sect-heroes').innerHTML = HEROES.map((h) => {
+        const own = m.heroes.includes(h.id), on = m.hero === h.id;
+        return `<div class="up"><img alt="" src="${iconURL(h.start)}"><div><b>${esc(h.name)}</b> <small>起手 ${esc(SKILLS[h.start].name)}</small>
+          <p>${esc(h.perk)}　<span class="nx">${esc(h.cost2)}</span></p></div>
+          <button data-hero="${h.id}" ${on || (!own && m.stones < h.cost) ? 'disabled' : ''}>${on ? '出战中' : own ? '出战' : `${h.cost} 灵石`}</button></div>`;
+      }).join('');
+      const zb = $('sect-zt').querySelector<HTMLButtonElement>('[data-zt]')!;
+      zb.onclick = () => {
+        const l = m.zt ?? 0, c = ztCost(l);
+        if (l >= ztCap(m) || m.stones < c) return;
+        m.stones -= c; m.zt = l + 1; saveMeta(m); render();
+      };
+      for (const b of $('sect-heroes').querySelectorAll<HTMLButtonElement>('[data-hero]')) {
+        b.onclick = () => {
+          const h = HEROES.find((x) => x.id === b.dataset.hero)!;
+          if (!m.heroes.includes(h.id)) { if (m.stones < h.cost) return; m.stones -= h.cost; m.heroes.push(h.id); }
+          pickHero(m, h.id); render();
+        };
+      }
       $('sect-skills').innerHTML = START_SKILLS.map((id) => {
         const own = m.owned.includes(id), on = m.start === id;
         return `<button class="sk ${on ? 'on' : ''}" data-sk="${id}" ${!own && m.stones < UNLOCK_COST ? 'disabled' : ''}>

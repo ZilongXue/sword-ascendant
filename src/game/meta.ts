@@ -1,7 +1,17 @@
 // 宗门：局外成长。灵石在每局结束时结算，用来买永久修炼和解锁起手功法。
 const META_KEY = 'sword-ascendant-meta-v1';
 
-export interface Meta { stones: number; total: number; up: Record<string, number>; owned: string[]; start: string; runs: number; map: string; cleared: string[] }
+export interface Meta {
+  stones: number; total: number; up: Record<string, number>; owned: string[]; start: string; runs: number; map: string; cleared: string[];
+  /** 每张图通关过的最高轮回境 */
+  lunhui: Record<string, number>;
+  /** 开局要选的轮回境（0 = 不入轮回） */
+  lh: number;
+  /** 周天等级 */
+  zt: number;
+  /** 当前角色与已解锁角色 */
+  hero: string; heroes: string[];
+}
 
 export interface Upgrade { id: string; name: string; icon: string; max: number; base: number; desc: (l: number) => string }
 
@@ -26,13 +36,15 @@ export const UNLOCK_COST = 150;
 export const upCost = (u: Upgrade, l: number) => Math.round(u.base * (l + 1) * (1 + l * 0.35));
 
 export function loadMeta(): Meta {
-  const d: Meta = { stones: 0, total: 0, up: {}, owned: ['swordQi'], start: 'swordQi', runs: 0, map: 'qingyun', cleared: [] };
+  const d: Meta = { stones: 0, total: 0, up: {}, owned: ['swordQi'], start: 'swordQi', runs: 0, map: 'qingyun', cleared: [], lunhui: {}, lh: 0, zt: 0, hero: 'jianke', heroes: ['jianke'] };
   try {
     const m = JSON.parse(localStorage.getItem(META_KEY) || 'null') as Partial<Meta> | null;
     if (m) Object.assign(d, m);
   } catch { /* storage unavailable */ }
   if (!d.owned.includes('swordQi')) d.owned.push('swordQi');
   if (!d.owned.includes(d.start)) d.start = 'swordQi';
+  if (!d.heroes.includes('jianke')) d.heroes.push('jianke');
+  if (!d.heroes.includes(d.hero)) d.hero = 'jianke';
   return d;
 }
 

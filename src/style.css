@@ -229,6 +229,11 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
 .stones { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; margin: 0; padding: 4px 14px; background: var(--line); color: #fff; clip-path: var(--cut2); }
 .stones b { color: var(--jade-l); font-size: 20px; line-height: 1; }
 .gem { width: 12px; height: 14px; background: var(--jade-l); clip-path: polygon(50% 0, 100% 35%, 100% 65%, 50% 100%, 0 65%, 0 35%); }
+.lh { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.lh button { padding: 5px 10px 7px; font: 900 13px/1.2 var(--serif); background: #fffaf0; }
+.lh button.on { background: #fff3cc; box-shadow: inset 0 0 0 3px var(--gold), inset 0 -4px 0 var(--paper3); }
+.lh button small { font: 400 10px/1 var(--sans); color: var(--ink2); margin-left: 4px; }
+.lh-rule { margin: 0 0 8px; font-size: 12px; line-height: 1.45; color: var(--red-d); text-align: left; }
 .ups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr)); gap: 8px; text-align: left; }
 .up { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; border: 2px solid var(--line); clip-path: var(--cut2); padding: 6px 8px; background: #fffaf0; box-shadow: inset 0 -4px 0 var(--paper2); }
 .up img { width: 40px; height: 40px; padding: 4px; image-rendering: pixelated; background: #d8f2ea; border: 2px solid var(--line); clip-path: var(--cut2); }
