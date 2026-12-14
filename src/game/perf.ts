@@ -17,10 +17,12 @@ export interface Settings {
   shake: boolean;
   /** the on-screen performance panel */
   diag: boolean;
+  /** phones: enter fullscreen on any tap, hiding the browser's address bar */
+  full: boolean;
 }
 
 const KEY = 'sa-settings';
-const DEFAULTS: Settings = { nums: 'all', lite: false, auto: true, shake: true, diag: false };
+const DEFAULTS: Settings = { nums: 'all', lite: false, auto: true, shake: true, diag: false, full: true };
 
 function load(): Settings {
   let s: Settings = { ...DEFAULTS };

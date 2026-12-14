@@ -14,6 +14,7 @@ const ROWS: Row[] = [
   { key: 'lite', name: L('简约模式', 'Lite mode'), hint: L('关掉天气、雾、光晕、小动物、震屏，粒子大幅减少。手机卡顿时建议打开。', 'Turns off weather, fog, glow, critters and screen shake, with far fewer particles. Recommended if your phone stutters.'), opts: [[OFF, false], [ON, true]] },
   { key: 'auto', name: L('自动降级', 'Auto downgrade'), hint: L('帧率持续偏低时自动减少特效。', 'Reduces effects automatically when the frame rate stays low.'), opts: [[OFF, false], [ON, true]] },
   { key: 'shake', name: L('震屏', 'Screen shake'), hint: L('受击、Boss 技能时的镜头抖动。', 'Camera shake when you\'re hit or a boss uses a skill.'), opts: [[OFF, false], [ON, true]] },
+  { key: 'full', name: L('全屏', 'Fullscreen'), hint: L('手机浏览器里点一下屏幕就进入全屏，不用再手动划走顶部地址栏。从桌面图标打开的应用本来就是全屏。', 'In a phone browser, any tap goes fullscreen so you never have to swipe the address bar away. The installed app is fullscreen already.'), opts: [[OFF, false], [ON, true]] },
   { key: 'diag', name: L('性能诊断', 'Diagnostics'), hint: L(`左上角显示帧率、各部分耗时、物体数量和联机延迟；打开期间每 30 秒把这些性能数据（不含个人信息）自动上报给开发者。诊断编号 ${DEVICE_ID}`, `Shows frame rate, timings, object counts and co-op latency in the top left; while on, this performance data (no personal info) is sent to the developer every 30s. Diagnostic ID ${DEVICE_ID}`), opts: [[OFF, false], [ON, true]] },
 ];
 
