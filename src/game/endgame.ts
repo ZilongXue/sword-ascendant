@@ -1,0 +1,80 @@
+// 通关之后：轮回境（开局前选的高难档）、周天（不封顶的修炼）和可选角色。
+// 只放数据和纯函数；GameScene 在开局、刷怪、结算几处读这里，宗门 / 开始界面负责展示。
+
+import type { Meta } from './meta';
+
+// ---------------------------------------------------------------- 轮回境
+export interface LunhuiTier { n: number; name: string; rule: string }
+
+/** 规则逐档叠加：选 IV 档就同时带 I–IV 的全部规则 */
+export const LUNHUI: LunhuiTier[] = [
+  { n: 1, name: '轮回 I', rule: '妖魔气血 +50%' },
+  { n: 2, name: '轮回 II', rule: '开局即劫数一重' },
+  { n: 3, name: '轮回 III', rule: '精英多带一个词缀' },
+  { n: 4, name: '轮回 IV', rule: '丹药回血减半' },
+  { n: 5, name: '轮回 V', rule: '每只 Boss 至少带两种后期机制' },
+  { n: 6, name: '轮回 VI', rule: '没有刷新次数，精英小队多一只' },
+];
+export const LUNHUI_MAX = LUNHUI.length;
+export const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+
+/** 灵石倍率：每档 +30% */
+export const lunhuiStoneMul = (n: number) => 1 + 0.3 * n;
+/** 某张图某一档第一次通关的奖励 */
+export const lunhuiFirstBonus = (n: number, mapTier: number) => Math.round(200 * n * mapTier);
+
+/** 这张图通关过的最高轮回境；-1 表示还没通关过（不能选轮回境） */
+export function lunhuiBest(m: Meta, map: string): number {
+  if (!m.cleared.includes(map)) return -1;
+  return m.lunhui?.[map] ?? 0;
+}
+/** 这张图现在能选到第几档：通关过的最高档 + 1 */
+export function lunhuiOpen(m: Meta, map: string): number {
+  return Math.min(LUNHUI_MAX, lunhuiBest(m, map) + 1);
+}
+/** 所有地图里通关过的最高档，决定周天的上限 */
+export function lunhuiPeak(m: Meta): number {
+  return Math.max(0, ...Object.values(m.lunhui ?? {}));
+}
+
+/** 战斗里用到的规则开关，n 是本局选的档 */
+export const lh = {
+  hp: (n: number) => (n >= 1 ? 1.5 : 1),
+  jie0: (n: number) => (n >= 2 ? 1 : 0),
+  affix: (n: number) => (n >= 3 ? 1 : 0),
+  pill: (n: number) => (n >= 4 ? 0.5 : 1),
+  mechMin: (n: number) => (n >= 5 ? 2 : 0),
+  noReroll: (n: number) => n >= 6,
+  squad: (n: number) => (n >= 6 ? 1 : 0),
+  /** 精英血量下限：全队这么多秒的输出（1.5 秒起，每档 +0.5 秒） */
+  eliteSec: (n: number) => 1 + 0.5 * n,
+};
+
+/** 通用伤害倍率（道心、剑心、周天、悟道等相乘）的软上限，超出部分开平方 */
+export const MIGHT_SOFT = 2.5;
+
+// ---------------------------------------------------------------- 周天
+/** 每级：全部伤害 +1%，气血上限 +1% */
+export const ZT_STEP = 0.01;
+/** 上限：10 级起步，每通关一档轮回境再开 10 级 */
+export const ztCap = (m: Meta) => 10 + 10 * lunhuiPeak(m);
+export const ztCost = (l: number) => 200 + 50 * l;
+
+// ---------------------------------------------------------------- 角色
+export interface HeroDef {
+  id: string;
+  name: string;
+  /** 选中时自动换成这门起手功法（藏经阁里仍可再换） */
+  start: string;
+  cost: number;
+  perk: string;
+  cost2: string;
+  tint?: number;
+}
+
+export const HEROES: HeroDef[] = [
+  { id: 'jianke', name: '青衫剑客', start: 'swordQi', cost: 0, perk: '投射物 +1', cost2: '没有代价' },
+  { id: 'tianshi', name: '天师', start: 'palmThunder', cost: 400, perk: '暴击率 +15%，暴击时 25% 几率引下天雷', cost2: '气血上限 -25%', tint: 0xe0d0ff },
+  { id: 'wuseng', name: '武僧', start: 'vajraFist', cost: 400, perk: '气血上限 +50%，受击时震开周围妖怪', cost2: '移速 -10%，拾取范围 -30%', tint: 0xffe0a8 },
+];
+export const heroById = (id: string | undefined) => HEROES.find((h) => h.id === id) ?? HEROES[0];
