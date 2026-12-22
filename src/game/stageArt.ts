@@ -167,6 +167,80 @@ export function makeStageTextures(scene: Phaser.Scene): void {
   bambooSea(scene);
   landmarks(scene);
   extras(scene);
+  isles(scene);
+  mapThumbs(scene);
+}
+
+// ---------------------------------------------------------------- map cards
+/** small pixel vignettes of each map for the map picker, handed to CSS as --thumb-<id> */
+function mapThumbs(scene: Phaser.Scene): void {
+  const W = 132, H = 44;
+  const src = (k: string) => scene.textures.exists(k) ? (scene.textures.get(k).getSourceImage() as CanvasImageSource) : null;
+  const scenes: Record<string, { ground: string; put: [string, number, number][]; water?: string; tint?: string }> = {
+    qingyun: { ground: 'tile-qingyun', water: '#5ab0d8', put: [['lm-bigtree-spring', 22, 46], ['pine0', 52, 30], ['pine0', 62, 36], ['pavilion0', 96, 34], ['peach0', 120, 40], ['flowers0', 74, 42], ['rock0', 40, 44]] },
+    village: { ground: 'tile-bamboo', water: '#4a9a90', put: [['bigbamboo0', 10, 46], ['bigbamboo0', 26, 50], ['lm-temple', 74, 44], ['stupa0', 112, 38], ['bigbamboo0', 124, 48], ['fern0', 46, 44], ['lantern0', 104, 46]] },
+    volcano: { ground: 'tile-volcano', put: [['lm-crater', 40, 40], ['spire0', 86, 30], ['spire0', 96, 38], ['lava0', 112, 44], ['basalt0', 70, 46], ['crystal0', 124, 30], ['bones0', 16, 44]], tint: '#ff6a2a' },
+  };
+  for (const [id, S] of Object.entries(scenes)) {
+    const c = canvas(W, H, (px, ctx) => {
+      const g = src(S.ground);
+      if (g) ctx.drawImage(g, 20, 30, W, H, 0, 0, W, H);
+      if (S.water) for (let x = 0; x < W; x++) { const y = 22 + Math.round(Math.sin(x / 13) * 5); px('#ffffff55', x, y - 1, 1, 1); px(S.water, x, y, 1, 4); }
+      for (const [k, x, y] of S.put) {
+        const im = src(k);
+        if (!im) continue;
+        const iw = (im as HTMLCanvasElement).width, ih = (im as HTMLCanvasElement).height, sc = ih > 40 ? 40 / ih : 1;
+        ctx.drawImage(im, Math.round(x - (iw * sc) / 2), Math.round(y - ih * sc), Math.round(iw * sc), Math.round(ih * sc));
+      }
+      if (S.tint) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ff6a2a18'; ctx.fillRect(0, 0, W, H); }
+    });
+    document.documentElement.style.setProperty(`--thumb-${id}`, `url(${c.toDataURL()})`);
+  }
+}
+
+// ---------------------------------------------------------------- 浮空仙岛, seen from far above
+function isles(scene: Phaser.Scene): void {
+  const isle = (P: { top: string; topL: string; rim: string; rock: string; rockD: string; fall: string; fallL: string }, deco: (px: Px) => void) =>
+    canvas(104, 96, (px) => {
+      // underside: a rocky cone tapering down
+      for (let y = 30; y < 92; y++) {
+        const w = Math.max(0, 40 * (1 - (y - 30) / 62) ** 1.3 + Math.sin(y * 0.9) * 2);
+        for (let x = Math.round(52 - w); x < 52 + w; x++) px((x + y * 3) % 9 === 0 ? P.rockD : x > 52 + w * 0.3 ? P.rockD : P.rock, x, y);
+      }
+      // waterfall off the near edge, thinning as it falls
+      for (let y = 34; y < 96; y++) {
+        const a = 1 - (y - 34) / 62;
+        for (let x = 74; x < 80; x++) if ((x * 7 + y * 3) % 5 < 2 + a * 3) px((x + y) % 3 ? P.fall : P.fallL, x, y);
+      }
+      ell(px, 52, 28, 48, 18, P.rim);
+      ell(px, 52, 26, 46, 16, (dx, dy) => (dx + dy < -0.8 ? P.topL : P.top));
+      ell(px, 77, 30, 4, 2, P.fall);
+      deco(px);
+    });
+  const pine = (px: Px, x: number, y: number) => {
+    for (let i = 0; i < 4; i++) { const w = 2 + i * 1.5; px('#1e3a2e', x - w - 1, y - 14 + i * 3, w * 2 + 2, 3); px('#3f8a5a', x - w, y - 14 + i * 3, w * 2, 2); }
+    px('#5a3a26', x - 1, y - 2, 2, 3);
+  };
+  const pavilion = (px: Px, x: number, y: number) => {
+    px('#7c8496', x - 9, y - 2, 18, 3); px('#c0392b', x - 7, y - 10, 2, 8); px('#c0392b', x + 5, y - 10, 2, 8);
+    for (let i = 0; i < 5; i++) px(i % 2 ? '#2f7a7a' : '#1e4a4a', x - 11 + i, y - 12 - i, 22 - i * 2, 1);
+    px('#f0c060', x - 1, y - 18, 2, 2);
+  };
+  scene.textures.addCanvas('st-isle-qingyun', isle(
+    { top: '#78b868', topL: '#a8d896', rim: '#4a7a40', rock: '#8a8478', rockD: '#5c574e', fall: '#8ad8ff', fallL: '#ffffff' },
+    (px) => { pine(px, 30, 30); pine(px, 40, 24); pavilion(px, 62, 28); for (let i = 0; i < 9; i++) px(i % 2 ? '#f2a6c0' : '#ffffff', 22 + i * 7, 34 - (i % 3) * 3); },
+  ));
+  scene.textures.addCanvas('st-isle-village', isle(
+    { top: '#5a9a50', topL: '#8ac070', rim: '#2f6a30', rock: '#7a8478', rockD: '#4e5650', fall: '#9ae0d8', fallL: '#ffffff' },
+    (px) => {
+      for (const x of [26, 32, 38, 44]) for (let y = 8; y < 32; y++) px((32 - y) % 6 === 0 ? '#2f6a30' : x % 12 ? '#5aa050' : '#8ad070', x, y);
+      px('#c8bca4', 60, 14, 8, 16); px('#3a4048', 56, 12, 16, 2); px('#3a4048', 57, 20, 14, 2); px('#f0d070', 63, 6, 2, 6);
+    },
+  ));
+  scene.textures.addCanvas('st-isle-volcano', isle(
+    { top: '#4a3a34', topL: '#6a4a40', rim: '#1a0e0c', rock: '#3a2a28', rockD: '#1a0e0c', fall: '#ff6a2a', fallL: '#ffd060' },
+    (px) => { ell(px, 50, 24, 12, 5, '#a02010'); ell(px, 50, 24, 9, 3.5, '#ff6a2a'); ell(px, 50, 23.5, 4, 1.5, '#ffd060'); for (let i = 0; i < 6; i++) px('#ff8a3a', 30 + i * 9, 30 - (i % 2) * 4, 2, 1); },
+  ));
 }
 
 // ---------------------------------------------------------------- more detail

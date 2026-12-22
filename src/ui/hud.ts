@@ -132,7 +132,15 @@ class Hud {
     $('hud').hidden = !on;
   }
 
+  /** the sky dial under the clock: time of day and weather */
+  sky(text: string, icon: 'sun' | 'dusk' | 'moon' | 'storm') {
+    this.set('skyt', 'text', text);
+    if (this.last.skyi !== icon) { this.last.skyi = icon; $('skyi').className = icon; }
+  }
+
   update(s: { hp: number; mhp: number; xp: number; next: number; realm: string; time: number; kills: number; ult: number }) {
+    const low = s.hp > 0 && s.hp / s.mhp < 0.3 ? '1' : '';
+    if (this.last.low !== low) { this.last.low = low; $('lowhp').classList.toggle('on', !!low); }
     this.set('xpf', 'width', `${Math.min(100, (100 * s.xp) / s.next).toFixed(1)}%`);
     this.set('hpf', 'width', `${Math.max(0, (100 * s.hp) / s.mhp).toFixed(1)}%`);
     this.set('hpt', 'text', `${Math.max(0, Math.ceil(s.hp))} / ${Math.round(s.mhp)}`);
@@ -148,8 +156,18 @@ class Hud {
     }
   }
 
+  /** Running event objective, shown under the status plate; null hides it. */
+  tracker(text: string | null, ratio = 0) {
+    const el = $('evt');
+    el.hidden = !text;
+    if (!text) return;
+    this.set('evtt', 'text', text);
+    this.set('evtf', 'width', `${Math.max(0, Math.min(1, ratio)) * 100}%`);
+  }
+
   boss(show: boolean, ratio = 1, name = '') {
     $('boss').hidden = !show;
+    document.body.classList.toggle('boss-on', show);
     if (show) {
       this.set('bossn', 'text', name);
       this.set('bossf', 'width', `${Math.max(0, ratio * 100).toFixed(1)}%`);
@@ -295,13 +313,52 @@ class Hud {
 
   /** 结算：「再入轮回」原地图直接再开一局，「回到首页」回开始界面换地图 */
   showGameOver(title: string, rows: [string, string][], onAgain: () => void, onSect: () => void, onHome: () => void, againNote = '') {
+    const get = (k: string) => rows.find((r) => r[0] === k)?.[1];
+    const kind = title === L('身死道消', 'Fallen') ? 'dead' : title === L('凯旋下山', 'Triumphant Return') ? 'win' : 'rest';
+    $('over-box').className = `box over ${kind}`;
     $('over-title').textContent = title;
-    $('over-stats').innerHTML = rows.map(([k, v]) => `<span>${esc(k)}</span><b>${esc(v)}</b>`).join('');
-    $('over-map').textContent = againNote;
+    $('over-seal').textContent = kind === 'dead' ? '殒' : kind === 'win' ? '捷' : '憩';
+    const mapTxt = get(L('地图', 'Map')) || '';
+    const md = MAPS.find((m) => mapTxt.startsWith(m.name));
+    $('over-map').style.backgroundImage = md ? `var(--thumb-${md.id})` : '';
+    $('over-sub').textContent = mapTxt;
+    const BIG: [string, string][] = [[L('坚持时间', 'Time survived'), L('坚持', 'Time')], [L('境界', 'Realm'), L('境界', 'Realm')], [L('斩妖', 'Demons slain'), L('斩妖', 'Slain')], [L('斩杀 Boss', 'Bosses slain'), 'Boss']];
+    $('over-tiles').innerHTML = BIG.filter(([k]) => get(k) != null)
+      .map(([k, l]) => `<div class="ot"><b${/^\d+$/.test(get(k)!) ? ` data-n="${get(k)}"` : ''}>${esc(get(k)!)}</b><span>${l}</span></div>`).join('');
+    const st = get(L('灵石', 'Spirit Stones'));
+    const sm = st?.match(/^\+(\d+)(.*)$/);
+    $('over-reward').innerHTML = st ? `<i class="gem"></i><span>${L('灵石', 'Spirit Stones')}</span><b${sm ? ` data-n="${sm[1]}" data-pre="+"` : ''}>${esc(sm ? '+' + sm[1] : st)}</b><small>${esc(sm ? sm[2] : '')}</small>` : '';
+    $('over-reward').style.display = st ? '' : 'none';
+    const byName = new Map(SCHOOL_ORDER.map((id) => [SCHOOLS[id].name, SCHOOLS[id].color]));
+    const skip = new Set([L('地图', 'Map'), L('灵石', 'Spirit Stones'), ...BIG.map(([k]) => k)]);
+    $('over-stats').innerHTML = rows.filter(([k]) => !skip.has(k)).map(([k, v]) => {
+      if (k === L('伤害构成', 'Damage by school') && v !== L('无', 'None')) {
+        const parts = v.split(SEP).map((p) => { const m = p.match(/^(.*) (\d+)%$/); return m ? { n: m[1], p: +m[2], c: byName.get(m[1]) || '#b8ab94' } : null; }).filter((x) => x) as { n: string; p: number; c: string }[];
+        if (parts.length) return `<span>${esc(k)}</span><b class="dmgb"><i class="bar">${parts.map((x) => `<i style="flex:${x.p};background:${x.c}"></i>`).join('')}</i>`
+          + `<i class="lg">${parts.map((x) => `<i><s style="background:${x.c}"></s>${esc(x.n)} ${x.p}%</i>`).join('')}</i></b>`;
+      }
+      return `<span>${esc(k)}</span><b>${esc(v)}</b>`;
+    }).join('');
+    $('over-note').textContent = againNote;
+    this.countUp($('ov-over'));
     this.overlay('ov-over');
     $('btn-again').onclick = () => { this.overlay(null); onAgain(); };
     $('btn-home').onclick = () => { this.overlay(null); onHome(); };
     $('btn-sect2').onclick = () => onSect();
+  }
+
+  /** Rolls every [data-n] number inside el up from zero. */
+  private countUp(el: HTMLElement) {
+    const nums = [...el.querySelectorAll<HTMLElement>('[data-n]')];
+    if (!nums.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t0 = performance.now(), dur = 1100;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      for (const n of nums) n.textContent = (n.dataset.pre || '') + Math.round(+n.dataset.n! * e);
+      if (k < 1 && el.classList.contains('on')) requestAnimationFrame(step);
+      else for (const n of nums) n.textContent = (n.dataset.pre || '') + n.dataset.n;
+    };
+    requestAnimationFrame(step);
   }
 
   renderMaps(m: Meta, onPick: (id: string) => void) {
