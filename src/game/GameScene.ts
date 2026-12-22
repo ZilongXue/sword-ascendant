@@ -1,5 +1,11 @@
 import Phaser from 'phaser';
 import { SPRITES, size } from './art';
+import { DENSITY } from './pix';
+import { snap, view } from './view';
+import { drawAuras, drawCharge, drawFx, drawHazards, drawLotus } from './effects';
+import { LightMap } from './light';
+import { finish } from './postfx';
+import { Vfx } from './vfx';
 import {
   AFFIXES, BOSSES, DUALS, ENEMIES, MAPS, mapById, type MapDef, resistText, type BossDef, type Resist, PASSIVES, SCHOOLS, SCHOOL_ORDER, SKILLS, STAT_LABEL, TIER_AT,
   majorRealm, realmName, awakenOf, SKILL_MAX, PASSIVE_MAX, EARLY_AFFIXES, type EnemyDef, type School, type StatKey, type Stats,
@@ -104,6 +110,8 @@ interface Hero {
 interface Src { by: Hero; tags: School[]; x: number; y: number; kb?: number; noProc?: boolean }
 
 interface Enemy {
+  /** animation frames of its sprite; how far a boss's picture sits above its position */
+  frames: number; lift: number;
   def: EnemyDef; img: Img; x: number; y: number; hp: number; mhp: number; spd: number; dmg: number; xp: number;
   r: number; hh: number; kx: number; ky: number; flash: number; tinted: boolean; dead: boolean; elite: boolean; boss: boolean;
   ph: number; an: number; orbitCd: number; st: number; stT: number; cdx: number; cdy: number; scale: number; shadow: Img;
@@ -120,7 +128,7 @@ interface Enemy {
   /** 后期 Boss 机制：带了哪些，各自的计时；场上的阵眼；禁疗领域 */
   mech?: Mech[]; tfT?: number; eyeT?: number; eyeLeft?: number; eyes?: Enemy[]; frT?: number; noheal?: Hazard;
 }
-interface Hazard {
+export interface Hazard {
   kind: 'strike' | 'pool' | 'slam' | 'beam' | 'zone' | 'ember' | 'ink' | 'scroll' | 'frost' | 'safe' | 'doom' | 'noheal'; x: number; y: number; r: number; delay: number; life: number; dmg: number; tick: number;
   follow?: Enemy; d0?: number; ang?: number; len?: number;
   /** 画中仙的墨笔：落下后沿线留墨；江山入画：只伤它圈住的那个人 */
@@ -144,7 +152,7 @@ interface Gem { img: Img; x: number; y: number; v: number; pull: boolean; sp: nu
 interface Item { kind: 'chest' | 'pill' | 'orb' | 'soul'; img: Img; x: number; y: number; big: boolean; dead?: boolean; aff?: string }
 interface Part { img: Img; x: number; y: number; vx: number; vy: number; life: number; ml: number }
 interface Num { t: Phaser.GameObjects.BitmapText; x: number; y: number; life: number }
-interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing' | 'beam' | 'vortex' | 'ink' | 'pillar'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
+export interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing' | 'beam' | 'vortex' | 'ink' | 'pillar'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
 interface SkillRt {
   id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number; evo?: boolean; fz?: Fused; ext?: number;
   /** 被饕餮吞下的剩余秒数；吐出后威力大增的剩余秒数 */
@@ -292,7 +300,9 @@ export class GameScene extends Phaser.Scene {
   private hazards: Hazard[] = [];
   private bullets: Bullet[] = [];
   private props = new Map<number, Img>();
-  private clouds: { img: Img; x: number; y: number; v: number }[] = [];
+  /** textured effects and the light map laid over the world */
+  private vfx!: Vfx;
+  private light!: LightMap;
   /** weather, landmarks, day–night: the run's living backdrop */
   private stage!: Stage;
   /** rolls this run's season, groves and landmarks; shared with a co-op guest */
@@ -350,22 +360,19 @@ export class GameScene extends Phaser.Scene {
     this.forms = this.makeFormations();
     this.texKeys = (this.registry.get('texKeys') as string[] | undefined) ?? this.textures.getTextureKeys().filter((k) => !/^terrain-\d+$/.test(k)).sort();
     this.texIdx = new Map(this.texKeys.map((k, i) => [k, i]));
-    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
+    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6).setTileScale(1 / DENSITY);
     this.under = this.add.graphics().setDepth(-1e5);
     this.over = this.add.graphics().setDepth(1e6);
-    this.stage = new Stage(this);
+    this.vfx = new Vfx(this);
+    this.light = new LightMap(this, 8e5);
+    this.stage = new Stage(this, this.light);
     this.seed = (R() * 4294967296) >>> 0;
     this.props = new Map();
-    this.clouds = [];
-    for (let i = 0; i < 4; i++) {
-      const img = this.add.image(0, 0, 'cloud0').setDepth(5e5).setAlpha(0.55).setScale(2);
-      this.clouds.push({ img, x: (R() - 0.5) * 500, y: (R() - 0.5) * 300, v: 5 + R() * 6 });
-    }
     this.me = this.mkHero(0, this.meta, false);
     this.heroes = [this.me];
     this.applyMap(this.meta.map);
     if (DEBUG) (window as unknown as { __g: unknown }).__g = this;
-    this.cameras.main.startFollow(this.me.img, true, 1, 1);
+    this.cameras.main.startFollow(this.me.img, false, 1, 1).setRoundPixels(false);
     this.fitCamera();
     this.scale.on('resize', this.fitCamera, this);
     this.events.once('shutdown', () => {
@@ -480,7 +487,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private mkHero(idx: number, meta: Meta, remote: boolean): Hero {
-    const shadow = this.add.image(0, 7, 'shadow0').setDepth(-1e4);
+    const shadow = this.add.image(0, 10, 'shadow0').setDepth(-1e4).setScale(0.62);
     const img = this.add.image(0, 0, 'hero0');
     if (idx === 1) img.setTint(0xc8e0ff);
     this.pool?.track(shadow);
@@ -568,6 +575,15 @@ export class GameScene extends Phaser.Scene {
   private toast(text: string, ms = 2600, h?: Hero): void {
     if (this.mine(h)) hud.toast(text, ms);
     this.ev(['o', text, ms], h);
+  }
+
+  /** Live objective line for the running event, kept beside the status plate instead of over the hero. */
+  private trLast: [string | null, number] = [null, 0];
+  private tracker(text: string | null, ratio = 0): void {
+    if (text === this.trLast[0] && Math.abs(ratio - this.trLast[1]) < 0.02) return;
+    this.trLast = [text, ratio];
+    hud.tracker(text, ratio);
+    this.ev(['tr', text, ratio]);
   }
 
   private snd(name: Sfx, h?: Hero): void {
@@ -955,6 +971,7 @@ export class GameScene extends Phaser.Scene {
     switch (a[0]) {
       case 'b': hud.banner(a[1], a[2], a[3]); break;
       case 'o': hud.toast(a[1], a[2]); break;
+      case 'tr': hud.tracker(a[1], a[2]); break;
       case 's': sfx(a[1]); break;
       case 'k': if (shakeOn()) this.cameras.main.shake(a[1], a[2]); break;
       case 'l': this.cameras.main.flash(a[1], a[2], a[3], a[4]); break;
@@ -987,7 +1004,7 @@ export class GameScene extends Phaser.Scene {
     for (const e of this.ents.values()) {
       let dr = e.tr - e.fr;
       if (dr > Math.PI) dr -= TAU; else if (dr < -Math.PI) dr += TAU;
-      e.img.setPosition(Math.round(e.fx + (e.tx - e.fx) * k), Math.round(e.fy + (e.ty - e.fy) * k)).setRotation(e.fr + dr * k);
+      e.img.setPosition(snap(e.fx + (e.tx - e.fx) * k), Math.round(e.fy + (e.ty - e.fy) * k)).setRotation(e.fr + dr * k);
       if (e.img.texture.key === 'fireball0' && R() < 0.5) this.particle(e.img.x, e.img.y, 0xff8a3d, (R() - 0.5) * 20, (R() - 0.5) * 20, 0.3);
     }
     // own hero: last confirmed position plus the input the host hasn't applied yet
@@ -1019,7 +1036,7 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, t] of this.labels) {
       const e = this.ents.get(id);
-      if (e) t.setPosition(e.img.x, Math.round(e.img.y - e.img.displayHeight / 2 - 2));
+      if (e) t.setPosition(e.img.x, snap(e.img.y - e.img.displayHeight / 2 - 2));
     }
   }
 
@@ -1074,7 +1091,6 @@ export class GameScene extends Phaser.Scene {
     this.stage.setMap(m, seed);
     this.bg.setTexture(this.stage.ground).setTint(this.stage.groundTint);
     this.cameras.main.setBackgroundColor(m.bg);
-    for (const c of this.clouds) c.img.setTint(m.cloud[0]).setAlpha(m.cloud[1]);
     for (const [k, img] of this.props) if (img) { this.pool.put(img.setOrigin(0.5)); this.stage.offProp(k); }
     this.props.clear();
   }
@@ -1123,9 +1139,8 @@ export class GameScene extends Phaser.Scene {
 
   private fitCamera(): void {
     const cam = this.cameras.main;
-    const w = this.scale.width, h = this.scale.height;
-    cam.setSize(w, h);
-    cam.setZoom(Math.max(1, Math.round(Math.min(w, h) / 210)));
+    cam.setSize(this.scale.width, this.scale.height);
+    cam.setZoom(view.zoom);
   }
 
   private bestText(): string {
@@ -1147,12 +1162,12 @@ export class GameScene extends Phaser.Scene {
     const v = this.cameras.main.worldView;
     const bx = Math.floor(v.x) - 32, by = Math.floor(v.y) - 32;
     this.bg.setPosition(bx, by).setSize(Math.ceil(v.width) + 64, Math.ceil(v.height) + 64);
-    this.bg.tilePositionX = bx;
-    this.bg.tilePositionY = by;
+    this.bg.tilePositionX = bx * DENSITY;
+    this.bg.tilePositionY = by * DENSITY;
 
     this.stage.lite = isLite();
+    finish(this.cameras.main, this.map.id);
     if (fxLevel() === 1) this.stage.q = Math.min(this.stage.q, 0.35);
-    for (const c of this.clouds) c.img.setVisible(!this.stage.lite);
     const t0 = performance.now();
     if (this.role === 'guest') {
       this.guestFrame(dt);
@@ -1220,7 +1235,7 @@ export class GameScene extends Phaser.Scene {
         } else p.shieldT = p.S.shieldCd * shieldCdMul(this.jie);
         this.tickMeditation(p, !!(inp.x || inp.y), dt);
       } else medStand(p.med);
-      p.img.setPosition(Math.round(p.x), Math.round(p.y)).setFlipX(p.face < 0).setTexture(sitting(p.med) ? 'heroSit0' : 'hero' + (Math.floor(p.anim) % 2)).setDepth(p.y + 8);
+      p.img.setPosition(snap(p.x), snap(p.y)).setFlipX(p.face < 0).setTexture(sitting(p.med) ? 'heroSit0' : 'hero' + (Math.floor(p.anim) % 4)).setDepth(p.y + 8);
       p.img.setRotation(p.down ? -Math.PI / 2 : 0);
       p.img.setAlpha(p.down ? 0.6 : p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
       if (p.down) p.img.setTint(0x808890);
@@ -1228,7 +1243,7 @@ export class GameScene extends Phaser.Scene {
       else if (p.idx === 1) p.img.setTint(0xc8e0ff);
       else if (heroById(p.meta.hero).tint) p.img.setTint(heroById(p.meta.hero).tint!);
       else p.img.clearTint();
-      p.shadow.setPosition(Math.round(p.x), Math.round(p.y) + 8);
+      p.shadow.setPosition(snap(p.x), snap(p.y) + 10);
     }
     this.tickRevive(dt);
 
@@ -1576,24 +1591,24 @@ export class GameScene extends Phaser.Scene {
           this.hazards.push({ kind: 'strike', x: h.x, y: h.y, r: 16, delay: 1.0, life: 0, dmg, tick: 0 });
           for (let i = 0; i < 2; i++) { const a = R() * TAU; this.hazards.push({ kind: 'strike', x: h.x + Math.cos(a) * 30, y: h.y + Math.sin(a) * 30, r: 16, delay: 1.2, life: 0, dmg, tick: 0 }); }
         }
-        this.toast(L(`天雷劫 · 剩 ${left} 秒 · 被劈 ${ev.hits} 次（≤2 次有赏）`, `Heavenly Tribulation · ${left}s left · struck ${ev.hits} times (≤2 for a reward)`), 1500);
       }
+      this.tracker(L(`天雷劫 · 剩 ${left} 秒 · 被劈 ${ev.hits} 次（≤2 次有赏）`, `Heavenly Tribulation · ${left}s left · struck ${ev.hits} times (≤2 for a reward)`), 1 - ev.t / ev.dur);
       if (ev.t >= ev.dur) this.endEvent(ev.hits <= 2, L('渡过天雷劫', 'Tribulation weathered'));
     } else if (ev.kind === 'tide') {
       const rest = this.enemies.filter((e) => e.tide && !e.dead).length;
-      if (ev.tick <= 0) { ev.tick = 1; this.toast(L(`妖潮 · 剩 ${rest} 只 · ${left} 秒`, `Demon Tide · ${rest} left · ${left}s`), 1500); }
+      if (ev.tick <= 0) { ev.tick = 0.25; this.tracker(L(`妖潮 · 剩 ${rest} 只 · ${left} 秒`, `Demon Tide · ${rest} left · ${left}s`), 1 - ev.t / ev.dur); }
       if (rest === 0 && ev.t > 3) this.endEvent(true, L('击退妖潮', 'Demon Tide repelled'));
       else if (ev.t >= ev.dur) { for (const e of this.enemies) e.tide = false; this.endEvent(false, L('妖潮', 'Demon Tide')); }
     } else if (ev.kind === 'array') {
       const z = ev.zone!;
       if (alive.some((h) => (h.x - z.x) ** 2 + ((h.y - z.y) * 1.25) ** 2 < z.r * z.r)) ev.prog += dt;
       z.d0 = ev.prog / 12;
-      if (ev.tick <= 0) { ev.tick = 1; this.toast(L(`守阵 · 站进金色法阵 ${Math.floor(ev.prog)}/12 秒 · 剩 ${left} 秒`, `Hold the Array · stand in the golden circle ${Math.floor(ev.prog)}/12s · ${left}s left`), 1500); }
+      if (ev.tick <= 0) { ev.tick = 0.25; this.tracker(L(`守阵 · 站进金色法阵 ${Math.floor(ev.prog)}/12 秒 · 剩 ${left} 秒`, `Hold the Array · stand in the golden circle ${Math.floor(ev.prog)}/12s · ${left}s left`), ev.prog / 12); }
       if (ev.prog >= 12) this.endEvent(true, L('法阵已成', 'Array complete'));
       else if (ev.t >= ev.dur) this.endEvent(false, L('守阵', 'Hold the Array'));
     } else {
       const r = ev.rat!;
-      if (ev.tick <= 0) { ev.tick = 1; this.toast(L(`寻宝灵鼠 · 追上它 · 剩 ${left} 秒`, `Treasure Rat · catch it · ${left}s left`), 1500); }
+      if (ev.tick <= 0) { ev.tick = 0.25; this.tracker(L(`寻宝灵鼠 · 追上它 · 剩 ${left} 秒`, `Treasure Rat · catch it · ${left}s left`), 1 - ev.t / ev.dur); }
       if (ev.done) this.endEvent(true, '');
       else if (ev.t >= ev.dur) {
         if (!r.dead) { r.dead = true; r.hp = 0; r.label?.destroy(); r.label = undefined; this.burst(r.x, r.y, 0xf0c060, 20, 80); }
@@ -1640,6 +1655,7 @@ export class GameScene extends Phaser.Scene {
     const ev = this.event!;
     this.event = null;
     this.eventT = 110;
+    this.tracker(null);
     if (ev.zone) this.hazards = this.hazards.filter((z) => z !== ev.zone);
     if (!ok) { if (what) this.toast(L(`${what}失败`, `${what} failed`), 2200); return; }
     const h = this.alive()[0] ?? this.me;
@@ -1754,15 +1770,15 @@ export class GameScene extends Phaser.Scene {
     // 地图加成对 Boss 只算一半：竹海古寺 Boss ×1.23，赤焰火山 ×1.55
     const bossTier = (1 + (this.map.tier - 1) * 0.5) / this.map.tier;
     const hm = this.hpMul() * hpScale * (elite ? 14 : boss ? (1 + Math.floor((this.bosses - 1) / BOSSES.length) * 1.5) * bossTier : 1);
-    const scale = elite ? 1.7 : 1;
+    const scale = elite ? 1.4 : 1;
     const img = this.pool.get(d.sprite + '0').setScale(scale);
     if (elite) img.setTint(0xffe0a0);
     const sz = size(SPRITES[d.sprite][0]);
-    const shadow = this.pool.get('shadow0').setDepth(-5000).setScale(scale * (boss ? 2.4 : d.r / 4));
+    const shadow = this.pool.get('shadow0').setDepth(-5000).setScale((scale * sz.w * (boss ? 0.75 : 0.85)) / 28);
     const e: Enemy = {
       def: d, img, x: at ? at.x : h.x + Math.cos(ang) * dist, y: at ? at.y : h.y + Math.sin(ang) * dist,
       hp: d.hp * hm, mhp: d.hp * hm, spd: d.spd * (1 + Math.min(0.35, this.t / 1500)) * (0.9 + R() * 0.2) * (elite ? 0.9 : 1),
-      dmg: d.dmg * dmgMul(this.t) * (elite ? 1.8 : 1), xp: d.xp * (elite ? 12 : 1), r: d.r * scale, hh: (sz.h * scale) / 2,
+      dmg: d.dmg * dmgMul(this.t) * (elite ? 1.8 : 1), xp: d.xp * (elite ? 12 : 1), r: d.r * (elite ? 1.7 : 1), frames: SPRITES[d.sprite].length, lift: boss ? sz.h * 0.17 : 0, hh: (sz.h * scale) / 2,
       kx: 0, ky: 0, flash: 0, tinted: elite, dead: false, elite, boss, ph: R() * TAU, an: R() * 2, orbitCd: 0,
       st: 0, stT: 3, cdx: 0, cdy: 0, scale, shadow,
       resist: { ...(bossDef?.resist ?? {}) }, affixes: [], shield: 0, bossDef, atkT: 2 + R() * 2, armorT: 0, age: 0,
@@ -1911,7 +1927,7 @@ export class GameScene extends Phaser.Scene {
         if (e.guards?.every((g) => g.dead)) e.invulnT = 0;
         if (e.invulnT <= 0) { this.banner(L(`${e.def.name} 护体已破`, `${e.def.name}'s shield is broken`), '#ff8a3d', 1600); e.guards = []; }
       }
-      e.an += dt * (e.spd / 10);
+      e.an += dt * (e.spd / 6);
       if (l > far && !e.boss && e.def.ai !== 'eye') {
         e.x = p.x + (dx / l) * far * 0.9;
         e.y = p.y + (dy / l) * far * 0.9;
@@ -1944,9 +1960,9 @@ export class GameScene extends Phaser.Scene {
       else if (e.def.ai === 'xinmo') { e.img.setTint(0x8a4ab0); e.tinted = true; }
       else if (e.elite || armored || e.berserk) { e.img.setTint(e.berserk ? 0xff9090 : armored ? 0xb0c0d8 : 0xffe0a0); e.tinted = true; }
       else if (e.tinted) { e.img.clearTint(); e.tinted = false; }
-      e.img.setTexture(e.def.sprite + (Math.floor(e.an) % 2)).setPosition(Math.round(e.x), Math.round(e.y)).setFlipX(dx < 0).setDepth(e.boss ? e.y + 400 : e.y);
-      e.shadow.setPosition(Math.round(e.x), Math.round(e.y + e.hh - 1));
-      e.label?.setPosition(Math.round(e.x), Math.round(e.y - e.hh - 2));
+      e.img.setTexture(e.def.sprite + (Math.floor(e.an) % e.frames)).setPosition(snap(e.x), snap(e.y - e.lift)).setFlipX(dx < 0).setDepth(e.boss ? e.y + 400 : e.y);
+      e.shadow.setPosition(snap(e.x), snap(e.y - e.lift + e.hh - 2));
+      e.label?.setPosition(snap(e.x), snap(e.y - e.hh - 2));
     }
     // separation inside each grid cell
     for (const a of this.grid.values()) {
@@ -2174,7 +2190,7 @@ export class GameScene extends Phaser.Scene {
           for (let i = 0; i < 2; i++) {
             const c = this.spawn('wolf', 1, 0, { x: e.x + (i ? 20 : -20), y: e.y }, 0.4);
             c.def = { ...e.def, name: L('狐妖分身', 'Fox Clone') };
-            c.img.setTexture('fox0').setScale(1);
+            c.img.setTexture('fox0').setScale(0.6);
             c.hh = e.hh;
             c.r = 7;
           }
@@ -2368,7 +2384,7 @@ export class GameScene extends Phaser.Scene {
   /** 镜头朝 (x, y) 偏过去一会儿再回到自己身上；只动本机镜头 */
   private lookAt(x: number, y: number): void {
     const cam = this.cameras.main, p = this.me;
-    const mx = cam.width / 2 - 40, my = cam.height / 2 - 30;
+    const mx = cam.width / view.k / 2 - 40, my = cam.height / view.k / 2 - 30;
     const tx = Math.max(-mx, Math.min(mx, (x - p.x) * 0.5)), ty = Math.max(-my, Math.min(my, (y - p.y) * 0.5));
     this.lookTw?.stop();
     const o = { k: 0 };
@@ -2384,7 +2400,7 @@ export class GameScene extends Phaser.Scene {
   private bossMarks(): [number, number, number, string, number][] {
     // 颜色太深的（画中仙是墨色）换成印章红，箭头和字才看得清
     const mark = (c: number) => (((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255) < 270 ? 0xe04848 : c);
-    return this.enemies.filter((e) => e.boss && !e.dead).map((e) => [Math.round(e.x), Math.round(e.y), mark(hex(e.def.color)), e.def.name, Math.round(e.hh)]);
+    return this.enemies.filter((e) => e.boss && !e.dead).map((e) => [Math.round(e.x), Math.round(e.y - e.lift), mark(hex(e.def.color)), e.def.name, Math.round(e.hh)]);
   }
 
   private bossTags: Phaser.GameObjects.Text[] = [];
@@ -2429,7 +2445,7 @@ export class GameScene extends Phaser.Scene {
       o.lineStyle(2, c, 0.95).strokeCircle(ax, ay, 8);
       const dist = Math.round(Math.hypot(x - p.x, y - p.y) / 10);
       const inX = ax - Math.cos(a) * 24, inY = ay - Math.sin(a) * 16;
-      tag.setVisible(true).setText(`${name.startsWith(GUARD) ? name.slice(GUARD.length) : name} ${L(`${dist}丈`, `${dist}m`)}`).setColor('#' + c.toString(16).padStart(6, '0')).setPosition(Math.round(inX), Math.round(inY));
+      tag.setVisible(true).setText(`${name.startsWith(GUARD) ? name.slice(GUARD.length) : name} ${L(`${dist}丈`, `${dist}m`)}`).setColor('#' + c.toString(16).padStart(6, '0')).setPosition(snap(inX), snap(inY));
     });
     for (let i = marks.length; i < this.bossTags.length; i++) this.bossTags[i].setVisible(false);
   }
@@ -2519,7 +2535,7 @@ export class GameScene extends Phaser.Scene {
       b.life -= dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
-      b.img.setPosition(Math.round(b.x), Math.round(b.y));
+      b.img.setPosition(snap(b.x), snap(b.y));
       for (const p of heroes) if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 25) { this.hurtPlayer(p, b.dmg); b.life = 0; break; }
       if (b.life <= 0) this.pool.put(b.img);
     }
@@ -2846,7 +2862,7 @@ export class GameScene extends Phaser.Scene {
           w.orbs.forEach((img, i) => {
             const ang = w.a + (i * TAU) / n;
             const x = p.x + Math.cos(ang) * r, y = p.y + Math.sin(ang) * r * 0.8;
-            img.setPosition(Math.round(x), Math.round(y)).setRotation(ang + Math.PI).setDepth(y);
+            img.setPosition(snap(x), snap(y)).setRotation(ang + Math.PI).setDepth(y);
             this.query(x, y, 4, (e) => {
               if (e.orbitCd > 0) return;
               e.orbitCd = 0.3;
@@ -2982,7 +2998,7 @@ export class GameScene extends Phaser.Scene {
         w.orbs.forEach((img, i) => {
           const ang = w.a + (i * TAU) / n;
           const x = p.x + Math.cos(ang) * r, y = p.y + Math.sin(ang) * r * 0.8;
-          img.setPosition(Math.round(x), Math.round(y)).setRotation(ang + Math.PI).setDepth(y).setTint(0xffd0a0);
+          img.setPosition(snap(x), snap(y)).setRotation(ang + Math.PI).setDepth(y).setTint(0xffd0a0);
           this.query(x, y, 4, (e) => {
             if (e.orbitCd > 0) return;
             e.orbitCd = 0.3;
@@ -3311,7 +3327,7 @@ export class GameScene extends Phaser.Scene {
         const dx = tg.x - o.x, dy = tg.y - o.y, d = Math.hypot(dx, dy) || 1;
         if (d > 8) { o.x += (dx / d) * 36 * dt; o.y += (dy / d) * 36 * dt; }
       }
-      o.img.setTexture('torb' + (Math.floor(this.t * 10 + o.x) % 2)).setPosition(Math.round(o.x), Math.round(o.y + Math.sin(this.t * 5 + o.x) * 2));
+      o.img.setTexture('torb' + (Math.floor(this.t * 14 + o.x) % 4)).setPosition(snap(o.x), snap(o.y + Math.sin(this.t * 5 + o.x) * 2));
       o.tick -= dt;
       o.ext -= dt;
       if (o.tick > 0 || o.life <= 0) continue;
@@ -3346,8 +3362,8 @@ export class GameScene extends Phaser.Scene {
     w.cd = st.cd! * p.S.cd;
     w.dist = 0;
     if (this.shades.filter((s) => s.by === p).length >= 12) return;
-    const img = this.pool.get('hero' + (Math.floor(p.anim) % 2)).setTint(w.fz ? 0xffd0a0 : 0xa080ff).setAlpha(0.6).setFlipX(p.face < 0).setDepth(p.y + 7);
-    img.setPosition(Math.round(p.x), Math.round(p.y));
+    const img = this.pool.get('hero' + (Math.floor(p.anim) % 4)).setTint(w.fz ? 0xffd0a0 : 0xa080ff).setAlpha(0.6).setFlipX(p.face < 0).setDepth(p.y + 7);
+    img.setPosition(snap(p.x), snap(p.y));
     this.shades.push({ by: p, w, img, x: p.x, y: p.y, t: 0.55, mul: 1 });
   }
 
@@ -3406,7 +3422,7 @@ export class GameScene extends Phaser.Scene {
       pr.life -= dt;
       pr.x += pr.vx * dt;
       pr.y += pr.vy * dt;
-      pr.img.setPosition(Math.round(pr.x), Math.round(pr.y)).setDepth(pr.y + 100);
+      pr.img.setPosition(snap(pr.x), snap(pr.y)).setDepth(pr.y + 100);
       if (pr.kind === 'qi') {
         this.query(pr.x, pr.y, pr.r, (e) => {
           if (pr.pierce <= 0 || pr.hit.has(e)) return;
@@ -3641,13 +3657,13 @@ export class GameScene extends Phaser.Scene {
         g.y += (dy / d) * Math.min(d, g.sp * dt);
         if (d < 6) { g.dead = true; this.gainXp(p, g.v); }
       }
-      g.img.setPosition(Math.round(g.x), Math.round(g.y + Math.sin(this.t * 4 + g.x) * 1));
+      g.img.setPosition(snap(g.x), snap(g.y + Math.sin(this.t * 4 + g.x) * 1));
     }
     for (const it of this.items) {
       const p = heroes.length > 1 ? this.nearestHero(it.x, it.y) : heroes[0];
       const dx = p.x - it.x, dy = p.y - it.y, d = Math.hypot(dx, dy) || 1;
       if (d < 24 * p.S.mag * 0.6) { it.x += (dx / d) * 90 * dt; it.y += (dy / d) * 90 * dt; }
-      it.img.setPosition(Math.round(it.x), Math.round(it.y + Math.sin(this.t * 3) * 1.5));
+      it.img.setPosition(snap(it.x), snap(it.y + Math.sin(this.t * 3) * 1.5));
       if (d < 9) { it.dead = true; this.collect(p, it); }
     }
   }
@@ -4231,6 +4247,7 @@ export class GameScene extends Phaser.Scene {
   /** home: back to the start screen (map picker, sect, co-op lobby) instead of straight into a new run */
   private restart(home = false): void {
     this.clearRun();
+    hud.tracker(null);
     hud.boss(false);
     if (!home) this.registry.set('autostart', true);
     this.scene.restart();
@@ -4266,8 +4283,8 @@ export class GameScene extends Phaser.Scene {
     if (this.role === 'host' && showNum(this.gPrefs.nums, big, self)) this.ev(['n', Math.round(x), Math.round(y), n, color, big, self], { x, y });
     if (!showNum(settings.nums, big, self)) return;
     if (this.nums.length > (fxLevel() ? 40 : 110) && !big) return;
-    const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setLetterSpacing(-1);
-    t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(Math.round(x), Math.round(y));
+    const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setFontSize(7).setLetterSpacing(-3);
+    t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(snap(x), snap(y));
     this.nums.push({ t, x, y, life: big ? 0.8 : 0.6 });
   }
 
@@ -4293,15 +4310,6 @@ export class GameScene extends Phaser.Scene {
       }
     for (const [k, img] of this.props) if (!seen.has(k)) { if (img) this.pool.put(img.setOrigin(0.5)); this.stage.offProp(k); this.props.delete(k); }
 
-    for (const c of this.clouds) {
-      c.x += c.v * dt;
-      const w = 120;
-      if (c.x > v.right + w) { c.x = v.x - w; c.y = v.y + R() * v.height; }
-      if (c.x < v.x - w * 1.5) c.x = v.right + w * 0.5;
-      if (c.y < v.y - 60) c.y = v.bottom + 30;
-      if (c.y > v.bottom + 60) c.y = v.y - 30;
-      c.img.setPosition(Math.round(c.x), Math.round(c.y));
-    }
     const g = this.role === 'guest' ? this.gHead : null;
     this.stage.update(dt, {
       t: this.t,
@@ -4316,7 +4324,7 @@ export class GameScene extends Phaser.Scene {
         p.lavaT -= dt;
         for (const img of this.props.values()) {
           if (!img || img.texture.key !== 'lava0') continue;
-          const dx = (p.x - img.x) / 18, dy = (p.y - (img.y - 9)) / 8;
+          const dx = (p.x - img.x) / 18, dy = (p.y - (img.y - 12)) / 8;
           if (dx * dx + dy * dy < 1 && p.lavaT <= 0) {
             p.lavaT = 0.5;
             this.hurtPlayer(p, 6 + this.t / 40);
@@ -4331,14 +4339,16 @@ export class GameScene extends Phaser.Scene {
     const u = this.under, o = this.over;
     u.clear();
     o.clear();
+    this.vfx.begin();
     const p = this.me;
+    drawAuras(this.vfx, this.light, this.pool.live.size ? this.pool.live : this.entImgs(), dt);
 
     // 护体罡气
     if (this.role !== 'guest')
       for (const h of this.heroes)
         for (let i = 0; i < h.shieldN; i++) {
           const r = 11 + i * 3, a = 0.45 + 0.15 * Math.sin(this.time.now / 200 + i);
-          o.lineStyle(1, 0x8ad8ff, a).strokeEllipse(h.x, h.y - 2, r * 2, r * 2.2);
+          this.vfx.put('fx-ring', h.x, h.y, r * 2.7, r * 2.9, 0x8ad8ff, a);
         }
     // fire lotus auras: [x, y, radius, angle, reviveProgress]
     const auras = this.role === 'guest'
@@ -4349,194 +4359,35 @@ export class GameScene extends Phaser.Scene {
       });
     for (const [hx, hy, r, la, rev] of auras) {
       if (r > 0 && rev < 0) {
-        u.fillStyle(0xff8a3d, 0.1).fillEllipse(hx, hy + 2, r * 2, r * 1.6);
-        u.lineStyle(1, 0xffb050, 0.6).strokeEllipse(hx, hy + 2, r * 2, r * 1.6);
-        for (let i = 0; i < 8; i++) {
-          const a = la * 0.8 + (i * TAU) / 8;
-          u.fillStyle(0xffb050, 0.5).fillRect(Math.round(hx + Math.cos(a) * r * 0.85), Math.round(hy + 2 + Math.sin(a) * r * 0.68), 2, 2);
-        }
+        drawLotus(this.vfx, this.light, hx, hy + 2, r, la);
       }
       // downed partner: revive circle and progress arc
       if (rev >= 0) {
-        u.lineStyle(1, 0x7fffa0, 0.5).strokeEllipse(hx, hy + 2, 52, 40);
+        this.vfx.circle('fx-lotus', hx, hy + 4, 27, 0x7fffa0, 0.8, this.time.now / 2500);
+        this.light.add(hx, hy, 60, 0x60ff90, 0.5);
         o.lineStyle(2, 0x7fffa0, 0.95).beginPath();
         o.arc(hx, hy - 14, 7, -Math.PI / 2, -Math.PI / 2 + TAU * Math.max(0.02, rev), false);
         o.strokePath();
       }
     }
     // 插旗布阵：旗链和阵面
-    drawFormations(u, this.role === 'guest' ? this.gForms : this.forms.net(), this.time.now / 1000);
+    drawFormations(this.vfx, this.light, this.role === 'guest' ? this.gForms : this.forms.net(), this.time.now / 1000);
     // 打坐：脚下莲印、头顶顿悟进度
     const tnow = this.time.now / 1000;
     const puff = (x: number, y: number, c: number, vx: number, vy: number, l: number) => this.particle(x, y, c, vx, vy, l);
     if (this.role === 'guest') this.gLotus.forEach((a, i) => {
       const me = i === this.gHead?.hud[10];
-      if (a.length > 7 && a[4] < 0) drawMed(u, o, me ? this.me.x : a[0], me ? this.me.y : a[1], a[5], a[6], a[7], tnow, puff);
+      if (a.length > 7 && a[4] < 0) drawMed(this.vfx, this.light, o, me ? this.me.x : a[0], me ? this.me.y : a[1], a[5], a[6], a[7], tnow, puff);
     });
-    else for (const h of this.heroes) if (!h.down) { const [f, st, rt] = medRow(h.med); drawMed(u, o, h.x, h.y, f, st, rt, tnow, puff); }
-    // hazards: pools and telegraphs
-    const now = this.time.now / 1000;
-    // 江山入画只给离自己最近的那幅画卷铺留白，免得两幅互相盖住
-    let myScroll: Hazard | null = null;
-    for (const h of this.hazards) if (h.kind === 'scroll' && h.delay <= 0 && (!myScroll || (h.x - p.x) ** 2 + (h.y - p.y) ** 2 < (myScroll.x - p.x) ** 2 + (myScroll.y - p.y) ** 2)) myScroll = h;
-    for (const h of this.hazards) {
-      const w = h.r * 2, hh = h.r * 1.6;
-      if (h.kind === 'pool') {
-        const a = Math.min(1, h.life / 1.5);
-        u.fillStyle(0x7a0c1c, 0.42 * a).fillEllipse(h.x, h.y, w, hh);
-        u.fillStyle(0xd02040, 0.3 * a).fillEllipse(h.x, h.y, w * 0.6, hh * 0.6);
-      } else if (h.kind === 'zone') {
-        const k = Math.min(1, h.d0 ?? 0), pulse = 0.5 + 0.3 * Math.sin(now * 5);
-        u.fillStyle(0xf0c060, 0.12).fillEllipse(h.x, h.y, w, hh);
-        u.lineStyle(2, 0xf0c060, pulse).strokeEllipse(h.x, h.y, w, hh);
-        u.fillStyle(0xfff0a0, 0.3).fillEllipse(h.x, h.y, w * k, hh * k);
-        for (let i = 0; i < 8; i++) {
-          const a = now * 0.8 + (i * TAU) / 8;
-          u.fillStyle(0xf0c060, 0.8).fillRect(Math.round(h.x + Math.cos(a) * h.r), Math.round(h.y + Math.sin(a) * h.r * 0.8), 2, 2);
-        }
-      } else if (h.kind === 'safe') {
-        const k = Math.max(0, 1 - h.delay / Math.max(0.01, h.d0 ?? 1)), pulse = 0.6 + 0.4 * Math.sin(now * 14);
-        u.fillStyle(0xffe14a, 0.22 + 0.15 * k).fillEllipse(h.x, h.y, w, hh);
-        u.lineStyle(2, 0xfff0a0, pulse).strokeEllipse(h.x, h.y, w, hh);
-        o.lineStyle(1, 0xffe14a, 0.5 * pulse).lineBetween(h.x, h.y - 2, h.x, h.y - 26 - 10 * k);
-      } else if (h.kind === 'doom') {
-        // 天罚将至：整个画面泛红，越来越深
-        const k = Math.max(0, 1 - h.delay / Math.max(0.01, h.d0 ?? 1)), v = this.viewOf(p);
-        u.fillStyle(0x600018, 0.12 + 0.28 * k * (0.7 + 0.3 * Math.sin(now * 18))).fillRect(v.x - 40, v.y - 40, v.width + 80, v.height + 80);
-      } else if (h.kind === 'noheal') {
-        const a = Math.min(1, h.life);
-        u.fillStyle(0x2a0a2a, 0.22 * a).fillEllipse(h.x, h.y, w, hh);
-        u.lineStyle(2, 0x8a2a8a, 0.7 * a).strokeEllipse(h.x, h.y, w, hh);
-        for (let i = 0; i < 8; i++) {
-          const ang = now * 0.5 + (i * TAU) / 8, cx = Math.round(h.x + Math.cos(ang) * h.r * 0.92), cy = Math.round(h.y + Math.sin(ang) * h.r * 0.74);
-          u.fillStyle(0xd060d0, 0.8 * a).fillRect(cx - 1, cy, 3, 1).fillRect(cx, cy - 1, 1, 3);
-        }
-      } else if (h.kind === 'frost') {
-        // 寒霜精英的光环：圈里的人移动变慢
-        const a = Math.min(1, h.life);
-        u.fillStyle(0xa0e8ff, 0.1 * a).fillEllipse(h.x, h.y, w, hh);
-        u.lineStyle(1, 0xd0f4ff, 0.55 * a).strokeEllipse(h.x, h.y, w, hh);
-        for (let i = 0; i < 6; i++) {
-          const ang = -now * 0.6 + (i * TAU) / 6;
-          u.fillStyle(0xe8faff, 0.7 * a).fillRect(Math.round(h.x + Math.cos(ang) * h.r * 0.9), Math.round(h.y + Math.sin(ang) * h.r * 0.72), 2, 2);
-        }
-      } else if (h.kind === 'ember') {
-        if (h.delay > 0) u.lineStyle(1, 0xff8a3d, 0.6).strokeEllipse(h.x, h.y, w, hh);
-        else {
-          const a = Math.min(1, h.life / 0.8), fl = 0.75 + 0.25 * Math.sin(now * 18 + h.x);
-          u.fillStyle(0xff5a1a, 0.38 * a).fillEllipse(h.x, h.y, w, hh);
-          u.fillStyle(0xffd060, 0.6 * a * fl).fillEllipse(h.x, h.y - 1, w * 0.45, hh * 0.45);
-          o.fillStyle(0xffe080, 0.8 * a * fl).fillRect(Math.round(h.x), Math.round(h.y - 4 - fl * 2), 1, 3);
-        }
-      } else if (h.kind === 'ink') {
-        const a = Math.min(1, h.life / 1.2);
-        u.fillStyle(0x1a1a28, 0.5 * a).fillEllipse(h.x, h.y, w, hh);
-        u.fillStyle(0x3a3a52, 0.45 * a).fillEllipse(h.x + 2, h.y - 1, w * 0.5, hh * 0.5);
-      } else if (h.kind === 'scroll') {
-        if (h.delay > 0) {
-          const blink = 0.5 + 0.5 * Math.sin(now * 20);
-          u.lineStyle(3, 0x1a1a28, 0.35 + 0.45 * blink).strokeEllipse(h.x, h.y, w, hh);
-        } else {
-          // 圈外留白：一圈很宽的宣纸色描边盖住画面；圈上是墨笔
-          if (h === myScroll) this.darkRing(o, h.x, h.y, h.r, 900, 0xf4f0e6, 0.45, 0.8);
-          o.lineStyle(5, 0x1a1a28, 0.8).strokeEllipse(h.x, h.y, w, hh);
-          o.lineStyle(2, 0x4a4a60, 0.6).strokeEllipse(h.x, h.y, w - 6, hh - 5);
-          for (let i = 0; i < 12; i++) {
-            const a = (i * TAU) / 12 + Math.sin(i * 7.3) * 0.2;
-            o.fillStyle(0x1a1a28, 0.75).fillCircle(h.x + Math.cos(a) * h.r, h.y + Math.sin(a) * h.r * 0.8, 2 + (i % 3));
-          }
-        }
-      } else if (h.kind === 'beam') {
-        const ex = h.x + Math.cos(h.ang!) * h.len!, ey = h.y + Math.sin(h.ang!) * h.len!;
-        if (h.delay > 0) {
-          const k = 1 - h.delay / Math.max(0.01, h.d0 ?? 1), blink = 0.5 + 0.5 * Math.sin(now * 30);
-          u.lineStyle(h.r * 2 * k, 0xff2040, 0.18).lineBetween(h.x, h.y, ex, ey);
-          u.lineStyle(1, 0xff4060, 0.5 + 0.5 * blink).lineBetween(h.x, h.y, ex, ey);
-        } else {
-          const a = Math.max(0, h.life / 0.3);
-          o.lineStyle(h.r * 2, h.ink ? 0x1a1a28 : 0xff2040, 0.55 * a).lineBetween(h.x, h.y, ex, ey);
-          o.lineStyle(h.r * 0.8, h.ink ? 0x4a4a60 : 0xffd0d8, 0.9 * a).lineBetween(h.x, h.y, ex, ey);
-        }
-      } else if (h.delay > 0) {
-        const k = Math.max(0, 1 - h.delay / Math.min(1.4, Math.max(0.01, h.d0 ?? 1)));
-        const col = h.kind === 'strike' ? 0x5ab8ff : 0xff3030;
-        // 远期预警只画淡淡的轮廓，快落下时才亮起来
-        const blink = h.delay > 1.4 ? 0.1 : 0.55 + 0.45 * Math.sin(now * 24);
-        u.fillStyle(col, 0.12 + 0.1 * blink).fillEllipse(h.x, h.y, w, hh);
-        u.fillStyle(col, 0.35).fillEllipse(h.x, h.y, w * k, hh * k);
-        u.lineStyle(2, col, 0.6 + 0.4 * blink).strokeEllipse(h.x, h.y, w, hh);
-      }
-    }
+    else for (const h of this.heroes) if (!h.down) { const [f, st, rt] = medRow(h.med); drawMed(this.vfx, this.light, o, h.x, h.y, f, st, rt, tnow, puff); }
+    drawHazards(this.vfx, this.light, o, this.hazards, this.time.now / 1000, p, this.viewOf(p));
     // magnet hint & boss telegraph
     for (const e of this.enemies) {
-      if (e.boss && e.st === 1 && e.tgt) u.lineStyle(2, 0xff2020, 0.5).lineBetween(e.x, e.y, e.tgt.x, e.tgt.y);
+      if (e.boss && e.st === 1 && e.tgt) drawCharge(this.vfx, e.x, e.y, e.tgt.x, e.tgt.y, this.time.now / 1000);
     }
-    for (const [x1, y1, x2, y2] of this.role === 'guest' ? this.gTele : []) u.lineStyle(2, 0xff2020, 0.5).lineBetween(x1, y1, x2, y2);
+    for (const [x1, y1, x2, y2] of this.role === 'guest' ? this.gTele : []) drawCharge(this.vfx, x1, y1, x2, y2, this.time.now / 1000);
 
-    for (const f of this.fx) {
-      f.life -= dt;
-      const k = Math.max(0, f.life / f.ml);
-      if (f.kind === 'ring') {
-        const r = f.r * (1 - k * 0.7);
-        u.lineStyle(2, f.color, k).strokeEllipse(f.x, f.y, r * 2, r * 1.6);
-        u.fillStyle(f.color, k * 0.15).fillEllipse(f.x, f.y, r * 2, r * 1.6);
-      } else if (f.kind === 'beam') {
-        const [x2, y2] = f.pts![0];
-        o.lineStyle(f.r * 2 * (0.4 + 0.6 * k), f.color, 0.8 * k).lineBetween(f.x, f.y, x2, y2);
-        o.lineStyle(Math.max(1, f.r * 0.35 * k), 0xfff4e0, 0.8 * k).lineBetween(f.x, f.y, x2, y2);
-      } else if (f.kind === 'vortex') {
-        // 三条旋臂往里卷
-        const rot = (1 - k) * 9 * (f.ml > 1 ? 2 : 1);
-        u.fillStyle(f.color, 0.18 * k).fillEllipse(f.x, f.y, f.r * 2, f.r * 1.6);
-        for (let i = 0; i < 3; i++) {
-          o.lineStyle(2, f.color, 0.75 * Math.min(1, k * 2));
-          o.beginPath();
-          for (let j = 0; j <= 10; j++) {
-            const rr = f.r * (1 - j / 11), a = rot + (i * TAU) / 3 + j * 0.45;
-            const px = f.x + Math.cos(a) * rr, py = f.y + Math.sin(a) * rr * 0.8;
-            if (j) o.lineTo(px, py); else o.moveTo(px, py);
-          }
-          o.strokePath();
-        }
-        o.fillStyle(0x1a0a2a, 0.5 * k).fillCircle(f.x, f.y, 4 + 3 * k);
-      } else if (f.kind === 'ink') {
-        // 泼墨：一团墨迹溅开，四周甩出墨点
-        const r = f.r * (1 - k * k * 0.5);
-        o.fillStyle(f.color, 0.75 * k).fillEllipse(f.x, f.y, r * 2, r * 1.6);
-        o.fillStyle(0x3a3a52, 0.5 * k).fillEllipse(f.x - r * 0.2, f.y - r * 0.15, r, r * 0.8);
-        if (!isLite()) for (let i = 0; i < 7; i++) {
-          const a = i * 0.9 + f.x * 0.01, d = r * (1.05 + 0.25 * Math.sin(i * 3.1));
-          o.fillCircle(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.8, 1.5 + (i % 3));
-        }
-      } else if (f.kind === 'pillar') {
-        // 光柱冲天（简约模式只留脚下一圈光）
-        const wv = f.r * (0.4 + 0.6 * k), hgt = 220 * (1.2 - k * 0.2);
-        if (isLite()) { o.fillStyle(f.color, 0.4 * k).fillEllipse(f.x, f.y, wv * 4, wv * 1.6); continue; }
-        o.fillStyle(f.color, 0.35 * k).fillRect(f.x - wv, f.y - hgt, wv * 2, hgt);
-        o.fillStyle(0xffffff, 0.6 * k).fillRect(f.x - wv * 0.3, f.y - hgt, wv * 0.6, hgt);
-        o.fillStyle(f.color, 0.4 * k).fillEllipse(f.x, f.y, wv * 4, wv * 1.6);
-      } else if (f.kind === 'flashRing') {
-        const r = f.r * (1 - k);
-        o.lineStyle(3, f.color, k).strokeCircle(f.x, f.y, r);
-      } else if (f.kind === 'boom') {
-        const r = f.r * (1 - k * k * 0.6);
-        o.fillStyle(f.color, k * 0.45).fillCircle(f.x, f.y, r);
-        o.fillStyle(0xfff0a0, k * 0.8).fillCircle(f.x, f.y, r * 0.45 * k);
-        o.lineStyle(1, 0xffd080, k).strokeCircle(f.x, f.y, r);
-      } else if (f.kind === 'bolt' || f.kind === 'strike') {
-        const pts = f.pts!;
-        for (const [w, c, a] of [[3, f.color, 0.45 * k], [1, 0xffffff, k]] as [number, number, number][]) {
-          o.lineStyle(w, c, a);
-          o.beginPath();
-          pts.forEach(([x, y], i) => {
-            const j = i && i < pts.length - 1 ? (R() - 0.5) * 4 : 0;
-            if (i) o.lineTo(x + j, y + j); else o.moveTo(x, y);
-          });
-          o.strokePath();
-        }
-        if (f.kind === 'strike') u.lineStyle(1, f.color, k).strokeEllipse(f.x, f.y, f.r * 2, f.r * 1.4);
-      }
-    }
+    for (const f of this.fx) { f.life -= dt; drawFx(this.vfx, this.light, f); }
     this.fx = this.fx.filter((f) => f.life > 0);
 
     for (const pt of this.parts) {
@@ -4545,7 +4396,7 @@ export class GameScene extends Phaser.Scene {
       pt.y += pt.vy * dt;
       pt.vx *= 0.92;
       pt.vy *= 0.92;
-      pt.img.setPosition(Math.round(pt.x), Math.round(pt.y)).setAlpha(Math.min(1, (pt.life / pt.ml) * 2));
+      pt.img.setPosition(snap(pt.x), snap(pt.y)).setAlpha(Math.min(1, (pt.life / pt.ml) * 2));
       if (pt.life <= 0) this.pool.put(pt.img);
     }
     this.parts = this.parts.filter((pt) => pt.life > 0);
@@ -4553,7 +4404,7 @@ export class GameScene extends Phaser.Scene {
     for (const n of this.nums) {
       n.life -= dt;
       n.y -= dt * 22;
-      n.t.setPosition(Math.round(n.x), Math.round(n.y)).setAlpha(Math.min(1, n.life * 4));
+      n.t.setPosition(snap(n.x), snap(n.y)).setAlpha(Math.min(1, n.life * 4));
       if (n.life <= 0) { n.t.setVisible(false); this.numPool.push(n.t); }
     }
     this.nums = this.nums.filter((n) => n.life > 0);
@@ -4570,7 +4421,7 @@ export class GameScene extends Phaser.Scene {
           .setOrigin(0.5, 1).setResolution(6).setDepth(1e6 - 1);
       }
       const inside = v.contains(mx, my);
-      this.mateTag.setVisible(inside).setPosition(Math.round(mx), Math.round(my - 11));
+      this.mateTag.setVisible(inside).setPosition(snap(mx), snap(my - 11));
       if (!inside) {
         const cx = v.centerX, cy = v.centerY, dx = mx - cx, dy = my - cy;
         const k = Math.min((v.width / 2 - 10) / Math.abs(dx || 1e-6), (v.height / 2 - 10) / Math.abs(dy || 1e-6));
@@ -4587,8 +4438,8 @@ export class GameScene extends Phaser.Scene {
     if (this.nightT > 0 && this.state !== 'over') {
       const k = Math.min(1, this.nightT / 0.6, (this.nightMax - this.nightT) / 0.6);
       const v = this.cameras.main.worldView, R0 = 66, far = Math.hypot(v.width, v.height);
-      this.darkRing(o, p.x, p.y, R0 + 12, far, 0x140a24, 0.8 * k);
-      this.darkRing(o, p.x, p.y, R0, R0 + 12, 0x140a24, 0.45 * k);
+      this.darkRing(o, p.x, p.y, R0 + 16, far, 0x140a24, 0.8 * k);
+      for (let i = 0; i < 4; i++) this.darkRing(o, p.x, p.y, R0 + i * 4, R0 + i * 4 + 4, 0x140a24, 0.16 * (i + 1) * k);
       o.lineStyle(1, 0xffb060, 0.35 * k).strokeCircle(p.x, p.y, R0 - 1);
     }
     // Boss 标记画在入夜暗角之上，天黑也找得到它
@@ -4597,17 +4448,19 @@ export class GameScene extends Phaser.Scene {
     const heat = this.role === 'guest' ? this.gHead?.hud[13] ?? 0 : p.heat;
     if (this.state === 'play' && heat >= 30 && !fxLevel()) {
       const v = this.cameras.main.worldView, k = Math.min(1, (heat - 30) / 25), pulse = 0.5 + 0.5 * Math.sin(this.time.now / 120);
-      o.lineStyle(5, 0xffd24a, (0.18 + 0.22 * pulse) * k + 0.1).strokeRect(v.x + 2.5, v.y + 2.5, v.width - 5, v.height - 5);
-      o.lineStyle(1, 0xfff6c4, 0.5 * k).strokeRect(v.x + 6, v.y + 6, v.width - 12, v.height - 12);
-      for (const [cx, cy, sx, sy] of [[v.x + 6, v.y + 6, 1, 1], [v.right - 6, v.y + 6, -1, 1], [v.x + 6, v.bottom - 6, 1, -1], [v.right - 6, v.bottom - 6, -1, -1]])
-        o.lineStyle(2, 0xffe14a, 0.7 * k).lineBetween(cx, cy, cx + sx * 14, cy + sy * 14);
+      this.vfx.put('fx-vignette', v.centerX, v.centerY, v.width + 32, v.height + 32, 0xffc030, (0.3 + 0.25 * pulse) * k + 0.1, { add: true });
     }
-    // low health vignette
+    // low health: the edges pulse red
     if (this.state === 'play' && p.hp < p.mhp * 0.3 && !p.down) {
       const v = this.cameras.main.worldView;
-      o.lineStyle(6, 0xff2030, 0.25 + 0.15 * Math.sin(this.t * 8)).strokeRect(v.x + 3, v.y + 3, v.width - 6, v.height - 6);
+      this.vfx.put('fx-vignette', v.centerX, v.centerY, v.width + 32, v.height + 32, 0xff1828, 0.5 + 0.22 * Math.sin(this.t * 8));
     }
+    this.vfx.end();
+    this.light.render(this.cameras.main.worldView, !isLite());
   }
+
+  /** a co-op guest's sprites: they come from snapshots, not from its own pool list */
+  private *entImgs(): Generator<Img> { for (const e of this.ents.values()) yield e.img; }
 
   /** 圆环：r0 到 r1 之间填满。粗描边在 WebGL 下接缝会漏线，所以用三角形拼 */
   private darkRing(g: Phaser.GameObjects.Graphics, x: number, y: number, r0: number, r1: number, color: number, alpha: number, ky = 1): void {

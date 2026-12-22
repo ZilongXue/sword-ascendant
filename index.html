@@ -12,6 +12,7 @@
 <body>
   <div id="game"></div>
 
+  <div id="lowhp"></div>
   <div id="hud" hidden>
     <div id="xp"><div id="xpf"></div></div>
     <div id="top">
@@ -20,8 +21,9 @@
           <div id="realm" data-en="Qi Refining 1">练气 1 层</div>
           <div id="hpbar"><div id="hpf"></div><span id="hpt"></span></div>
         </div>
+        <div id="evt" hidden><span id="evtt"></span><i><i id="evtf"></i></i></div>
       </div>
-      <div id="time">00:00</div>
+      <div class="mid"><div id="time">00:00</div><div id="sky"><i id="skyi" class="sun"></i><span id="skyt"></span></div></div>
       <div class="col right">
         <div id="kills" data-en="Slain 0">斩妖 0</div>
         <div class="btns">
@@ -103,10 +105,16 @@
   </div>
 
   <div class="ov" id="ov-over">
-    <div class="box">
-      <h2 id="over-title" data-en="Fallen">身死道消</h2>
+    <div class="box over" id="over-box">
+      <div class="ohead"><div id="over-map" class="omap"></div><span id="over-seal" class="seal"></span></div>
+      <div class="omain">
+        <h2 id="over-title" data-en="Fallen">身死道消</h2>
+        <div id="over-sub" class="osub"></div>
+        <div id="over-tiles" class="otiles"></div>
+        <div id="over-reward" class="oreward"></div>
+      </div>
       <div id="over-stats" class="stats"></div>
-      <p id="over-map" class="best"></p>
+      <p id="over-note" class="best"></p>
       <div class="row"><button id="btn-sect2" data-en="Sect">宗门</button><button id="btn-home" data-en="Home · Choose Map">回到首页 · 选地图</button><button id="btn-again" class="big" data-en="Go Again">再入轮回</button></div>
     </div>
   </div>

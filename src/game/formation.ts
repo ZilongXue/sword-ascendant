@@ -2,11 +2,13 @@
 // 圈的大小决定阵型：小圈杀阵（剑雨）、中圈困阵（减速）、大圈聚灵阵（灵气翻倍）；同一阵型里面积越小威力越高。
 // 双人时，一人走到队友的旗旁、队友也站到自己的旗旁，两条旗链合成一个合围大阵。
 // 只依赖 FormHost 这几个回调，GameScene 里只有少量挂钩。
+import type { LightMap } from './light';
+import { UNDER, type Vfx } from './vfx';
 import type Phaser from 'phaser';
 import { L } from '../i18n';
+import { snap } from './view';
 
 type Img = Phaser.GameObjects.Image;
-type G = Phaser.GameObjects.Graphics;
 
 export const FLAG_SKILL = 'formationFlag';
 export const FLAG_SPACING = 46; // 走多远插一面旗
@@ -117,7 +119,7 @@ export class Formations<E extends { x: number; y: number; dead: boolean; boss: b
       this.flags.splice(this.flags.indexOf(old), 1);
     }
     // 旗杆在图的左侧、杆底在下方，挪一下让杆底落在插旗点
-    const img = this.host.img('flag0').setPosition(Math.round(h.x) + 3, Math.round(h.y) - 5).setDepth(Math.round(h.y) - 1);
+    const img = this.host.img('flag0').setPosition(snap(h.x) + 3, Math.round(h.y) - 5).setDepth(Math.round(h.y) - 1);
     if (h.idx === 1) img.setTint(0xc8e0ff);
     this.flags.push({ img, x: h.x, y: h.y, life: FLAG_LIFE, owner: h.idx });
     if (!this.told && mine.length >= 2) { this.told = true; this.host.say(L('绕一圈回到旧阵旗旁，即可成阵', 'Loop back to an old flag to form an array'), '#6fe0c0', h.idx); }
@@ -181,7 +183,7 @@ export class Formations<E extends { x: number; y: number; dead: boolean; boss: b
       for (let tries = 0; tries < 8; tries++) {
         const x = f.x0 + Math.random() * (f.x1 - f.x0), y = f.y0 + Math.random() * (f.y1 - f.y0);
         if (!inPoly(f.pts, x, y)) continue;
-        const img = this.host.img('sword0').setRotation(Math.PI).setPosition(Math.round(x), Math.round(y - 40)).setDepth(Math.round(y) + 20);
+        const img = this.host.img('sword0').setRotation(Math.PI).setPosition(snap(x), snap(y - 40)).setDepth(Math.round(y) + 20);
         this.drops.push({ img, x, y, t: 0.18, form: f });
         break;
       }
@@ -192,7 +194,7 @@ export class Formations<E extends { x: number; y: number; dead: boolean; boss: b
     const heroes = this.host.heroes();
     for (const d of this.drops) {
       d.t -= dt;
-      d.img.setY(Math.round(d.y - Math.max(0, d.t) * 220));
+      d.img.setY(snap(d.y - Math.max(0, d.t) * 220));
       if (d.t > 0) continue;
       const f = d.form;
       const area = heroes.find((h) => h.idx === f.owner)?.area ?? 1;
@@ -241,25 +243,28 @@ export class Formations<E extends { x: number; y: number; dead: boolean; boss: b
 }
 
 /** 画旗链和阵面；房主和队友都用这一份 */
-export function drawFormations(u: G, data: { fc: number[][]; fm: number[][] }, now: number): void {
-  for (const c of data.fc) {
-    if (c.length < 4) continue;
-    u.lineStyle(1, 0x6fe0c0, 0.45).beginPath();
-    u.moveTo(c[0], c[1] - 10);
-    for (let i = 2; i < c.length; i += 2) u.lineTo(c[i], c[i + 1] - 10);
-    u.strokePath();
-  }
+export function drawFormations(v: Vfx, lm: LightMap, data: { fc: number[][]; fm: number[][] }, now: number): void {
+  for (const c of data.fc)
+    for (let i = 2; i < c.length; i += 2) v.beam(c[i - 2], c[i - 1] - 10, c[i], c[i + 1] - 10, 5, 0x6fe0c0, 0.7, false);
   for (const f of data.fm) {
-    const [kind, left] = f;
-    const pts = f.slice(2);
+    const [kind, left] = f, n = (f.length - 2) / 2;
+    if (n < 1) continue;
     const col = kind === 3 ? KIND_COLOR[Math.floor(now * 2) % 3] : KIND_COLOR[kind];
-    const fade = Math.min(1, left / 15);
-    const pulse = 0.5 + 0.5 * Math.sin(now * 5);
-    const poly = [];
-    for (let i = 0; i < pts.length; i += 2) poly.push({ x: pts[i], y: pts[i + 1] });
-    u.fillStyle(col, (0.1 + 0.06 * pulse) * fade).fillPoints(poly, true);
-    u.lineStyle(2, col, (0.55 + 0.35 * pulse) * fade).strokePoints(poly, true);
-    // 旗杆顶之间的光线
-    u.lineStyle(1, 0xffffff, 0.5 * fade).strokePoints(poly.map((p) => ({ x: p.x, y: p.y - 10 })), true);
+    const fade = Math.min(1, left / 15), pulse = 0.5 + 0.5 * Math.sin(now * 5);
+    let cx = 0, cy = 0, near = 1e9;
+    for (let i = 2; i < f.length; i += 2) { cx += f[i] / n; cy += f[i + 1] / n; }
+    for (let i = 0; i < n; i++) {
+      const x1 = f[2 + i * 2], y1 = f[3 + i * 2], j = (i + 1) % n, x2 = f[2 + j * 2], y2 = f[3 + j * 2];
+      // the wall of the array on the ground, and the thread of light between the flag tips
+      v.beam(x1, y1, x2, y2, 12, col, (0.6 + 0.3 * pulse) * fade, false, UNDER);
+      v.beam(x1, y1, x2, y2, 3, 0xffffff, (0.5 + 0.3 * pulse) * fade, true, UNDER);
+      v.beam(x1, y1 - 10, x2, y2 - 10, 3.5, 0xffffff, 0.6 * fade, false);
+      const L = Math.hypot(x2 - x1, y2 - y1) || 1;
+      near = Math.min(near, Math.abs((x2 - x1) * (y1 - cy) - (x1 - cx) * (y2 - y1)) / L);
+      lm.add(x1, y1, 46, col, 0.7 * fade);
+    }
+    // the circle fits inside the array, so it never claims ground the array does not hold
+    if (near > 6) v.circle('fx-bagua', cx, cy, near * 0.95, col, (0.55 + 0.2 * pulse) * fade, now * 0.25);
+    lm.add(cx, cy, near * 1.8, col, 0.6 * fade);
   }
 }

@@ -2,6 +2,8 @@
 // 代价：站着不动会被妖物围住；身边妖物多时心神不宁、进度变慢；挨打会打断入定并散去一部分进度。
 // 纯逻辑 + 绘制辅助，GameScene 只在几个地方挂钩，联机时由房主模拟、把进度随快照发给队友。
 
+import type { LightMap } from './light';
+import { UNDER, type Vfx } from './vfx';
 import type Phaser from 'phaser';
 
 const TAU = Math.PI * 2;
@@ -92,7 +94,7 @@ export const medRow = (m: MedState): number[] => [+medFrac(m).toFixed(3), sittin
  * u：脚下图层；o：上层；now：秒；puff：生成一颗上升的灵气粒子（调用方决定是否本地生成）。
  */
 export function drawMed(
-  u: Phaser.GameObjects.Graphics, o: Phaser.GameObjects.Graphics,
+  v: Vfx, lm: LightMap, o: Phaser.GameObjects.Graphics,
   x: number, y: number, frac: number, state: number, rate: number, now: number,
   puff: (x: number, y: number, color: number, vx: number, vy: number, life: number) => void,
 ): void {
@@ -101,13 +103,9 @@ export function drawMed(
     const k = (rate - 1) / (MED.maxRate - 1);
     const pulse = 0.5 + 0.5 * Math.sin(now * (3 + 4 * k));
     const r = 14 + 4 * k;
-    u.fillStyle(col, 0.08 + 0.08 * pulse).fillEllipse(x, y + 7, r * 2, r * 1.1);
-    u.lineStyle(1, col, 0.35 + 0.3 * pulse).strokeEllipse(x, y + 7, r * 2, r * 1.1);
-    // 八瓣莲印，随速度转快
-    for (let i = 0; i < 8; i++) {
-      const a = now * (0.6 + 1.6 * k) + (i * TAU) / 8;
-      u.fillStyle(col, 0.7).fillRect(Math.round(x + Math.cos(a) * r * 0.9), Math.round(y + 7 + Math.sin(a) * r * 0.5), 1, 1);
-    }
+    v.circle('fx-lotus', x, y + 7, r * 1.25, col, 0.6 + 0.3 * pulse, now * (0.6 + 1.6 * k));
+    v.put('fx-ring', x, y + 7, r * (2.6 + 0.5 * pulse), r * (2.1 + 0.4 * pulse), col, 0.4 + 0.3 * pulse, { depth: UNDER });
+    lm.add(x, y, 50 + 30 * k, col, 0.4 + 0.3 * k);
     if (Math.random() < 0.15 + 0.35 * k) puff(x + (Math.random() - 0.5) * 16, y + 4, Math.random() < 0.3 ? 0xffffff : col, (Math.random() - 0.5) * 6, -18 - 20 * k, 0.6 + Math.random() * 0.4);
   }
   if (frac > 0.005) {

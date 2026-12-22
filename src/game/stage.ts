@@ -1,7 +1,11 @@
 import Phaser from 'phaser';
 import type { MapDef } from './data';
 import { L } from '../i18n';
+import { snap } from './view';
+import type { LightMap } from './light';
+import { mixColor as mix } from './color';
 import { Ground, TERRAIN, Terrain } from './terrain';
+import { hud } from '../ui/hud';
 
 // The living stage: every run rolls a "局况" (season / sky) for its map, scatters seeded landmarks,
 // groups props into groves and clearings, and runs a day–night cycle with drifting weather,
@@ -83,28 +87,24 @@ const LANDMARKS: Record<string, LmDef> = {
 
 const GLOW_PROPS: Record<string, [number, number, number, boolean]> = {
   // dy from the prop's feet, colour, scale, always lit
-  lantern: [-9, 0xffd070, 0.7, false],
-  redlantern: [-9, 0xff6a50, 0.7, false],
-  lava: [-9, 0xff7030, 1.6, true],
-  spire: [-5, 0xff6a2a, 0.5, true],
-  crystal: [-7, 0xff7040, 0.8, true],
-  pavilion: [-14, 0xffd070, 1.2, false],
-  hut: [-6, 0xffb060, 0.6, false],
+  lantern: [-15, 0xffd070, 0.7, false],
+  redlantern: [-16, 0xff6a50, 0.7, false],
+  lava: [-12, 0xff7030, 1.6, true],
+  spire: [-10, 0xff6a2a, 0.5, true],
+  crystal: [-12, 0xff7040, 0.8, true],
+  pavilion: [-18, 0xffd070, 1.2, false],
+  hut: [-9, 0xffb060, 0.6, false],
 };
 const TREES = new Set(['pine', 'peach', 'bamboo', 'bigbamboo', 'deadtree', 'spire', 'basalt']);
 const FIXED = new Set(['lava']); // hazards keep their density so runs stay fair
 
 const ADD = Phaser.BlendModes.ADD;
-const D_FX = 7e5, D_FLY = 7.5e5, D_TINT = 8e5, D_GLOW = 8.5e5, D_FLASH = 9e5;
+const D_FX = 7e5, D_FLY = 7.5e5, D_GLOW = 8.5e5, D_FLASH = 9e5;
 const SC = 640; // landmark super-cell, in world units
 const R = Math.random;
 const TAU = Math.PI * 2;
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
-const mix = (c1: number, c2: number, k: number) => {
-  const r = lerp((c1 >> 16) & 255, (c2 >> 16) & 255, k), g = lerp((c1 >> 8) & 255, (c2 >> 8) & 255, k), b = lerp(c1 & 255, c2 & 255, k);
-  return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
-};
 const pickOf = <T>(a: T[]) => a[Math.floor(R() * a.length)];
 
 interface Part {
@@ -135,7 +135,10 @@ export class Stage {
   /** parallax layers: dappled canopy shade and high fast clouds, offset against the camera */
   private dapples: { img: Img; bx: number; by: number }[] = [];
   private high: { img: Img; bx: number; by: number; v: number }[] = [];
-  private tint: Phaser.GameObjects.Rectangle;
+  /** a floating isle drifting far overhead, with its shadow on the ground */
+  private isle: { img: Img; sh: Img; sx: number; sy: number; vx: number; t: number } | null = null;
+  private isleT = 25;
+  private lastV = { x: 0, y: 0 };
   private flashR: Phaser.GameObjects.Rectangle;
   private flashA = 0;
   private flashC = 0xffffff;
@@ -157,9 +160,8 @@ export class Stage {
   light = 1;
   private terrain: Terrain;
 
-  constructor(private scene: Phaser.Scene) {
+  constructor(private scene: Phaser.Scene, private lm: LightMap) {
     this.terrain = new Terrain(scene);
-    this.tint = scene.add.rectangle(0, 0, 4, 4, 0xffffff).setOrigin(0).setDepth(D_TINT).setBlendMode(Phaser.BlendModes.MULTIPLY).setVisible(false);
     this.flashR = scene.add.rectangle(0, 0, 4, 4, 0xffffff).setOrigin(0).setDepth(D_FLASH).setAlpha(0).setVisible(false);
     for (let i = 0; i < 8; i++) this.fog.push(scene.add.image(0, 0, 'st-fog').setDepth(D_FX + 1).setScale(4, 3).setAlpha(0).setVisible(false));
     for (let i = 0; i < 3; i++) this.beams.push(scene.add.image(0, 0, 'st-beam').setOrigin(0.5, 0).setBlendMode(ADD).setDepth(D_GLOW).setRotation(-0.45).setAlpha(0).setVisible(false));
@@ -308,12 +310,15 @@ export class Stage {
     // tint: season, dusk warmth, night, storm gloom
     let col = this.v.tint;
     col = mix(col, 0xffc890, dusk * 0.35);
-    col = mix(col, this.v.nightCol, night * this.v.night);
-    col = mix(col, this.map.id === 'volcano' ? 0xc06060 : 0x8090b0, this.storm * 0.3);
+    col = mix(col, this.v.nightCol, night * Math.min(0.92, this.v.night * 1.65)); // dark, because every flame and spell lights its own surroundings
+    col = mix(col, this.map.id === 'volcano' ? 0xc06060 : 0x8090b0, this.storm * 0.42);
+    // the world's colour shifts as the realm rises: warmer, then golden, then spirit-violet
+    const grade = [0xffffff, 0xfff6ea, 0xfff0d0, 0xf0eaff, 0xeaf4ff, 0xfff0f6][Math.min(5, Math.floor(c.level / 10))] ?? 0xffffff;
+    col = (((((col >> 16) & 255) * ((grade >> 16) & 255)) / 255) << 16) | (((((col >> 8) & 255) * ((grade >> 8) & 255)) / 255) << 8) | (((col & 255) * (grade & 255)) / 255);
     col = mix(col, 0xffffff, clamp(this.bless) * 0.6);
     const pulse = this.map.id === 'volcano' && this.storm > 0.3 ? 0.08 * this.storm * (0.5 + 0.5 * Math.sin(t * 3)) : 0;
     if (pulse) col = mix(col, 0xff9070, pulse);
-    this.tint.setVisible(col !== 0xffffff).setPosition(v.x - 2, v.y - 2).setSize(v.width + 4, v.height + 4).setFillStyle(col);
+    this.lm.setAmbient(col);
 
     // lightning in storms; warm flash on breakthroughs
     if (this.storm > 0.6 && this.map.id !== 'volcano') {
@@ -329,6 +334,14 @@ export class Stage {
     this.bless = Math.max(0, this.bless - dt);
 
     this.weather(dt, v, lvl, night, major);
+    // the sky dial under the clock
+    const tod = ph < 0.04 || ph > 0.94 ? L('清晨', 'Dawn') : ph < 0.2 ? L('正午', 'Noon') : ph < 0.34 ? L('午后', 'Afternoon') : ph < 0.44 ? L('黄昏', 'Dusk') : ph < 0.8 ? L('夜', 'Night') : L('拂晓', 'Daybreak');
+    const W: Record<string, string> = {
+      petals: L('花雨', 'Petals'), leaves: L('落叶', 'Leaves'), snow: L('飞雪', 'Snow'), rain: L('细雨', 'Rain'), fog: L('薄雾', 'Mist'), ash: L('灰烬', 'Ash'), embers: L('余烬', 'Embers'),
+      wisps: this.map.id === 'village' ? L('萤光', 'Fireflies') : L('鬼火', 'Wisps'), meteors: L('流火', 'Meteors'), sunbeams: L('晴光', 'Sunbeams'), clear: night > 0.5 ? L('星夜', 'Starry') : L('晴', 'Clear'),
+    };
+    const wName = this.storm > 0.5 ? (this.map.id === 'volcano' ? L('火雨', 'Fire Rain') : L('雷暴', 'Thunderstorm')) : W[evK > 0.25 ? ev : this.v.base[0] ?? 'clear'] ?? L('晴', 'Clear');
+    hud.sky(`${tod} · ${wName}`, this.storm > 0.5 ? 'storm' : night > 0.5 ? 'moon' : dusk > 0.5 ? 'dusk' : 'sun');
     this.layers(dt, v, lvl('fog'), lvl('sunbeams'), t);
     this.parallax(dt, v);
     this.landmarks(dt, v, c.heroes, night);
@@ -505,7 +518,7 @@ export class Stage {
         this.counts.set(p.w, (this.counts.get(p.w) ?? 1) - 1);
         continue;
       }
-      p.img.setPosition(Math.round(p.x), Math.round(p.y - p.z)).setAlpha(alpha);
+      p.img.setPosition(snap(p.x), snap(p.y - p.z)).setAlpha(alpha);
     }
   }
 
@@ -523,7 +536,7 @@ export class Stage {
         f.setData('init', 1).setPosition(x, v.y + R() * v.height);
       }
       f.x += this.wind * (6 + i) * dt;
-      f.setAlpha(fog * (0.28 + (i % 3) * 0.06));
+      f.setAlpha(fog * (0.17 + (i % 3) * 0.05));
       f.setTint(this.map.id === 'volcano' ? 0x806868 : 0xffffff);
     });
     this.beams.forEach((b, i) => {
@@ -539,12 +552,46 @@ export class Stage {
       if (s.x < v.x - 200) { s.x = v.right + 200; s.y = v.y + R() * v.height; }
       if (s.y < v.y - 150) s.y = v.bottom + 100;
       if (s.y > v.bottom + 150) s.y = v.y - 100;
-      s.img.setPosition(Math.round(s.x), Math.round(s.y)).setAlpha((0.1 + this.storm * 0.1) * this.light);
+      s.img.setPosition(snap(s.x), snap(s.y)).setAlpha((0.1 + this.storm * 0.1) * this.light);
     }
   }
 
   /** layers that slide at a different rate from the ground, for depth */
   private parallax(dt: number, v: Phaser.Geom.Rectangle): void {
+    // a floating isle every minute or two: high up, so it slides 60% faster than the ground
+    const dvx = v.x - this.lastV.x, dvy = v.y - this.lastV.y;
+    this.lastV = { x: v.x, y: v.y };
+    this.isleT -= dt;
+    if (!this.isle && this.isleT <= 0 && this.storm < 0.3) {
+      const dir = R() < 0.5 ? 1 : -1;
+      const img = this.scene.add.image(0, 0, `st-isle-${this.map.id}`).setDepth(7.7e5).setScale(1.4).setFlipX(dir < 0).setAlpha(0);
+      const sh = this.scene.add.image(0, 0, 'st-fog').setDepth(4e5 + 1).setTint(0x102018).setScale(2.6, 2.2).setAlpha(0);
+      this.isle = { img, sh, sx: dir > 0 ? -160 : v.width + 160, sy: v.height * (R() < 0.5 ? 0.1 + R() * 0.1 : 0.8 + R() * 0.1), vx: dir * (10 + R() * 6), t: 0 };
+    }
+    const il = this.isle;
+    if (il) {
+      il.t += dt;
+      il.sx += il.vx * dt - (Math.abs(dvx) < 200 ? dvx * 0.6 : 0);
+      il.sy -= Math.abs(dvy) < 200 ? dvy * 0.6 : 0;
+      const x = v.x + il.sx, y = v.y + il.sy;
+      // turn see-through while it hangs over the hero, so it never hides the fight
+      const over = Math.abs(il.sx - v.width / 2) < 90 && Math.abs(il.sy + 20 - v.height / 2) < 80;
+      il.img.setData('a', lerp((il.img.getData('a') as number | undefined) ?? 0.92, over ? 0.3 : 0.92, clamp(dt * 4)));
+      const a = clamp(il.t / 3) * (il.img.getData('a') as number);
+      il.img.setPosition(snap(x), snap(y)).setAlpha(a);
+      il.sh.setPosition(snap(x + 50), snap(y + 110)).setAlpha(a * 0.16 * this.light);
+      if (R() < dt * 4 * this.q) {
+        // spray drifting off the bottom of its waterfall
+        const fx = x + (il.img.flipX ? -36 : 36), fy = y + 60;
+        this.add('fx', 'st-fog', 'smoke', fx, fy, 1, (R() - 0.5) * 6, 0, 3, this.map.id === 'volcano' ? 0x8a5040 : 0xffffff, 0.1);
+        this.parts[this.parts.length - 1].img.setDepth(7.7e5 - 1);
+      }
+      if (il.sx < -260 || il.sx > v.width + 260 || il.sy < -260 || il.sy > v.height + 260) {
+        il.img.destroy(); il.sh.destroy();
+        this.isle = null;
+        this.isleT = 60 + R() * 60;
+      }
+    }
     const wrap = (a: number, n: number) => ((a % n) + n) % n;
     const forest = this.map.id !== 'volcano';
     const W = 900, H = 520;
@@ -560,7 +607,7 @@ export class Stage {
       // high clouds: twice the ground's speed, plus their own drift
       c.bx += this.wind * c.v * dt;
       const sx = wrap(c.bx - v.x, W + 400) - 200, sy = wrap(c.by - v.y, H + 300) - 150;
-      c.img.setPosition(v.x + sx, v.y + sy).setTint(tint).setAlpha(0.22 * (0.4 + this.light * 0.6));
+      c.img.setVisible(true).setPosition(v.x + sx, v.y + sy).setTint(tint).setAlpha(0.1 * (0.4 + this.light * 0.6));
     }
   }
 
@@ -592,7 +639,7 @@ export class Stage {
       l.t += dt;
       l.spawn -= dt;
       if (l.beam) l.beam.setAlpha(0.22 + 0.1 * Math.sin(l.t * 2) + night * 0.2).setScale(1.1 + Math.sin(l.t * 1.3) * 0.15, 1.6);
-      if (l.glow) l.glow.setAlpha((d.lava ? 0.45 : 0.25) + night * 0.4 + 0.08 * Math.sin(l.t * 4));
+      if (l.glow) { l.glow.setAlpha((d.lava ? 0.45 : 0.25) + night * 0.3 + 0.08 * Math.sin(l.t * 4)); this.lm.add(l.glow.x, l.glow.y, 70 + d.glow![3] * 24, d.glow![2], 0.8); }
       const near = heroes.some((h) => (h.x - l.x) ** 2 + ((h.y - l.y) * 1.3) ** 2 < (d.r + 30) ** 2);
       if (l.spawn <= 0) {
         l.spawn = (near ? 0.12 : 0.3) / Math.max(0.35, this.q);
@@ -629,19 +676,29 @@ export class Stage {
       const [, , s, always] = g.def;
       g.ph += dt * 3;
       const a = always ? 0.35 + night * 0.35 + Math.sin(g.ph) * 0.08 : night * (0.7 + Math.sin(g.ph * 2.3) * 0.1);
-      g.img.setAlpha(a).setVisible(a > 0.02).setScale(s * 0.6 * (1 + Math.sin(g.ph) * 0.05));
+      g.img.setAlpha(a * 0.8).setVisible(a > 0.02).setScale(s * 0.6 * (1 + Math.sin(g.ph) * 0.05));
+      if (always || night > 0.05) this.lm.add(g.img.x, g.img.y, 34 + s * 34, g.def[1], always ? 0.7 : night * 0.9);
     }
     this.heroGlows.forEach((g, i) => {
       const h = heroes[i];
-      const a = h ? night * (this.v.id === 'winter' ? 0.14 : 0.3) : 0;
+      const a = h ? night * (this.v.id === 'winter' ? 0.06 : 0.12) : 0;
       g.setVisible(a > 0.02).setAlpha(a);
-      if (h) g.setPosition(h.x, h.y - 4).setScale(2.6 + Math.sin(t * 2) * 0.1);
+      if (h) { g.setPosition(h.x, h.y - 4).setScale(1.6 + Math.sin(t * 2) * 0.06); this.lm.add(h.x, h.y, 105, 0xffe6c0, 0.25 + 0.4 * night); }
     });
   }
 
   // ---------------------------------------------------------------- critters
   private life(dt: number, v: Phaser.Geom.Rectangle, heroes: { x: number; y: number }[], night: number): void {
     const bird = this.v.bird;
+    // spray and mist at the foot of waterfalls
+    const falls = this.terrain.falls();
+    for (let i = 0; i < falls.length; i += 2) {
+      const x = falls[i], y = falls[i + 1];
+      if (x < v.x - 20 || x > v.right + 20 || y < v.y - 20 || y > v.bottom + 20 || R() > dt * 5 * this.q) continue;
+      if (TERRAIN[this.v.ter].ice) { if (R() < 0.3) this.add('fx', 'px', 'rise', x, y, 2, 0, 0, 6, 0xffffff, 0.5); continue; }
+      this.add('fx', 'px', 'drop', x + (R() - 0.5) * 3, y, 1, (R() - 0.5) * 30, 0, 30 + R() * 30, 0xe8f8ff, 0.5);
+      if (R() < 0.35) this.add('fx', 'st-fog', 'smoke', x, y + 2, 1, (R() - 0.5) * 6, 0, 4 + R() * 4, 0xffffff, 0.12);
+    }
     // glints on running water, splashes where a hero wades
     if (!TERRAIN[this.v.ter].ice)
       for (let i = 0; i < 3; i++)
@@ -735,12 +792,12 @@ export class Stage {
       } else {
         c.x += c.vx * dt; c.y += c.vy * dt;
         c.img.setTexture(c.tex + (Math.floor(c.ph * (c.tex === 'st-crane' ? 3 : 8)) % 2));
-        c.sh!.setTexture(c.img.texture.key).setPosition(Math.round(c.x + 10), Math.round(c.y + 30));
+        c.sh!.setTexture(c.img.texture.key).setPosition(snap(c.x + 10), snap(c.y + 30));
         gone = c.t > 30;
       }
       gone ||= c.x < v.x - 300 || c.x > v.right + 300 || c.y < v.y - 300 || c.y > v.bottom + 300;
       if (gone) { c.img.destroy(); c.sh?.destroy(); cs.splice(i, 1); continue; }
-      c.img.setPosition(Math.round(c.x), Math.round(c.y - c.z));
+      c.img.setPosition(snap(c.x), snap(c.y - c.z));
     }
   }
 
@@ -755,11 +812,15 @@ export class Stage {
       for (const b of this.beams) b.setVisible(false);
       for (const s of this.shadows) s.img.setVisible(false);
       for (const g of this.heroGlows) g.setVisible(false);
+      for (const d of this.dapples) d.img.setVisible(false);
+      for (const c of this.high) c.img.setVisible(false);
+      if (this.isle) { this.isle.img.destroy(); this.isle.sh.destroy(); this.isle = null; }
       for (const c of this.critters) { c.img.destroy(); c.sh?.destroy(); }
       this.critters = [];
     }
     this.light = 1;
-    this.tint.setVisible(false);
+    hud.sky('', 'sun');
+    this.lm.setAmbient(0xffffff);
     this.flashA = 0;
     this.flashR.setVisible(false);
     for (const g of this.glows.values()) g.img.setVisible(false);

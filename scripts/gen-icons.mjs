@@ -39,7 +39,8 @@ function render(N) {
   const sword = SPRITES.sword[0];
   paint(ctx, sword, Math.round(22 * px), Math.round(5 * px), px);
   const { w, h } = size(HERO[0]);
-  paint(ctx, HERO[0], Math.round((N - w * px * 1.5) / 2 - 2 * px), Math.round((N - h * px * 1.5) / 2 + px), px * 1.5);
+  const hs = Math.round(px / 2) * 2; // whole pixels: a sprite cell is two pixels wide
+  paint(ctx, HERO[0], Math.round((N - w * hs) / 2 - 2 * px), Math.round((N - h * hs) / 2 + px), hs);
   return png(N, N, buf);
 }
 
