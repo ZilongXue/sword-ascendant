@@ -169,8 +169,10 @@ export class Terrain {
     let img = this.spare.pop();
     if (!img) {
       const key = `terrain-${this.n++}`;
-      this.scene.textures.createCanvas(key, PX, PX);
-      if (this.scene.game.renderer.type === Phaser.WEBGL) setDensity(this.scene.textures.get(key));
+      if (!this.scene.textures.exists(key)) { // still there after the scene restarts
+        this.scene.textures.createCanvas(key, PX, PX);
+        if (this.scene.game.renderer.type === Phaser.WEBGL) setDensity(this.scene.textures.get(key));
+      }
       img = this.scene.add.image(0, 0, key).setOrigin(0).setDepth(-9e5);
       if (this.scene.game.renderer.type !== Phaser.WEBGL) img.setScale(1 / DENSITY);
     }

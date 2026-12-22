@@ -4448,12 +4448,12 @@ export class GameScene extends Phaser.Scene {
     const heat = this.role === 'guest' ? this.gHead?.hud[13] ?? 0 : p.heat;
     if (this.state === 'play' && heat >= 30 && !fxLevel()) {
       const v = this.cameras.main.worldView, k = Math.min(1, (heat - 30) / 25), pulse = 0.5 + 0.5 * Math.sin(this.time.now / 120);
-      this.vfx.put('fx-vignette', v.centerX, v.centerY, v.width + 8, v.height + 8, 0xffc030, (0.3 + 0.25 * pulse) * k + 0.1, { add: true });
+      this.vfx.put('fx-vignette', v.centerX, v.centerY, v.width + 32, v.height + 32, 0xffc030, (0.3 + 0.25 * pulse) * k + 0.1, { add: true });
     }
     // low health: the edges pulse red
     if (this.state === 'play' && p.hp < p.mhp * 0.3 && !p.down) {
       const v = this.cameras.main.worldView;
-      this.vfx.put('fx-vignette', v.centerX, v.centerY, v.width + 8, v.height + 8, 0xff1828, 0.5 + 0.22 * Math.sin(this.t * 8));
+      this.vfx.put('fx-vignette', v.centerX, v.centerY, v.width + 32, v.height + 32, 0xff1828, 0.5 + 0.22 * Math.sin(this.t * 8));
     }
     this.vfx.end();
     this.light.render(this.cameras.main.worldView, !isLite());

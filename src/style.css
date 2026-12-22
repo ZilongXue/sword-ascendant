@@ -76,7 +76,7 @@ button.ib svg { width: 22px; height: 22px; }
 #btn-mute .off, #btn-mute.muted .on { display: none; }
 #btn-mute.muted .off { display: inline; fill: var(--red); }
 
-#boss { position: absolute; top: calc(64px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(440px, 64vw); text-align: center; }
+#boss { position: absolute; top: calc(82px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(440px, 64vw); text-align: center; }
 #bossn { display: inline-block; font: 900 13px/1.2 var(--serif); color: #fff; background: var(--red-d); border: 2px solid var(--line); clip-path: var(--cut2); padding: 3px 12px; margin-bottom: -2px; position: relative; z-index: 1; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bossbar { height: 14px; background: #3a1a1a; border: 2px solid var(--line); box-shadow: 0 2px 0 #0003; }
 #bossf { height: 100%; width: 100%; background: linear-gradient(#ff9a8a 0 2px, #e2493d 2px 65%, #9c2a24 65%); transition: width .12s; }
@@ -274,7 +274,7 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
   .mp { padding: 8px 10px 8px 46px; background: linear-gradient(90deg, var(--mc) 0 34px, var(--line) 34px 36px, var(--paper) 36px); }
   .mp::before { right: auto; width: 34px; height: 100%; background: repeating-linear-gradient(#ffffff30 0 6px, transparent 6px 14px) 22px 0 / 3px 100% no-repeat, linear-gradient(90deg, #ffffff40 0 3px, transparent 3px); }
   .box { padding: 20px 14px 20px; }
-  #hpbar { width: 120px; }
+  #hpbar { width: auto; min-width: 120px; }
 }
 @media (max-height: 460px) {
   .box { padding: 14px 14px 16px; }
@@ -443,6 +443,7 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
   .over .omain { grid-column: 1; grid-row: 2; align-self: center; }
   .over .stats { grid-column: 2; grid-row: 2; margin-top: 14px; max-height: calc(100vh - 170px); overflow-y: auto; align-self: start; clip-path: none; }
   .over .row { grid-column: 1 / -1; grid-row: 3; }
+  .over #over-note { grid-column: 1 / -1; }
   .otiles { grid-template-columns: repeat(2, 1fr); }
   .box.over h2 { font-size: 24px; margin-top: 8px; }
 }

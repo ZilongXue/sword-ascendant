@@ -76,7 +76,7 @@ export function drawLotus(v: Vfx, lm: LightMap, x: number, y: number, r: number,
 export function drawCharge(v: Vfx, x1: number, y1: number, x2: number, y2: number, now: number): void {
   const p = 0.5 + 0.5 * sin(now * 22);
   v.beam(x1, y1, x2, y2, 20, 0xff2030, 0.4 + 0.25 * p, false, UNDER);
-  v.beam(x1, y1, x2, y2, 4, 0xffb0a0, 0.5 + 0.4 * p, true, UNDER);
+  v.beam(x1, y1, x2, y2, 5, 0xff3838, 0.7 + 0.3 * p, false, UNDER);
   v.put('fx-zone', x2, y2, 26, 26 * KY, 0xff3040, 0.7 + 0.3 * p, { depth: UNDER });
 }
 

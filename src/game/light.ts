@@ -11,6 +11,9 @@ import { darkness, type RGB } from './color';
 const CELL = 5;
 const KEY = 'light-map';
 
+/** how far the shade reaches past the view, so a camera shake or a quick pan never bares an edge */
+const EDGE = 24;
+
 export class LightMap {
   /** x, y, radius, colour, strength of each light this frame */
   private lights: number[] = [];
@@ -41,17 +44,17 @@ export class LightMap {
     const full = rich && fxLevel() === 0;
     this.flat.setVisible(!full && rich && this.ambient !== 0xffffff);
     this.img?.setVisible(full);
-    if (this.flat.visible) this.flat.setPosition(v.x - 2, v.y - 2).setSize(v.width + 4, v.height + 4).setFillStyle(this.ambient);
+    if (this.flat.visible) this.flat.setPosition(v.x - EDGE, v.y - EDGE).setSize(v.width + EDGE * 2, v.height + EDGE * 2).setFillStyle(this.ambient);
     if (full) this.paint(v);
     this.lights.length = 0;
   }
 
   /** the map is only about 90 x 45 cells, so summing the lights here is cheaper than another render target */
   private paint(v: Phaser.Geom.Rectangle): void {
-    const w = Math.ceil(v.width / CELL) + 2, h = Math.ceil(v.height / CELL) + 2;
+    const w = Math.ceil((v.width + EDGE * 2) / CELL) + 1, h = Math.ceil((v.height + EDGE * 2) / CELL) + 1;
     if (!this.data || this.data.width !== w || this.data.height !== h) this.resize(w, h);
     // cells sit on a fixed world grid, so light does not shimmer while the camera moves
-    const gx = Math.floor(v.x / CELL), gy = Math.floor(v.y / CELL), S = this.sum, L = this.lights, d = this.data!.data;
+    const gx = Math.floor((v.x - EDGE) / CELL), gy = Math.floor((v.y - EDGE) / CELL), S = this.sum, L = this.lights, d = this.data!.data;
     const [ar, ag, ab] = split(this.ambient), rim = this.rim, k = 0.3 + this.dark * 0.35;
     for (let i = 0, j = 0; i < rim.length; i++, j += 3) {
       const q = rim[i] * k;
