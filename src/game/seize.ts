@@ -1,7 +1,7 @@
 // 夺取神通：斩杀 Boss 可夺其绝招（主动，自动施放），精英掉落的精魄可夺其词缀（被动）。
 // 内容表、图标和施放逻辑都在这里；GameScene 只通过 SeizeCtx 提供伤害、特效等原语。
 
-import { ICONS, SPRITES, type Sprite } from './art';
+import { ICONS, type Sprite } from './art';
 import { AFFIXES, type School } from './data';
 import { L } from '../i18n';
 
@@ -325,7 +325,3 @@ Object.assign(ICONS, {
 });
 const soulRows = ['...a....', '..aba...', '..abba..', '.abccba.', '.abccba.', '..abba..', '...aa...', '........'];
 for (const [id, a] of Object.entries(AFFIXES)) ICONS[soulIcon(id)] = { rows: soulRows, pal: { a: '#3a2a4a', b: a.color, c: '#ffffff' } };
-
-/** the dropped 精魄: white so the scene can tint it with the affix colour */
-const SOUL: Sprite = { rows: ['..a..', '.aba.', 'abcba', 'abcba', '.aaa.'], pal: { a: '#b8b8c8', b: '#e8e8f0', c: '#ffffff' } };
-SPRITES.soul = [SOUL];

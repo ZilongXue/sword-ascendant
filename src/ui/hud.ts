@@ -1,4 +1,4 @@
-import { ICONS, paint, size } from '../game/art';
+import { ICONS, paintIcon, size } from '../game/art';
 import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
 import { sceneryURL } from './scenery';
 import { L, SEP } from '../i18n';
@@ -16,9 +16,9 @@ export function iconURL(id: string): string {
   const s = ICONS[skillIcon(id)] ?? ICONS.insight;
   const { w, h } = size(s);
   const c = document.createElement('canvas');
-  c.width = w * 6;
-  c.height = h * 6;
-  paint(c.getContext('2d')!, s, 0, 0, 6);
+  c.width = w * 12;
+  c.height = h * 12;
+  paintIcon(c.getContext('2d')!, s, 12);
   u = c.toDataURL();
   iconCache.set(id, u);
   return u;

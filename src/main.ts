@@ -10,6 +10,7 @@ import { mountPanel, perf } from './game/perf';
 import { setupSettings } from './ui/settings';
 import { setupInstall } from './ui/install';
 import { setupTextureKeeper } from './game/texkeep';
+import { attachView, fitView, initView } from './game/view';
 import { EN, applyStatic, setLang } from './i18n';
 
 applyStatic();
@@ -32,12 +33,14 @@ muteBtn.onpointerdown = (e) => {
 // on the old github.io address this navigates away; the game below never gets to run there
 moveOrImport();
 
+const host = document.getElementById('game')!;
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: 'game',
   backgroundColor: '#9cd08a',
   pixelArt: true,
-  scale: { mode: Phaser.Scale.RESIZE, width: window.innerWidth, height: window.innerHeight },
+  scale: { mode: Phaser.Scale.NONE, ...initView(host) },
+  render: { powerPreference: 'high-performance' },
   fps: { target: 60 },
   scene: [BootScene, GameScene],
 });
@@ -48,25 +51,15 @@ mountPanel();
 setupSettings();
 setupInstall();
 
-// Phaser's RESIZE mode can miss a rotation: when the parent changes size while a refresh is
-// running, it records the new parent size but keeps the old game size, so a phone that opens
-// in landscape can stay stuck at the portrait size (half the screen) until it is rotated again.
-// Compare the canvas with its container after every viewport change, and refresh if they differ.
-const host = document.getElementById('game')!;
-const fitGame = () => {
-  const r = host.getBoundingClientRect();
-  const g = game.scale.gameSize;
-  if (r.width > 0 && r.height > 0 && (Math.round(r.width) !== Math.round(g.width) || Math.round(r.height) !== Math.round(g.height))) {
-    game.scale.getParentBounds();
-    game.scale.refresh();
-  }
-};
-const settle = () => { for (const ms of [50, 250, 600, 1200]) setTimeout(fitGame, ms); };
-addEventListener('resize', settle);
+// Phones report their size late after a rotation or when the address bar slides away, so look
+// again a few times after every viewport change, and once a second regardless.
+attachView(game);
+const settle = () => { for (const ms of [50, 250, 600, 1200]) setTimeout(fitView, ms); };
+addEventListener('resize', () => { fitView(); settle(); });
 addEventListener('orientationchange', settle);
 screen.orientation?.addEventListener('change', settle);
-window.visualViewport?.addEventListener('resize', settle);
+window.visualViewport?.addEventListener('resize', () => { fitView(); settle(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) settle(); });
-setInterval(fitGame, 1000);
+setInterval(fitView, 1000);
 
 if (import.meta.env.PROD) registerSW({ immediate: true });

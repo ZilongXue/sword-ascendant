@@ -64,7 +64,9 @@ export function restoreTextures(): void {
     const x = c && ctxOf(c);
     if (!c || !x || x.isContextLost?.() || c.width !== data.width || c.height !== data.height) continue;
     x.putImageData(data, 0, 0);
-    game.textures.get(key).source[0].update();
+    const src = game.textures.get(key).source[0], smooth = src.scaleMode === Phaser.ScaleModes.LINEAR;
+    src.update();
+    if (smooth) src.setFilter(Phaser.Textures.FilterMode.LINEAR); // an upload resets the filter
   }
   // objects that keep their own canvas copy: tile sprites (repeat fill) and text
   for (const s of game.scene.getScenes(false)) {

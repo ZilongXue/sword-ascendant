@@ -1,6 +1,6 @@
 // 因果业力：一条善恶轴。滥杀积业力，放生灵兽积功德；走到尽头分别入魔、证道，各有专属功法和神通。
 // 这里只放数据、数值和纯函数，战斗里的调用都在 GameScene 的「因果业力」一节。
-import { ICONS, SPRITES, type Sprite } from './art';
+import { ICONS, type Sprite } from './art';
 import { ENEMIES, SKILLS, type Stats } from './data';
 import { L } from '../i18n';
 
@@ -131,57 +131,6 @@ export const beastLabel = (name: string, prog: number) =>
   prog > 0 ? `${L('放生', 'Freeing')} ${'▮'.repeat(Math.ceil(prog * 5))}${'▯'.repeat(5 - Math.ceil(prog * 5))}` : L(`${name} · 靠近放生`, `${name} · stay close to free`);
 
 // ---------------------------------------------------------------- 像素图
-const DEER_PAL = { a: '#4a3020', b: '#c89860', c: '#f6e2b0', d: '#ffffff', e: '#1a1010', f: '#8ad8ff' };
-const deerTop = [
-  '.f.f........',
-  '.aba........',
-  '..aa........',
-  '.abba.......',
-  'aebba.......',
-  '.abbbaaaaaa.',
-  '..abbbbcbba.',
-  '..abcbbbcba.',
-  '...abbbbba..',
-];
-const DEER: Sprite[] = [
-  { rows: [...deerTop, '...a.a.a.a..', '...a.a.a.a..'], pal: DEER_PAL },
-  { rows: [...deerTop, '..a..a.a..a.', '..a..a.a..a.'], pal: DEER_PAL },
-];
-const KIT_PAL = { a: '#6a6070', b: '#ffffff', c: '#e8e4f0', e: '#1a1010', f: '#ffb0c8' };
-const kitTop = [
-  'a.a.......',
-  'abba......',
-  'aebba..aa.',
-  '.afba.abba',
-  '..abbbbcba',
-  '..abcbbba.',
-];
-const KIT: Sprite[] = [
-  { rows: [...kitTop, '...a.a.a..'], pal: KIT_PAL },
-  { rows: [...kitTop, '..a.a.a.a.'], pal: KIT_PAL },
-];
-const HUNTER_PAL = { a: '#0a0a14', b: '#2a2a3a', c: '#f2c9a0', d: '#222233', e: '#d8ecff', f: '#2a6ad0', g: '#8ad8ff' };
-const hunterTop = [
-  '....aa....g..',
-  '...abba...g..',
-  '..abbbba..g..',
-  '..abbbbba.g..',
-  '..accccca.g..',
-  '..acdccda.g..',
-  '..accccca.f..',
-  '...aaccaa.a..',
-  '..aeeeeeeaa..',
-  '.aeegffgeea..',
-  'aceeeffeeea..',
-  '.aeeeffeeea..',
-  '.aeeeeeeeea..',
-];
-const HUNTER: Sprite[] = [
-  { rows: [...hunterTop, '..ae....ea...', '..aa....aa...'], pal: HUNTER_PAL },
-  { rows: [...hunterTop, '...ae..ea....', '...aa..aa....'], pal: HUNTER_PAL },
-];
-Object.assign(SPRITES, { deer: DEER, kit: KIT, hunter: HUNTER });
-
 const ic = (rows: string[], a: string, b: string, c = '#ffffff'): Sprite => ({ rows, pal: { a, b, c } });
 Object.assign(ICONS, {
   bloodNova: ic(['..a..a..', '.a.bb.a.', 'a.bccb.a', '.bccccb.', '.bccccb.', 'a.bccb.a', '.a.bb.a.', '..a..a..'], '#8a1020', '#ff4050', '#ffd0d0'),

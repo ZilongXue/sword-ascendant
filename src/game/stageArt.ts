@@ -1,5 +1,9 @@
 import Phaser from 'phaser';
-import { SPRITES, paint, size, type Sprite } from './art';
+import { SPRITES, type Sprite } from './art';
+import { addBitmap, addRefined } from './hd';
+import { render } from './pix';
+import { BIGTREE } from './props';
+import { makeGrounds } from './ground';
 
 // Procedural textures for the living stage: weather bits, critters, glows, landmarks,
 // seasonal ground tiles and palette-swapped props. Built once at boot, no image files.
@@ -31,14 +35,13 @@ function ell(px: Px, cx: number, cy: number, rx: number, ry: number, pick: strin
 }
 
 function sprite(scene: Phaser.Scene, key: string, s: Sprite): void {
-  const { w, h } = size(s);
-  scene.textures.addCanvas(key, canvas(w, h, (_, ctx) => paint(ctx, s)));
+  addBitmap(scene, key, render(s));
 }
 
 function swap(scene: Phaser.Scene, key: string, base: string, pal: Record<string, string>): void {
   const frames = SPRITES[base];
   if (!frames) return;
-  frames.forEach((s, i) => sprite(scene, `${key}${i}`, { rows: s.rows, pal: { ...s.pal, ...pal } }));
+  frames.forEach((s, i) => sprite(scene, `${key}${i}`, { ...s, pal: { ...s.pal, ...pal } }));
 }
 
 export function makeStageTextures(scene: Phaser.Scene): void {
@@ -133,36 +136,28 @@ export function makeStageTextures(scene: Phaser.Scene): void {
   sprite(scene, 'st-fly0', { rows: ['aa.aa', 'aabaa', '.a.a.'], pal: { a: '#ffffff', b: '#303030' } });
   sprite(scene, 'st-fly1', { rows: ['.....', 'aabaa', '.....'], pal: { a: '#ffffff', b: '#303030' } });
 
-  // ---- seasonal ground for 青云山
-  ground(scene, 'tile-qingyun-summer', 2024, {
-    base: '#86c474', speck: ['#92cc80', '#78b868'], patch: ['#9ed48a', '#a6d892'], tuft: ['#4f9a48', '#5eaa54'],
-    pebble: ['#c8ccd2', '#9aa0aa'], dots: ['#ffffff', '#ffd24a', '#8ad8ff'], stem: '#3f8a40', dotN: 30, tuftN: 110,
-  });
-  ground(scene, 'tile-qingyun-autumn', 1031, {
-    base: '#c9bf76', speck: ['#d2c884', '#bdb36a'], patch: ['#d8d090', '#ddd59a'], tuft: ['#a89a4c', '#b8a858'],
-    pebble: ['#c8ccd2', '#9aa0aa'], dots: ['#e0602a', '#f0a040', '#c04028', '#f8c050'], stem: '#9a7a40', dotN: 70, tuftN: 60,
-  });
-  ground(scene, 'tile-qingyun-winter', 1225, {
-    base: '#e6edf4', speck: ['#f2f6fb', '#dbe4ee'], patch: ['#ffffff', '#f6faff'], tuft: ['#c4d2dc', '#d2dde6'],
-    pebble: ['#c0c8d4', '#a8b0c0'], dots: ['#d84050', '#ffffff'], stem: '#a8b8b0', dotN: 12, tuftN: 30,
-  });
+  makeGrounds(scene);
 
   // ---- seasonal props (palette swaps of the base scenery)
-  swap(scene, 'peach-summer', 'peach', { a: '#2f6a30', b: '#5aa050', c: '#8ad070' });
+  swap(scene, 'peach-summer', 'peach', { o: '#12301a', a: '#256032', b: '#4f9a48', c: '#a4dc78', d: '#e8ffb0' });
   swap(scene, 'flowers-summer', 'flowers', { b: '#8ad8ff', d: '#d8f4ff' });
-  swap(scene, 'peach-autumn', 'peach', { a: '#8a2a18', b: '#e0602a', c: '#f8b040' });
+  swap(scene, 'peach-autumn', 'peach', { o: '#3a120c', a: '#9a2c18', b: '#e2602a', c: '#ffc050', d: '#fff0a0' });
   swap(scene, 'flowers-autumn', 'flowers', { a: '#f0a040', b: '#e05030', c: '#ffd24a', d: '#ffc080', e: '#9a8040' });
-  swap(scene, 'bamboo-autumn', 'bamboo', { a: '#6a6a20', b: '#a8a040', c: '#d0c860', l: '#b8a848' });
-  swap(scene, 'rock-autumn', 'rock', { f: '#b0a050' });
-  swap(scene, 'pine-winter', 'pine', { c: '#dfe9f4', d: '#ffffff' });
-  swap(scene, 'peach-winter', 'peach', { a: '#7a2030', b: '#d84050', c: '#ffe8ec' });
+  swap(scene, 'bamboo-autumn', 'bamboo', { a: '#6a6a20', b: '#a8a040', c: '#ece08a', l: '#b09a3c', m: '#dcc85c' });
+  swap(scene, 'rock-autumn', 'rock', { f: '#a8903c', m: '#e4cc70' });
+  swap(scene, 'pine-winter', 'pine', { a: '#2a4a4a', b: '#6a94a0', c: '#cfdfec', d: '#ffffff' });
+  swap(scene, 'peach-winter', 'peach', { o: '#33101c', a: '#94233a', b: '#dc4a5c', c: '#ffeef2', d: '#ffffff' });
   swap(scene, 'flowers-winter', 'flowers', { a: '#ffffff', b: '#d84050', d: '#ffe0ec', e: '#6a8a70' });
-  swap(scene, 'bamboo-winter', 'bamboo', { c: '#e8f2f8' });
-  swap(scene, 'rock-winter', 'rock', { c: '#e8eef4', d: '#ffffff', f: '#ffffff' });
-  swap(scene, 'pond-winter', 'pond', { c: '#a8d4ec', d: '#ffffff', e: '#c8dce8', f: '#ffffff' });
-  swap(scene, 'pavilion-winter', 'pavilion', { a: '#c8d4e0', b: '#ffffff', c: '#ffffff' });
-  swap(scene, 'spire-obsidian', 'spire', { b: '#2a1a40', c: '#5a3a8a', d: '#c070ff' });
+  swap(scene, 'bamboo-winter', 'bamboo', { c: '#e8f2f8', m: '#e4f0f4' });
+  swap(scene, 'rock-winter', 'rock', { c: '#e0e8f0', d: '#ffffff', f: '#e8f0f8', m: '#ffffff' });
+  swap(scene, 'pond-winter', 'pond', { s: '#7aa8c8', c: '#a8d4ec', h: '#d0ecf8', d: '#ffffff', e: '#c8dce8', m: '#ffffff', f: '#ffffff' });
+  swap(scene, 'pavilion-winter', 'pavilion', { a: '#9ab0c8', b: '#e4edf6', c: '#ffffff' });
+  swap(scene, 'spire-obsidian', 'spire', { b: '#2a1a40', c: '#5a3a8a', d: '#c070ff', e: '#f4d8ff', z: 'rgba(180,90,255,0.2)' });
   swap(scene, 'basalt-obsidian', 'basalt', { b: '#2a1a3a', c: '#4a3068', d: '#7a50a8', f: '#c070ff' });
+
+  swap(scene, 'crystal-obsidian', 'crystal', { a: '#3a1470', b: '#9a4ae0', c: '#e0a8ff', d: '#ffffff', k: '#1c1230', z: 'rgba(190,110,255,0.25)' });
+  swap(scene, 'bigbamboo-autumn', 'bigbamboo', { k: '#5a5018', a: '#7a7028', b: '#b0a040', c: '#ece08a', l: '#a08a38', m: '#e4c858' });
+  swap(scene, 'fern-autumn', 'fern', { a: '#e8c458', b: '#b88e34', c: '#7a6020' });
 
   bambooSea(scene);
   landmarks(scene);
@@ -182,14 +177,16 @@ function mapThumbs(scene: Phaser.Scene): void {
     volcano: { ground: 'tile-volcano', put: [['lm-crater', 40, 40], ['spire0', 86, 30], ['spire0', 96, 38], ['lava0', 112, 44], ['basalt0', 70, 46], ['crystal0', 124, 30], ['bones0', 16, 44]], tint: '#ff6a2a' },
   };
   for (const [id, S] of Object.entries(scenes)) {
-    const c = canvas(W, H, (px, ctx) => {
+    const c = canvas(W * 3, H * 3, (px, ctx) => {
+      ctx.scale(3, 3);
+      ctx.imageSmoothingEnabled = false;
       const g = src(S.ground);
-      if (g) ctx.drawImage(g, 20, 30, W, H, 0, 0, W, H);
+      if (g) ctx.drawImage(g, 40, 60, W * 2, H * 2, 0, 0, W, H);
       if (S.water) for (let x = 0; x < W; x++) { const y = 22 + Math.round(Math.sin(x / 13) * 5); px('#ffffff55', x, y - 1, 1, 1); px(S.water, x, y, 1, 4); }
       for (const [k, x, y] of S.put) {
         const im = src(k);
         if (!im) continue;
-        const iw = (im as HTMLCanvasElement).width, ih = (im as HTMLCanvasElement).height, sc = ih > 40 ? 40 / ih : 1;
+        const iw = scene.textures.getFrame(k).width, ih = scene.textures.getFrame(k).height, sc = ih > 40 ? 40 / ih : 1;
         ctx.drawImage(im, Math.round(x - (iw * sc) / 2), Math.round(y - ih * sc), Math.round(iw * sc), Math.round(ih * sc));
       }
       if (S.tint) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ff6a2a18'; ctx.fillRect(0, 0, W, H); }
@@ -226,18 +223,18 @@ function isles(scene: Phaser.Scene): void {
     for (let i = 0; i < 5; i++) px(i % 2 ? '#2f7a7a' : '#1e4a4a', x - 11 + i, y - 12 - i, 22 - i * 2, 1);
     px('#f0c060', x - 1, y - 18, 2, 2);
   };
-  scene.textures.addCanvas('st-isle-qingyun', isle(
+  addRefined(scene, 'st-isle-qingyun', isle(
     { top: '#78b868', topL: '#a8d896', rim: '#4a7a40', rock: '#8a8478', rockD: '#5c574e', fall: '#8ad8ff', fallL: '#ffffff' },
     (px) => { pine(px, 30, 30); pine(px, 40, 24); pavilion(px, 62, 28); for (let i = 0; i < 9; i++) px(i % 2 ? '#f2a6c0' : '#ffffff', 22 + i * 7, 34 - (i % 3) * 3); },
   ));
-  scene.textures.addCanvas('st-isle-village', isle(
+  addRefined(scene, 'st-isle-village', isle(
     { top: '#5a9a50', topL: '#8ac070', rim: '#2f6a30', rock: '#7a8478', rockD: '#4e5650', fall: '#9ae0d8', fallL: '#ffffff' },
     (px) => {
       for (const x of [26, 32, 38, 44]) for (let y = 8; y < 32; y++) px((32 - y) % 6 === 0 ? '#2f6a30' : x % 12 ? '#5aa050' : '#8ad070', x, y);
       px('#c8bca4', 60, 14, 8, 16); px('#3a4048', 56, 12, 16, 2); px('#3a4048', 57, 20, 14, 2); px('#f0d070', 63, 6, 2, 6);
     },
   ));
-  scene.textures.addCanvas('st-isle-volcano', isle(
+  addRefined(scene, 'st-isle-volcano', isle(
     { top: '#4a3a34', topL: '#6a4a40', rim: '#1a0e0c', rock: '#3a2a28', rockD: '#1a0e0c', fall: '#ff6a2a', fallL: '#ffd060' },
     (px) => { ell(px, 50, 24, 12, 5, '#a02010'); ell(px, 50, 24, 9, 3.5, '#ff6a2a'); ell(px, 50, 23.5, 4, 1.5, '#ffd060'); for (let i = 0; i < 6; i++) px('#ff8a3a', 30 + i * 9, 30 - (i % 2) * 4, 2, 1); },
   ));
@@ -245,23 +242,7 @@ function isles(scene: Phaser.Scene): void {
 
 // ---------------------------------------------------------------- more detail
 function extras(scene: Phaser.Scene): void {
-  const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, c);
-  // glowing ore crystals for the volcano
-  const crystal = (P: { a: string; b: string; c: string; d: string }) => canvas(16, 18, (px) => {
-    const spikes: [number, number, number][] = [[4, 10, 2], [8, 16, 3], [12, 9, 2]];
-    for (const [x, h, w] of spikes)
-      for (let y = 0; y < h; y++) {
-        const ww = Math.max(1, Math.round(w * Math.min(1, (y + 1) / 3)));
-        const yy = 17 - h + y;
-        px(P.a, x - ww, yy, ww * 2 + 1, 1);
-        if (ww > 1) { px(P.b, x - ww + 1, yy, ww * 2 - 1, 1); px(P.c, x - ww + 1, yy, 1, 1); }
-        else px(P.b, x, yy, 1, 1);
-      }
-    px(P.d, 8, 3, 1, 3); px(P.d, 4, 9, 1, 2); px('#120a0a', 1, 17, 14, 1);
-  });
-  add('crystal0', crystal({ a: '#5a1010', b: '#e04a2a', c: '#ffb070', d: '#fff0c0' }));
-  add('crystal-obsidian0', crystal({ a: '#2a1040', b: '#9a4ae0', c: '#e0a8ff', d: '#ffffff' }));
-
+  const add = (key: string, c: HTMLCanvasElement) => addRefined(scene, key, c);
   // 药圃: fenced herb beds
   add('lm-herbs', canvas(72, 44, (px) => {
     const herbs = [['#d84050', '#ffd24a'], ['#8a6ae0', '#ffffff'], ['#f0a040', '#ffe080'], ['#40a0d8', '#e0f8ff']];
@@ -301,46 +282,8 @@ function extras(scene: Phaser.Scene): void {
 
 // ---------------------------------------------------------------- 竹海古寺 scenery
 function bambooSea(scene: Phaser.Scene): void {
-  const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, c);
-  ground(scene, 'tile-bamboo', 808, {
-    base: '#78a862', speck: ['#82b06c', '#6c9c58'], patch: ['#8ab874', '#5e9050'], tuft: ['#4a8040', '#5a9048'],
-    pebble: ['#a0a49a', '#80847a'], dots: ['#c8e8a0', '#ffffff', '#5a9048'], stem: '#3f7a40', dotN: 40, tuftN: 120,
-  });
-  ground(scene, 'tile-bamboo-autumn', 909, {
-    base: '#b4aa6a', speck: ['#bcb276', '#a89e5e'], patch: ['#c4ba80', '#a09658'], tuft: ['#8a8040', '#9a904a'],
-    pebble: ['#a0a49a', '#80847a'], dots: ['#f0c040', '#d8a030', '#e05030'], stem: '#7a7038', dotN: 60, tuftN: 80,
-  });
-
-  // a dense clump of tall bamboo
-  const clump = (P: { a: string; b: string; c: string; l: string; m: string }) => canvas(26, 56, (px) => {
-    const stalks: [number, number][] = [[4, 40], [8, 52], [12, 46], [16, 54], [20, 42]];
-    for (const [x, h] of stalks) {
-      for (let y = 56 - h; y < 56; y++) {
-        const node = (56 - y) % 7 === 0;
-        px(node ? P.a : P.b, x, y); px(node ? P.a : P.c, x + 1, y);
-      }
-      for (let y = 56 - h + 3; y < 44; y += 7) {
-        const d = (x + y) % 2 ? 1 : -1;
-        px(P.l, x + 1 + d * 2, y); px(P.l, x + 1 + d * 3, y - 1); px(P.m, x + 1 + d * 4, y - 1); px(P.l, x + 1 + d, y + 1);
-      }
-    }
-    for (const [x, y, r] of [[5, 16, 5], [12, 6, 6], [19, 10, 5], [9, 26, 4], [18, 24, 4]])
-      ell(px, x, y, r, r * 0.55, (dx, dy) => ((dx * 7 + dy * 5) % 0.5 > 0.25 ? null : dy < -0.2 ? P.m : P.l));
-  });
-  add('bigbamboo0', clump({ a: '#2f6a30', b: '#5aa050', c: '#8ad070', l: '#3f8a40', m: '#7cc070' }));
-  add('bigbamboo-autumn0', clump({ a: '#6a6a20', b: '#a8a040', c: '#d0c860', l: '#a89040', m: '#e0c860' }));
-
-  sprite(scene, 'fern0', { rows: ['..a...a.....', '.aba.aba.a..', 'ab.babab.aba', '.a.bbbbbab..', '..bcbcbcb...', '...ccccc....'], pal: { a: '#5aa050', b: '#3f8a40', c: '#2f6a30' } });
-  sprite(scene, 'fern-autumn0', { rows: ['..a...a.....', '.aba.aba.a..', 'ab.babab.aba', '.a.bbbbbab..', '..bcbcbcb...', '...ccccc....'], pal: { a: '#d8b048', b: '#b08a30', c: '#7a6020' } });
-  swap(scene, 'mossrock', 'rock', { b: '#6a7a6a', c: '#8a9a88', d: '#a8b8a0', f: '#4a8a40' });
-  sprite(scene, 'stupa0', {
-    rows: ['.....g.....', '....aga....', '.....a.....', '...abbba...', '....aca....', '..abbbbba..', '...accca...', '.abbbbbbba.', '..acccccca.', '..acdddca..', '..acdddca..', '..acccccca.', '.abbbbbbba.', 'aaaaaaaaaaa', 'aeeeeeeeeea'],
-    pal: { a: '#3a4038', b: '#8a9488', c: '#a8b0a4', d: '#5a6058', e: '#4a8a40', g: '#c8a040' },
-  });
-  sprite(scene, 'stele0', {
-    rows: ['..aaaaaa..', '.abbbbbba.', '.abccccba.', '.abcddcba.', '.abccccba.', '.abcddcba.', '.abccccba.', '.abcddcba.', '.abccccbae', '.abccccbee', 'aaaaaaaaaa', 'affaaffaaa'],
-    pal: { a: '#3a4038', b: '#7a8478', c: '#a0a89c', d: '#5a6258', e: '#5aa050', f: '#4a8a40' },
-  });
+  const add = (key: string, c: HTMLCanvasElement) => addRefined(scene, key, c);
+  swap(scene, 'mossrock', 'rock', { a: '#465448', b: '#6a7a6a', c: '#94a690', d: '#bccab2', f: '#4a8a40', m: '#8ac868' });
 
   // 古寺: a weathered hall on a stone terrace
   add('lm-temple', canvas(96, 66, (px) => {
@@ -382,41 +325,9 @@ function bambooSea(scene: Phaser.Scene): void {
   }));
 }
 
-interface GroundPal { base: string; speck: string[]; patch: string[]; tuft: string[]; pebble: string[]; dots: string[]; stem: string; dotN: number; tuftN: number }
-function ground(scene: Phaser.Scene, key: string, seed0: number, P: GroundPal): void {
-  const S = 192;
-  let seed = seed0;
-  const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
-  scene.textures.addCanvas(key, canvas(S, S, (px) => {
-    px(P.base, 0, 0, S, S);
-    for (let i = 0; i < 1400; i++) px(r() < 0.5 ? P.speck[0] : P.speck[1], r() * S, r() * S);
-    for (let i = 0; i < 9; i++) {
-      const X = r() * S, Y = r() * S, w = 14 + r() * 26;
-      px(P.patch[0], X, Y, w, 3);
-      px(P.patch[1], X + 3, Y - 1, w - 6, 1);
-    }
-    for (let i = 0; i < P.tuftN; i++) {
-      const X = r() * S, Y = r() * S;
-      px(P.tuft[0], X, Y, 1, 2);
-      px(P.tuft[1], X + 1, Y - 1, 1, 3);
-      px(P.tuft[0], X + 2, Y, 1, 2);
-    }
-    for (let i = 0; i < 10; i++) {
-      const X = r() * S, Y = r() * S;
-      px(P.pebble[0], X, Y, 2, 1);
-      px(P.pebble[1], X, Y + 1, 2, 1);
-    }
-    for (let i = 0; i < P.dotN; i++) {
-      const X = r() * S, Y = r() * S;
-      px(P.dots[(r() * P.dots.length) | 0], X, Y);
-      if (r() < 0.5) px(P.stem, X, Y + 1);
-    }
-  }));
-}
-
 // ---------------------------------------------------------------- landmarks
 function landmarks(scene: Phaser.Scene): void {
-  const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, c);
+  const add = (key: string, c: HTMLCanvasElement) => addRefined(scene, key, c);
 
   // 剑冢: a stone mound bristling with old swords
   add('lm-swordtomb', canvas(64, 54, (px) => {
@@ -458,34 +369,13 @@ function landmarks(scene: Phaser.Scene): void {
   }));
 
   // 千年古树, one canopy per season
-  const trees: Record<string, { o: string; m: string; l: string; d: string }> = {
-    spring: { o: '#a04a6a', m: '#f2a6c0', l: '#ffe0ec', d: '#ffffff' },
-    summer: { o: '#1e4a2e', m: '#3f8a4a', l: '#7cc070', d: '#ffd24a' },
-    autumn: { o: '#7a2a10', m: '#e0602a', l: '#f8b040', d: '#ffe080' },
-    winter: { o: '#7a8aa0', m: '#dce6f0', l: '#ffffff', d: '#d84050' },
+  const trees: Record<string, Record<string, string>> = {
+    spring: {},
+    summer: { o: '#0e2616', a: '#1f5630', b: '#3f8a48', c: '#98d872', d: '#ffe070' },
+    autumn: { o: '#34100a', a: '#8a2a14', b: '#dc5a28', c: '#ffbe4c', d: '#fff2a0' },
+    winter: { o: '#2a3448', a: '#8496b4', b: '#d4e0ee', c: '#ffffff', d: '#e84a5c' },
   };
-  for (const [season, P] of Object.entries(trees))
-    add(`lm-bigtree-${season}`, canvas(76, 84, (px) => {
-      ell(px, 38, 80, 22, 4, 'rgba(0,0,0,0.18)');
-      for (let y = 40; y < 80; y++) {
-        const w = 8 + Math.max(0, y - 66) * 0.9;
-        px('#3a2418', 38 - w / 2 - 1, y, w + 2, 1);
-        px('#7a5236', 38 - w / 2, y, w, 1);
-        px('#5a3a26', 38 - w / 2, y, 2, 1);
-        if (y % 7 === 0) px('#5a3a26', 37, y, 3, 1);
-      }
-      for (let i = 0; i < 4; i++) px('#7a5236', 22 + i * 10, 78 + (i % 2), 6, 2);
-      const blobs: [number, number, number][] = [[38, 30, 24], [18, 38, 15], [58, 38, 15], [28, 16, 14], [50, 18, 14], [38, 46, 14]];
-      for (const [x, y, r] of blobs) ell(px, x, y, r + 1, r * 0.85 + 1, P.o);
-      for (const [x, y, r] of blobs) ell(px, x, y, r, r * 0.85, (dx, dy) => (dx + dy < -0.7 ? P.l : P.m));
-      let s = 7;
-      for (let i = 0; i < 60; i++) {
-        s = (s * 1103515245 + 12345) & 0x7fffffff;
-        const [x, y, r] = blobs[s % blobs.length];
-        const a = (s % 628) / 100, d = ((s >> 8) % 100) / 100;
-        px(i % 3 ? P.l : P.d, x + Math.cos(a) * r * d * 0.9, y + Math.sin(a) * r * d * 0.75);
-      }
-    }));
+  for (const [season, pal] of Object.entries(trees)) sprite(scene, `lm-bigtree-${season}`, { ...BIGTREE, pal: { ...BIGTREE.pal, ...pal } });
 
   // 牌坊: an old memorial gate
   add('lm-paifang', canvas(68, 58, (px) => {
