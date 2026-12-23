@@ -12,6 +12,8 @@ export interface Meta {
   zt: number;
   /** 当前角色与已解锁角色 */
   hero: string; heroes: string[];
+  /** 登仙塔最高过了几层；斩仙台最多连斩几个、全胜的最佳用时（秒，0 = 还没全胜过） */
+  tower: number; rush: { n: number; time: number };
 }
 
 export interface Upgrade { id: string; name: string; icon: string; max: number; base: number; desc: (l: number) => string }
@@ -39,7 +41,7 @@ export const FREE_HEROES = ['jianke', 'douli', 'baifa'];
 export const upCost = (u: Upgrade, l: number) => Math.round(u.base * (l + 1) * (1 + l * 0.35));
 
 export function loadMeta(): Meta {
-  const d: Meta = { stones: 0, total: 0, up: {}, owned: ['swordQi', 'flyingSword'], start: 'flyingSword', runs: 0, map: 'qingyun', cleared: [], lunhui: {}, lh: 0, zt: 0, hero: 'jianke', heroes: [...FREE_HEROES] };
+  const d: Meta = { stones: 0, total: 0, up: {}, owned: ['swordQi', 'flyingSword'], start: 'flyingSword', runs: 0, map: 'qingyun', cleared: [], lunhui: {}, lh: 0, zt: 0, hero: 'jianke', heroes: [...FREE_HEROES], tower: 0, rush: { n: 0, time: 0 } };
   try {
     const m = JSON.parse(localStorage.getItem(META_KEY) || 'null') as Partial<Meta> | null;
     if (m) Object.assign(d, m);

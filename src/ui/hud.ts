@@ -5,6 +5,7 @@ import { L, SEP } from '../i18n';
 import { CAST, END, FLOW, MAX_FUSED, fusedDesc, fusedId, fusedName, fusedSources, fusedTags, skillIcon, validFusion, type Fused } from '../game/fusion';
 import { artOf } from '../game/combat';
 import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
+import { RUSH_BOSSES, TRIAL_NAME, fmtClock, type TrialMode } from '../game/trial';
 import { HEROES, LUNHUI, ROMAN, ZT_STEP, lunhuiBest, lunhuiOpen, lunhuiPeak, lunhuiStoneMul, ztCap, ztCost } from '../game/endgame';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -349,7 +350,7 @@ class Hud {
     const md = MAPS.find((m) => mapTxt.startsWith(m.name));
     $('over-map').style.backgroundImage = md ? `var(--thumb-${md.id})` : '';
     $('over-sub').textContent = mapTxt;
-    const BIG: [string, string][] = [[L('坚持时间', 'Time survived'), L('坚持', 'Time')], [L('境界', 'Realm'), L('境界', 'Realm')], [L('斩妖', 'Demons slain'), L('斩妖', 'Slain')], [L('斩杀 Boss', 'Bosses slain'), 'Boss']];
+    const BIG: [string, string][] = [[L('登塔', 'Floors cleared'), L('登塔', 'Floors')], [L('连斩', 'Bosses in a row'), L('连斩', 'Streak')], [L('坚持时间', 'Time survived'), L('坚持', 'Time')], [L('境界', 'Realm'), L('境界', 'Realm')], [L('斩妖', 'Demons slain'), L('斩妖', 'Slain')], [L('斩杀 Boss', 'Bosses slain'), 'Boss']];
     $('over-tiles').innerHTML = BIG.filter(([k]) => get(k) != null)
       .map(([k, l]) => `<div class="ot"><b${/^\d+$/.test(get(k)!) ? ` data-n="${get(k)}"` : ''}>${esc(get(k)!)}</b><span>${l}</span></div>`).join('');
     const st = get(L('灵石', 'Spirit Stones'));
@@ -415,6 +416,16 @@ class Hud {
     for (const b of $('lh').querySelectorAll<HTMLButtonElement>('[data-lh]')) {
       b.onclick = () => { m.lh = Number(b.dataset.lh); saveMeta(m); this.renderLunhui(m, onChange); onChange(); };
     }
+  }
+
+  /** 开始界面的试炼：点了直接开打；onGo 返回 false 表示现在不能进 */
+  renderTrials(m: Meta, onGo: (mode: TrialMode) => boolean) {
+    const note: Record<TrialMode, string> = {
+      tower: m.tower ? L(`最高 ${m.tower} 层`, `Best: floor ${m.tower}`) : L('一层一个规则，过关选门', 'A new rule each floor, then pick a gate'),
+      rush: m.rush.time ? L(`最佳 ${fmtClock(m.rush.time)}`, `Best ${fmtClock(m.rush.time)}`) : m.rush.n ? L(`最多连斩 ${m.rush.n}/${RUSH_BOSSES}`, `Best ${m.rush.n}/${RUSH_BOSSES} bosses`) : L('七个 Boss 连战，比用时', 'Seven bosses back to back, against the clock'),
+    };
+    $('trials').innerHTML = (['tower', 'rush'] as const).map((k) => `<button data-trial="${k}"><b>${TRIAL_NAME[k]}</b><small>${esc(note[k])}</small></button>`).join('');
+    for (const b of $('trials').querySelectorAll<HTMLButtonElement>('[data-trial]')) b.onclick = () => { if (onGo(b.dataset.trial as TrialMode)) this.overlay(null); };
   }
 
   /** 开始界面的角色：已解锁的可点选，未解锁的去宗门买 */
