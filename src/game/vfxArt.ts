@@ -70,6 +70,19 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
     x.fillStyle = g;
     x.fillRect(0, 0, 64, 32);
   });
+  // a blade's sweep: a crescent facing right, sharp on the outside and at both tips
+  add('fx-slash', 128, 128, (x) => {
+    const moon = (r0: number, r1: number, half: number, a: number) => {
+      x.fillStyle = white(a);
+      x.beginPath();
+      for (let i = 0; i <= 40; i++) { const t = -half + (i / 40) * half * 2; x.lineTo(64 + Math.cos(t) * r1, 64 + Math.sin(t) * r1); }
+      for (let i = 40; i >= 0; i--) { const t = -half + (i / 40) * half * 2, r = r1 - (r1 - r0) * Math.cos((t / half) * Math.PI / 2); x.lineTo(64 + Math.cos(t) * r, 64 + Math.sin(t) * r); }
+      x.fill();
+    };
+    moon(34, 63, 1.35, 0.5);
+    x.globalCompositeOperation = 'source-atop';
+    moon(50, 63, 1.25, 1);
+  });
   // comet tail: two nested wedges, the head on the right
   add('fx-tail', 128, 32, (x) => {
     const wedge = (from: number, half: number, a: number) => { x.fillStyle = white(a); x.beginPath(); x.moveTo(from, 16); x.lineTo(112, 16 - half); x.quadraticCurveTo(134, 16, 112, 16 + half); x.fill(); };

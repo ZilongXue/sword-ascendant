@@ -3,6 +3,7 @@ import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from
 import { sceneryURL } from './scenery';
 import { L, SEP } from '../i18n';
 import { CAST, END, FLOW, MAX_FUSED, fusedDesc, fusedId, fusedName, fusedSources, fusedTags, skillIcon, validFusion, type Fused } from '../game/fusion';
+import { artOf } from '../game/combat';
 import { START_SKILLS, UNLOCK_COST, UPGRADES, lv, saveMeta, upCost, type Meta } from '../game/meta';
 import { HEROES, LUNHUI, ROMAN, ZT_STEP, lunhuiBest, lunhuiOpen, lunhuiPeak, lunhuiStoneMul, ztCap, ztCost } from '../game/endgame';
 
@@ -166,6 +167,20 @@ class Hud {
       $('ultf').style.height = h;
       $('ult').classList.toggle('ready', s.ult >= 1);
     }
+  }
+
+  /** 攻击和闪避按钮：可用次数、回复进度、反击提示、自动开关 */
+  combat(s: { charge: number; max: number; counter: boolean; auto: boolean }) {
+    const n = Math.floor(s.charge + 1e-6), f = n >= s.max ? '100%' : `${Math.round((s.charge - n) * 25) * 4}%`;
+    this.set('dashn', 'text', String(n));
+    if (this.last.dashf !== f) { this.last.dashf = f; $('dashf').style.height = f; }
+    const st = `${n > 0}|${s.counter}|${s.auto}`;
+    if (this.last.cb === st) return;
+    this.last.cb = st;
+    $('dash').classList.toggle('empty', n < 1);
+    $('atk').classList.toggle('counter', s.counter);
+    $('atk-auto').classList.toggle('on', s.auto);
+    $('atk-auto').setAttribute('aria-pressed', String(s.auto));
   }
 
   /** Running event objective, shown under the status plate; null hides it. */
@@ -441,7 +456,7 @@ class Hud {
         <button data-zt="1" ${zfull || m.stones < zc ? 'disabled' : ''}>${zfull ? L('待破境', 'Capped') : stonesTxt(zc)}</button></div>`;
       $('sect-heroes').innerHTML = HEROES.map((h) => {
         const own = m.heroes.includes(h.id), on = m.hero === h.id;
-        return `<div class="up hero"><img alt="" src="${heroURL(h.sprite)}"><div><b>${esc(h.name)}</b> <small>${L('起手', 'Starts with')} ${esc(SKILLS[h.start].name)}</small>
+        return `<div class="up hero"><img alt="" src="${heroURL(h.sprite)}"><div><b>${esc(h.name)}</b> <small>${L('起手', 'Starts with')} ${esc(SKILLS[h.start].name)} · ${L('普攻', 'Attack')} ${esc(artOf(h.id).name)}</small>
           <p>${esc(h.perk)}　<span class="nx">${esc(h.cost2)}</span></p></div>
           <button data-hero="${h.id}" ${on || (!own && m.stones < h.cost) ? 'disabled' : ''}>${on ? L('出战中', 'Selected') : own ? L('出战', 'Select') : stonesTxt(h.cost)}</button></div>`;
       }).join('');

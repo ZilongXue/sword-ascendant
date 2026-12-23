@@ -81,7 +81,7 @@ button.ib svg { width: 22px; height: 22px; }
 #bossbar { height: 14px; background: #3a1a1a; border: 2px solid var(--line); box-shadow: 0 2px 0 #0003; }
 #bossf { height: 100%; width: 100%; background: linear-gradient(#ff9a8a 0 2px, #e2493d 2px 65%, #9c2a24 65%); transition: width .12s; }
 
-#inv { position: absolute; left: calc(10px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 4px; max-width: min(60vw, 320px); }
+#inv { position: absolute; left: calc(10px + env(safe-area-inset-left)); bottom: calc(10px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 4px; max-width: min(100vw - 210px, 320px); }
 .it { position: relative; width: 32px; height: 32px; background: var(--paper); border: 2px solid var(--line); clip-path: var(--cut2); display: grid; place-items: center; box-shadow: inset 0 -3px 0 var(--paper3); }
 .it img { width: 22px; height: 22px; image-rendering: pixelated; }
 .it b { position: absolute; right: 1px; bottom: 0; font: 900 10px/1 var(--sans); color: #fff; text-shadow: 1px 0 0 var(--line), -1px 0 0 var(--line), 0 1px 0 var(--line), 0 -1px 0 var(--line); }
@@ -99,6 +99,25 @@ button.ib svg { width: 22px; height: 22px; }
 #ult.ready i { background: transparent; }
 @keyframes pulse { to { box-shadow: inset 0 0 0 3px var(--gold), inset 0 -6px 0 var(--jade-d), 0 0 0 6px #fff6, 0 0 34px #fff3a0; } }
 
+/* 普攻、闪避、自动开关：攻击键在右手拇指底下，神通挪到它上方 */
+#ult { right: calc(22px + env(safe-area-inset-right)); bottom: calc(116px + env(safe-area-inset-bottom)); width: 68px; height: 68px; }
+#atk, #dash { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; padding: 0; min-height: 0; overflow: hidden; clip-path: none; color: #fff; border: 3px solid var(--line);
+  display: grid; place-items: center; align-content: center; gap: 0; box-shadow: inset 0 0 0 3px #ffffff40, inset 0 -6px 0 #0003, 0 3px 0 #0004; }
+#atk { right: calc(14px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 88px; height: 88px; background: #c8443acc; }
+#dash { right: calc(114px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 64px; height: 64px; background: #2e3a40cc; }
+#atk svg { width: 34px; height: 34px; position: relative; transform: translate(var(--ax, 0), var(--ay, 0)); }
+#atk svg .bl { fill: #dfe8f0; } #atk svg .hl { fill: #fff; } #atk svg .gd { fill: var(--gold); }
+#dash svg { width: 24px; height: 24px; position: relative; }
+#atk span, #dash span { position: relative; font: 900 13px/1 var(--serif); margin-top: 2px; text-shadow: 1px 1px 0 var(--line), -1px 0 0 var(--line), 0 -1px 0 var(--line); }
+#atk.held { background: #e2493de6; box-shadow: inset 0 0 0 3px #ffffff90, 0 1px 0 #0004; transform: translateY(2px); }
+#atk.counter { background: var(--gold); box-shadow: inset 0 0 0 3px #fff, 0 0 0 4px #fff8, 0 0 24px #fff3a0; }
+#atk.counter svg .gd { fill: var(--red-d); }
+#dashf { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; background: linear-gradient(#b8e8ff 0 3px, #3a8ac0cc 3px); }
+#dash.empty svg, #dash.empty span { opacity: .55; }
+#dashn { position: absolute; right: 11px; top: 7px; font: 900 13px/1 var(--sans); text-shadow: var(--outline); }
+#atk-auto { position: absolute; pointer-events: auto; right: calc(106px + env(safe-area-inset-right)); bottom: calc(90px + env(safe-area-inset-bottom)); min-height: 0; min-width: 52px; padding: 7px 8px 9px; font-size: 13px; background: #2e3a40cc; color: #ffffffb0; box-shadow: none; }
+#atk-auto.on { background: var(--jade); color: #fff; }
+
 #joy { position: fixed; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 3px solid #ffffffb0; background: radial-gradient(#ffffff18 55%, #ffffff40 56%, #ffffff10 70%);
   box-shadow: 0 0 0 2px #2e262055; display: none; pointer-events: none; }
 #knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff 0 18%, var(--paper) 19% 60%, var(--paper3) 61%);
@@ -108,7 +127,7 @@ button.ib svg { width: 22px; height: 22px; }
   text-shadow: 3px 0 0 var(--line), -3px 0 0 var(--line), 0 3px 0 var(--line), 0 -3px 0 var(--line), 3px 3px 0 var(--line), -3px 3px 0 var(--line), 3px -3px 0 var(--line), -3px -3px 0 var(--line), 0 7px 0 #0004;
   pointer-events: none; opacity: 0; transform: scale(.9); transition: opacity .25s, transform .25s; }
 #banner.on { opacity: 1; transform: scale(1); }
-#toast { position: fixed; left: 50%; bottom: calc(104px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--paper); border: 2px solid var(--line); clip-path: var(--cut2);
+#toast { position: fixed; left: 50%; bottom: calc(196px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--paper); border: 2px solid var(--line); clip-path: var(--cut2);
   box-shadow: inset 0 -3px 0 var(--paper3), inset 4px 0 0 var(--gold); padding: 8px 14px 9px 18px; font-size: 14px; font-weight: 700; color: var(--ink); pointer-events: none; opacity: 0; transition: opacity .25s; max-width: 90vw; text-align: center; }
 #toast.on { opacity: 1; }
 

@@ -19,10 +19,14 @@ export interface Settings {
   diag: boolean;
   /** phones: enter fullscreen on any tap, hiding the browser's address bar */
   full: boolean;
+  /** 普攻：手动按键，或有妖怪靠近就自动出手 */
+  atk: 'manual' | 'auto';
+  /** phones: short vibration on dodges, heavy hits and getting hurt */
+  vib: boolean;
 }
 
 const KEY = 'sa-settings';
-const DEFAULTS: Settings = { nums: 'all', lite: false, auto: true, shake: true, diag: false, full: true };
+const DEFAULTS: Settings = { nums: 'all', lite: false, auto: true, shake: true, diag: false, full: true, atk: 'manual', vib: true };
 
 function load(): Settings {
   let s: Settings = { ...DEFAULTS };
@@ -31,6 +35,7 @@ function load(): Settings {
   if (q.has('lite')) s.lite = true;
   if (q.has('diag')) s.diag = true;
   if (!['all', 'crit', 'off'].includes(s.nums)) s.nums = 'all';
+  if (s.atk !== 'auto') s.atk = 'manual';
   return s;
 }
 

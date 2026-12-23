@@ -35,6 +35,9 @@
     <div id="boss" hidden><div id="bossn">赤月魔尊</div><div id="bossbar"><div id="bossf"></div></div></div>
     <div id="inv"></div>
     <button id="ult" aria-label="释放神通" data-en-aria="Use divine ability"><i id="ultf"></i><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path class="bl" d="M7 1h2v1h1v8h-4v-8h1z"/><path class="hl" d="M7 2h1v8h-1z"/><path class="gd" d="M3 10h10v2h-10zM7 12h2v3h-2zM6 15h4v1h-4z"/></svg><span data-en="Divine">神通</span></button>
+    <button id="atk" aria-label="普攻" data-en-aria="Attack"><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path class="bl" d="M12 1h3v3l-7 7-3-3z"/><path class="hl" d="M13 2h1v1l-7 7-1-1z"/><path class="gd" d="M3 7h2l4 4v2h-2l-4-4zM4 11l1 1-3 3-1-1z"/></svg><span data-en="Attack">攻</span></button>
+    <button id="dash" aria-label="闪避" data-en-aria="Dodge"><i id="dashf"></i><svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path d="M8 2h2l5 6-5 6h-2l4-6zM3 2h2l5 6-5 6h-2l4-6z"/></svg><span data-en="Dodge">闪</span><b id="dashn">2</b></button>
+    <button id="atk-auto" aria-label="切换自动普攻" data-en-aria="Toggle auto attack" data-en="Auto">自动</button>
   </div>
 
   <div id="joy"><div id="knob"></div></div>
@@ -59,8 +62,8 @@
         <p class="en">SWORD ASCENDANT</p>
         <p class="sub" data-en="The demons have broken their seals. Descend the mountain and cut them down, gather qi to grow stronger, forge your own path of cultivation, and see how many heavens you can ascend.">妖魔破封，下山斩妖。拾取灵气升级，自由拼出你的修仙流派，看你能飞升到第几重天。</p>
         <div class="ctrl">
-          <div data-en-html="<b>Phone</b>Hold and drag anywhere to move; attacks fire on their own"><b>手机</b>按住屏幕任意处拖动走位，招式自动释放</div>
-          <div data-en-html="<b>PC</b>WASD or arrow keys to move, Space for your divine ability, Esc to pause"><b>电脑</b>WASD 或方向键移动，空格放神通，Esc 暂停</div>
+          <div data-en-html="<b>Phone</b>Drag anywhere to move. Hold Attack to combo, drag it to aim; tap Dodge to slip past attacks. Techniques fire on their own"><b>手机</b>拖动屏幕走位；按住「攻」连击、拖动它可瞄准；点「闪」躲招；功法自动释放</div>
+          <div data-en-html="<b>PC</b>WASD to move, J or left click to attack, K, Shift or right click to dodge, Space for your divine ability, Q for auto attack, Esc to pause"><b>电脑</b>WASD 移动，J 或鼠标左键普攻，K、Shift 或右键闪避，空格放神通，Q 切换自动普攻，Esc 暂停</div>
         </div>
         <p id="best" class="best"></p>
       </div>
