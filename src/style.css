@@ -268,6 +268,10 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
 .lh button { padding: 5px 10px 7px; font: 900 13px/1.2 var(--serif); background: #fffaf0; }
 .lh button.on { background: #fff3cc; box-shadow: inset 0 0 0 3px var(--gold), inset 0 -4px 0 var(--paper3); }
 .lh button small { font: 400 10px/1 var(--sans); color: var(--ink2); margin-left: 4px; }
+#trials { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+#trials button { padding: 6px 8px 9px; text-align: left; background: #fffaf0; font-weight: 400; }
+#trials b { display: block; font: 900 15px/1.2 var(--serif); color: var(--red-d); }
+#trials small { font-size: 11px; line-height: 1.3; color: var(--ink2); }
 #heroes { display: grid; grid-template-columns: repeat(5, 1fr); }
 #heroes button { padding: 3px 2px 6px; font-size: 12px; }
 #heroes img { display: block; width: 100%; height: 40px; object-fit: contain; image-rendering: pixelated; }
@@ -325,7 +329,8 @@ h2::after { background: linear-gradient(-90deg, transparent, var(--gold-d)); }
 }
 /* landscape phones: title on the left, menu on the right */
 @media (orientation: landscape) and (max-height: 560px) {
-  #ov-start .box.start { width: min(880px, 100%); grid-template-columns: 1fr 1.25fr; align-items: center; gap: 18px; }
+  #ov-start .box.start { width: min(880px, 100%); grid-template-columns: 1fr 1.25fr; align-items: start; gap: 18px; }
+  .st-hero { padding-top: 24px; }
   #ov-start h1 { font-size: clamp(36px, 7vw, 56px); }
   #ov-start .st-hero .ctrl { display: none; }
   #ov-start .st-hero .sub { font-size: 14px; }
