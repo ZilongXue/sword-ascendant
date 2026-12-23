@@ -75,7 +75,14 @@ export function setupInput(area: HTMLElement, base: HTMLElement, knob: HTMLEleme
     let dx = e.clientX - joy.x;
     let dy = e.clientY - joy.y;
     const l = Math.hypot(dx, dy);
-    if (l > R) { dx *= R / l; dy *= R / l; }
+    // the stick's base trails a finger that leaves its ring, so turning back responds at once
+    if (l > R) {
+      const over = 1 - R / l;
+      joy.x += dx * over; joy.y += dy * over;
+      dx *= R / l; dy *= R / l;
+      base.style.left = joy.x + 'px';
+      base.style.top = joy.y + 'px';
+    }
     joy.dx = dx / R;
     joy.dy = dy / R;
     knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
@@ -97,7 +104,8 @@ export function readInput(): { x: number; y: number } {
   if (keys.has('s') || keys.has('arrowdown')) y += 1;
   if (joy) {
     const m = Math.hypot(joy.dx, joy.dy);
-    if (m > 0.15) { x = joy.dx; y = joy.dy; }
+    // full speed from half way out: no need to drag the thumb to the rim
+    if (m > 0.12) { const k = Math.min(1, m / 0.5) / m; x = joy.dx * k; y = joy.dy * k; }
   }
   const l = Math.hypot(x, y);
   if (l > 1) { x /= l; y /= l; }

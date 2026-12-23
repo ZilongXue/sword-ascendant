@@ -141,7 +141,11 @@ const MONK = poses(66, {b:'#20202e',c:'#b87850',l:'#e0a878',s:'#7a4638',r:'#a830
 });
 
 /** 贴图中心比角色坐标高出的距离：角色坐标在小腿处，脚底与影子对齐 */
-export const HERO_LIFT = 13;
+export const HERO_LIFT = 10;
+/** 影子和脚下光环在角色坐标下方多远 */
+export const HERO_FOOT = 10;
+/** 主角、妖怪和 Boss 画在场上的缩放：造型按大图画，场上缩到四分之三，镜头放大 4 倍时仍是整像素 */
+export const BODY = 0.75;
 /** 贴图名：走路 `<key>0-3`，打坐 `<key>Sit0` */
 export const HERO_SPRITES: Record<string, Sprite[]> = {
   hero: SWORD_RIDER.walk, heroSit: SWORD_RIDER.sit,

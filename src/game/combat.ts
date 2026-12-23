@@ -21,7 +21,7 @@ export const DODGE = {
   perWind: 0.06,
 };
 /** 亲手按出来的普攻比自动的更疼，还能斩落弹幕 */
-export const MANUAL_MUL = 1.25;
+export const MANUAL_MUL = 1.6;
 /** 停手多久后连击从头开始 */
 const COMBO_RESET = 1.1;
 /** 闪避后多久内出手算冲刺斩 */
@@ -34,14 +34,21 @@ export interface CombatState {
   cd: number; step: number; idle: number;
   /** 挥击动作剩余时间，和出手时的朝向 */
   swing: number; face: number;
+  /** 出手时朝目标踏出去的一步：剩余时间和速度 */
+  stepT: number; vx: number; vy: number;
   /** 闪避：剩余冲刺时间、方向、起点、起步后过了多久、可用次数、无敌剩余 */
   dashT: number; dashA: number; x0: number; y0: number; age: number; charge: number; inv: number;
   /** 这次闪避是否已经触发过完美闪避 / 冲刺斩；反击还能用多久 */
   just: boolean; slashed: boolean; counter: number;
 }
 export const newCombat = (): CombatState => ({
-  cd: 0, step: 0, idle: 9, swing: 0, face: 1, dashT: 0, dashA: 0, x0: 0, y0: 0, age: 9, charge: DODGE.max, inv: 0, just: false, slashed: false, counter: 0,
+  cd: 0, step: 0, idle: 9, swing: 0, face: 1, stepT: 0, vx: 0, vy: 0, dashT: 0, dashA: 0, x0: 0, y0: 0, age: 9, charge: DODGE.max, inv: 0, just: false, slashed: false, counter: 0,
 });
+
+/** 轻击、重击、反击 */
+export type Power = 1 | 2 | 3;
+/** 出手时最多踏出多远、用时多久 */
+const STEP = { light: 16, heavy: 26, time: 0.08 };
 
 type Hit =
   | { k: 'arc'; r: number; half: number; mul: number; kb: number }
@@ -76,11 +83,16 @@ export const ARTS: Record<string, Art> = {
 };
 export const artOf = (hero: string | undefined): Art => ARTS[hero ?? ''] ?? ARTS.jianke;
 
-export interface Fighter extends SeizeHolder { cb: CombatState; dx: number; dy: number; face: number; act: AtkInput; med: { sit: number }; meta: { hero: string }; passives: Map<string, number> }
+export interface Fighter extends SeizeHolder { cb: CombatState; dx: number; dy: number; face: number; inp: { x: number; y: number }; act: AtkInput; med: { sit: number }; meta: { hero: string }; passives: Map<string, number> }
 
 /** 比夺取神通多用到的几样 */
-export interface CombatCtx<H extends Fighter, E extends Foe> extends Omit<SeizeCtx<H, E>, 'sound'> {
-  sound(name: 'dodge' | 'slash' | 'counter', h: H): void;
+export interface CombatCtx<H extends Fighter, E extends Foe> extends Omit<SeizeCtx<H, E>, 'sound' | 'hurt'> {
+  hurt(e: E, dmg: number, by: H, tags: School[], x: number, y: number, kb: number, heavy?: boolean): void;
+  /** 打在这只妖怪身上的反馈：火花、顿住、压扁，打死的飞出去 */
+  impact(e: E, h: H, ang: number, power: Power, spark: boolean): void;
+  /** 镜头朝挥击方向一推 */
+  kick(ang: number, k: number, h: H): void;
+  sound(name: 'dodge' | 'slash' | 'counter' | 'thud' | 'smash', h: H): void;
   slash(x: number, y: number, r: number, ang: number, half: number, dir: number, color: number): void;
   chain(by: H, first: E, x: number, y: number, jumps: number, dmg: number): void;
   /** 斩落扇形内的弹幕，返回斩了几颗 */
@@ -123,6 +135,7 @@ export class Combat<H extends Fighter, E extends Foe> {
     const s = h.cb;
     s.age += dt; s.inv -= dt; s.swing -= dt; s.cd -= dt; s.idle += dt; s.counter -= dt;
     if (s.charge < DODGE.max) s.charge = min(DODGE.max, s.charge + dt / dodgeCd(h));
+    if (s.stepT > 0) { const k = min(dt, s.stepT); s.stepT -= dt; h.x += s.vx * k; h.y += s.vy * k; }
     if (s.dashT <= 0) return false;
     const step = min(dt, s.dashT);
     // 每走过约三分之一留一个残影
@@ -153,7 +166,7 @@ export class Combat<H extends Fighter, E extends Foe> {
     // 自动普攻不打断打坐
     if (m === 1 && h.med.sit > 0) return;
     const art = artOf(h.meta.hero), manual = m === 2;
-    const tg = h.act.aim === null ? c.nearest(h.x, h.y, art.range) : null;
+    const tg = h.act.aim === null ? c.nearest(h.x, h.y, art.range + (m === 2 ? 24 : 0)) : null;
     if (!manual && !tg) return;
     const ang = h.act.aim ?? (tg ? atan2(tg.y - h.y, tg.x - h.x) : atan2(h.dy, h.dx || (h.dy ? 0 : h.face)));
     if (s.idle > COMBO_RESET) s.step = 0;
@@ -161,68 +174,101 @@ export class Combat<H extends Fighter, E extends Foe> {
     s.cd = art.cd * max(0.6, cdMul);
     s.swing = 0.16;
     s.face = cos(ang) < 0 ? -1 : 1;
-    const base = (10 + 2 * c.level()) * (manual ? MANUAL_MUL : 1);
+    const base = (10 + 2.6 * c.level()) * (manual ? MANUAL_MUL : 1);
     const dir = s.step % 2 ? -1 : 1;
+
+    if (manual && art.hits[0].k === 'arc') this.lunge(h, tg ?? (h.act.aim === null ? null : this.ahead(h, ang, art.range + 20)), ang, s.step === 2 || s.counter > 0);
 
     if (s.counter > 0) {
       // 反击：一圈剑光，斩尽身边弹幕
       s.counter = 0; s.slashed = true; s.step = 0;
-      this.arc(h, 80, ang, PI, base * 3.2, 4, art, dir);
+      const n = this.arc(h, 80, ang, PI, base * 3.2, 4, art, dir, 3);
       c.ring(h.x, h.y, 80, 0xfff0a0);
       c.cut(h.x, h.y, 90, 0, PI);
-      c.freeze(0.07); c.shake(160, 0.008, h); c.buzz(30, h); c.sound('counter', h);
+      c.sound('counter', h);
+      this.landed(h, n, ang, 3, manual);
+      c.shake(160, 0.008, h);
       return;
     }
     if (s.age < DASH_SLASH && !s.slashed) {
       // 冲刺斩：接在闪避后面的第一击
       s.slashed = true; s.step = 0;
-      this.arc(h, 68, ang, 1.4, base * 2, 3, art, dir);
+      const n = this.arc(h, 68, ang, 1.4, base * 2, 3, art, dir, 2);
       if (manual) c.cut(h.x, h.y, 70, ang, 1.4);
       c.sound('slash', h);
+      this.landed(h, n, ang, 2, manual);
       return;
     }
 
-    const heavy = s.step === 2, hit = art.hits[s.step];
+    const heavy = s.step === 2, power: Power = heavy ? 2 : 1, hit = art.hits[s.step];
     s.step = (s.step + 1) % 3;
     if (manual) c.cut(h.x, h.y, 58, ang, 1.2);
     let n = 0;
     switch (hit.k) {
-      case 'arc': n = this.arc(h, hit.r, ang, hit.half, base * hit.mul, hit.kb, art, dir); break;
+      case 'arc': n = this.arc(h, hit.r, ang, hit.half, base * hit.mul, hit.kb, art, dir, power); break;
       case 'bolt':
         for (let i = 0; i < hit.n; i++) {
           const a = ang + (i - (hit.n - 1) / 2) * 0.24, boom = hit.boom, d = base * hit.mul;
-          c.bolt(h, h.x, h.y, a, 210, d, 1, 'qi0', art.color, art.tags, boom ? (e) => { c.ring(e.x, e.y, boom, art.color); c.query(e.x, e.y, boom, (o) => { if (o !== e) c.hurt(o, d * 0.5, h, art.tags, e.x, e.y, 1); }); } : undefined);
+          c.bolt(h, h.x, h.y, a, 260, d, 1, 'qi0', art.color, art.tags, (e) => {
+            c.impact(e, h, a, power, true);
+            this.landed(h, 1, a, power, manual);
+            if (boom) { c.ring(e.x, e.y, boom, art.color); c.query(e.x, e.y, boom, (o) => { if (o !== e) c.hurt(o, d * 0.5, h, art.tags, e.x, e.y, 1); }); }
+          });
         }
         break;
       case 'chain': {
         const first = tg ?? this.ahead(h, ang, art.range);
-        if (first) c.chain(h, first, h.x + cos(ang) * 8, h.y - 4, hit.jumps, base * hit.mul);
+        if (first) { c.chain(h, first, h.x + cos(ang) * 8, h.y - 4, hit.jumps, base * hit.mul); c.impact(first, h, ang, 1, true); n = 1; }
         else c.beamFx(h.x, h.y - 4, ang, 40, 1.5, art.color, 0.12);
         break;
       }
       case 'strike': {
         const first = tg ?? this.ahead(h, ang, art.range);
-        c.strike(h, first ? first.x : h.x + cos(ang) * 60, first ? first.y : h.y + sin(ang) * 60, hit.r, base * hit.mul);
+        const x = first ? first.x : h.x + cos(ang) * 60, y = first ? first.y : h.y + sin(ang) * 60, near: E[] = [];
+        c.query(x, y, hit.r, (e) => { near.push(e); });
+        c.strike(h, x, y, hit.r, base * hit.mul);
+        for (const e of near) c.impact(e, h, atan2(e.y - h.y, e.x - h.x), 2, n++ < 4);
         break;
       }
       case 'wave':
         c.ring(h.x + cos(ang) * 14, h.y + sin(ang) * 14, hit.r, art.color);
-        c.query(h.x + cos(ang) * 14, h.y + sin(ang) * 14, hit.r, (e) => { n++; c.hurt(e, base * hit.mul, h, art.tags, h.x, h.y, hit.kb); });
+        c.query(h.x + cos(ang) * 14, h.y + sin(ang) * 14, hit.r, (e) => { c.hurt(e, base * hit.mul, h, art.tags, h.x, h.y, hit.kb); c.impact(e, h, atan2(e.y - h.y, e.x - h.x), 2, n++ < 5); });
         break;
     }
     if (heavy && art.qi) c.bolt(h, h.x, h.y, ang, 230, base * art.qi, 4, 'qi0', art.color, art.tags);
     c.sound('slash', h);
-    if (heavy && manual && n) { c.freeze(0.03); c.shake(70, 0.003, h); c.buzz(10, h); }
+    this.landed(h, n, ang, power, manual);
   }
 
-  private arc(h: H, r: number, ang: number, half: number, dmg: number, kb: number, art: Art, dir: number): number {
+  /** 打中了：音效、顿帧、推镜头、手机轻震。自动普攻只出声，免得画面一直晃 */
+  private landed(h: H, n: number, ang: number, power: Power, manual: boolean): void {
+    if (!n) return;
+    const c = this.c;
+    c.sound(power > 1 ? 'smash' : 'thud', h);
+    if (!manual) return;
+    c.kick(ang, [0, 1.5, 3.5, 5][power], h);
+    c.buzz([0, 6, 16, 30][power], h);
+    if (power > 1) c.freeze(power === 3 ? 0.09 : 0.045);
+  }
+
+  /** 近战出手时朝目标踏一步，够得着就不动；正往反方向撤的时候不拽回去 */
+  private lunge(h: H, tg: E | null, ang: number, heavy: boolean): void {
+    const s = h.cb, most = heavy ? STEP.heavy : STEP.light;
+    if (h.inp.x * cos(ang) + h.inp.y * sin(ang) < -0.2) return;
+    const d = tg ? min(most, hypot(tg.x - h.x, tg.y - h.y) - tg.r - 24) : h.act.aim === null ? 0 : most * 0.4;
+    if (d <= 2) return;
+    s.stepT = STEP.time;
+    s.vx = (cos(ang) * d) / STEP.time; s.vy = (sin(ang) * d) / STEP.time;
+  }
+
+  private arc(h: H, r: number, ang: number, half: number, dmg: number, kb: number, art: Art, dir: number, power: Power): number {
     let n = 0;
     this.c.slash(h.x, h.y - 4, r, ang, half, dir, art.color);
     this.c.query(h.x, h.y, r, (e) => {
       // 贴着身子的妖怪不管朝哪都砍得到
       if (half < PI && hypot(e.x - h.x, e.y - h.y) > e.r + 8 && off(atan2(e.y - h.y, e.x - h.x), ang) > half) return;
-      n++;
-      this.c.hurt(e, dmg, h, art.tags, h.x, h.y, kb);
+      this.c.hurt(e, dmg, h, art.tags, h.x, h.y, kb, power > 2);
+      this.c.impact(e, h, atan2(e.y - h.y, e.x - h.x), power, n++ < 5);
     });
     return n;
   }

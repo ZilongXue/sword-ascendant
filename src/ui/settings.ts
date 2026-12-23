@@ -10,7 +10,7 @@ const ON = L('开', 'On'), OFF = L('关', 'Off');
 
 type Row = { key: keyof typeof settings; name: string; hint: string; opts: [string, string | boolean][] };
 const ROWS: Row[] = [
-  { key: 'atk', name: L('普攻', 'Basic attack'), hint: L('手动：按「攻」/ J / 鼠标左键出招，伤害 +25%，还能斩落弹幕。自动：妖怪靠近就出手，随时按键仍算手动。功法一直是自动释放。', 'Manual: use the Attack button, J or left click for +25% damage, and cut bullets out of the air. Auto: strikes whenever a demon is near; pressing the button still counts as manual. Techniques always fire on their own.'), opts: [[L('手动', 'Manual'), 'manual'], [L('自动', 'Auto'), 'auto']] },
+  { key: 'atk', name: L('普攻', 'Basic attack'), hint: L('手动：按「攻」/ J / 鼠标左键出招，伤害 +60%，还能斩落弹幕。自动：妖怪靠近就出手，随时按键仍算手动。功法一直是自动释放。', 'Manual: use the Attack button, J or left click for +60% damage, and cut bullets out of the air. Auto: strikes whenever a demon is near; pressing the button still counts as manual. Techniques always fire on their own.'), opts: [[L('手动', 'Manual'), 'manual'], [L('自动', 'Auto'), 'auto']] },
   { key: 'nums', name: L('伤害飘字', 'Damage numbers'), hint: L('「仅暴击」只显示暴击和自己的掉血/回血，数字少很多。', '"Crits only" shows just crits and your own damage taken / healing: far fewer numbers.'), opts: [[L('全部', 'All'), 'all'], [L('仅暴击', 'Crits only'), 'crit'], [L('关闭', 'Off'), 'off']] },
   { key: 'lite', name: L('简约模式', 'Lite mode'), hint: L('关掉天气、雾、光晕、小动物、震屏，粒子大幅减少。手机卡顿时建议打开。', 'Turns off weather, fog, glow, critters and screen shake, with far fewer particles. Recommended if your phone stutters.'), opts: [[OFF, false], [ON, true]] },
   { key: 'auto', name: L('自动降级', 'Auto downgrade'), hint: L('帧率持续偏低时自动减少特效。', 'Reduces effects automatically when the frame rate stays low.'), opts: [[OFF, false], [ON, true]] },

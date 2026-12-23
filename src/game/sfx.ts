@@ -65,9 +65,9 @@ function noise(dur: number, vol = 0.06, freq = 1500, type: BiquadFilterType = 'l
   s.stop(t + dur + 0.02);
 }
 
-const GAP: Record<string, number> = { slash: 0.08, hit: 0.035, crit: 0.06, die: 0.045, qi: 0.08, pick: 0.025, zap: 0.08, boom: 0.07, strike: 0.08 };
+const GAP: Record<string, number> = { slash: 0.08, thud: 0.05, hit: 0.035, crit: 0.06, die: 0.045, qi: 0.08, pick: 0.025, zap: 0.08, boom: 0.07, strike: 0.08 };
 
-export type Sfx = 'hit' | 'crit' | 'die' | 'qi' | 'pick' | 'zap' | 'boom' | 'strike' | 'hurt' | 'level' | 'chest' | 'dash' | 'boss' | 'ult' | 'realm' | 'click' | 'slash' | 'dodge' | 'just' | 'counter';
+export type Sfx = 'hit' | 'crit' | 'die' | 'qi' | 'pick' | 'zap' | 'boom' | 'strike' | 'hurt' | 'level' | 'chest' | 'dash' | 'boss' | 'ult' | 'realm' | 'click' | 'slash' | 'dodge' | 'just' | 'counter' | 'thud' | 'smash';
 
 export function sfx(name: Sfx): void {
   if (!ac || muted) return;
@@ -98,6 +98,9 @@ export function sfx(name: Sfx): void {
     case 'boss': tone(70, 1.2, 'sawtooth', 0.08, 0.5); tone(105, 1.2, 'sawtooth', 0.05, 0.5); break;
     case 'ult': tone(1800, 0.5, 'triangle', 0.05, 0.25); noise(0.8, 0.08, 5000, 'highpass'); break;
     case 'slash': noise(0.09, 0.05, 3400, 'highpass'); tone(760, 0.07, 'triangle', 0.02, 0.4); break;
+    // 普攻落到肉上：低频一沉，叠一层脆响
+    case 'thud': tone(170, 0.11, 'sine', 0.17, 0.35); noise(0.05, 0.12, 1700); break;
+    case 'smash': tone(120, 0.26, 'sine', 0.26, 0.3); tone(240, 0.09, 'square', 0.04, 0.4); noise(0.16, 0.16, 1100); break;
     case 'dodge': noise(0.16, 0.06, 1800, 'highpass'); tone(420, 0.12, 'sine', 0.04, 2.2); break;
     case 'just': tone(1320, 0.35, 'sine', 0.06, 0.75); tone(1980, 0.3, 'triangle', 0.035, 0.8, 0.04); break;
     case 'counter': noise(0.22, 0.1, 2400); tone(520, 0.22, 'sawtooth', 0.045, 0.3); break;
