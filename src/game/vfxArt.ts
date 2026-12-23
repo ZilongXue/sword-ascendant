@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 
-// Effect textures: white (or grey) shapes that are tinted, stretched and spun at runtime.
-// Painted once at boot with the 2D canvas and drawn with linear filtering, so they stay smooth.
+import { posterize } from './texture';
+
+// Effect textures: white (or grey) shapes that are tinted, stretched and spun at runtime. Each is
+// painted at boot in several sizes and cut into flat steps; the one nearest to the size on screen
+// is used, so an effect's pixels stay about as large as everything else's.
 
 type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -10,14 +13,24 @@ const rng = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0
 /** animation length of the explosion flipbook */
 export const BOOM_FRAMES = 8;
 
+/** texture widths, in world units */
+const SIZES = [16, 32, 64, 128, 256];
+/** the texture whose pixels come out closest to one world unit when drawn this wide */
+export const fxTex = (key: string, width: number): string => `${key}-${SIZES.find((s) => width <= s * 1.4) ?? 256}`;
+
 export function makeVfxTextures(scene: Phaser.Scene): void {
   const add = (key: string, w: number, h: number, draw: (x: Ctx) => void) => {
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    const x = c.getContext('2d')!;
-    draw(x);
-    scene.textures.addCanvas(key, c)?.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    for (const W of SIZES) {
+      const c = document.createElement('canvas'), k = W / w;
+      c.width = W;
+      c.height = Math.max(3, Math.round(h * k));
+      const x = c.getContext('2d', { willReadFrequently: true })!;
+      x.scale(k, c.height / h);
+      draw(x);
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      posterize(x, c.width, c.height);
+      scene.textures.addCanvas(`${key}-${W}`, c);
+    }
   };
   const radial = (x: Ctx, cx: number, cy: number, r: number, stops: [number, number][], rgb = '255,255,255') => {
     const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
@@ -28,9 +41,9 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
   const white = (a: number) => `rgba(255,255,255,${a})`;
 
   // a shock front: bright leading edge, wake fading inwards
-  add('fx-ring', 128, 128, (x) => radial(x, 64, 64, 64, [[0, 0], [0.62, 0.02], [0.8, 0.22], [0.91, 0.9], [0.95, 1], [1, 0]]));
+  add('fx-ring', 128, 128, (x) => radial(x, 64, 64, 64, [[0, 0], [0.8, 0.1], [0.84, 0.4], [0.9, 0.6], [0.92, 1], [0.99, 1], [1, 0]]));
   add('fx-shock', 128, 128, (x) => {
-    radial(x, 64, 64, 64, [[0, 0], [0.45, 0], [0.78, 0.35], [0.9, 1], [1, 0]]);
+    radial(x, 64, 64, 64, [[0, 0], [0.5, 0], [0.7, 0.35], [0.86, 0.5], [0.94, 0.7], [1, 0]]);
     // ragged wake
     x.globalCompositeOperation = 'destination-out';
     const r = rng(4);
@@ -38,33 +51,31 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
     for (let i = 0; i < 46; i++) { x.rotate(r() * TAU); x.fillStyle = `rgba(0,0,0,${0.25 + r() * 0.6})`; x.beginPath(); x.moveTo(20, 0); x.lineTo(50 + r() * 9, -1.4 - r() * 2); x.lineTo(50 + r() * 9, 1.4 + r() * 2); x.fill(); }
   });
   // a filled danger zone: faint inside, stronger towards a crisp rim
-  add('fx-zone', 128, 128, (x) => radial(x, 64, 64, 64, [[0, 0.22], [0.7, 0.34], [0.93, 0.62], [0.945, 1], [0.985, 1], [1, 0]]));
-  add('fx-dot', 64, 64, (x) => radial(x, 32, 32, 32, [[0, 1], [0.5, 0.95], [0.85, 0.5], [1, 0]]));
+  add('fx-zone', 128, 128, (x) => radial(x, 64, 64, 64, [[0, 0.2], [0.91, 0.2], [0.93, 1], [0.99, 1], [1, 0]]));
+  add('fx-dot', 64, 64, (x) => radial(x, 32, 32, 32, [[0, 1], [0.97, 1], [1, 0]]));
   add('fx-flash', 128, 128, (x) => {
-    radial(x, 64, 64, 64, [[0, 1], [0.12, 0.75], [0.35, 0.18], [1, 0]]);
+    radial(x, 64, 64, 64, [[0, 1], [0.3, 1], [0.34, 0], [1, 0]]);
     x.translate(64, 64);
     for (let i = 0; i < 8; i++) {
       const L = i % 2 ? 34 : 62;
-      x.fillStyle = white(i % 2 ? 0.5 : 0.85);
-      x.beginPath(); x.moveTo(0, -3.4); x.lineTo(L, 0); x.lineTo(0, 3.4); x.fill();
+      x.fillStyle = white(1);
+      x.beginPath(); x.moveTo(0, -7); x.lineTo(L, 0); x.lineTo(0, 7); x.fill();
       x.rotate(TAU / 8);
     }
   });
   // horizontal light: soft across, solid along
   add('fx-beam', 64, 32, (x) => {
     const g = x.createLinearGradient(0, 0, 0, 32);
-    for (const [o, a] of [[0, 0], [0.25, 0.2], [0.42, 0.75], [0.5, 1], [0.58, 0.75], [0.75, 0.2], [1, 0]]) g.addColorStop(o, white(a));
+    for (const [o, a] of [[0, 0.5], [0.2, 0.5], [0.24, 1], [0.76, 1], [0.8, 0.5], [1, 0.5]]) g.addColorStop(o, white(a));
     x.fillStyle = g;
     x.fillRect(0, 0, 64, 32);
   });
-  // comet tail: head on the right
+  // comet tail: two nested wedges, the head on the right
   add('fx-tail', 128, 32, (x) => {
-    for (let i = 0; i < 128; i++) {
-      const k = i / 127, g = x.createLinearGradient(0, 16 - 15 * k, 0, 16 + 15 * k), a = k ** 1.6 * (i > 118 ? (127 - i) / 9 : 1);
-      g.addColorStop(0, white(0)); g.addColorStop(0.5, white(a)); g.addColorStop(1, white(0));
-      x.fillStyle = g;
-      x.fillRect(i, 16 - 15 * k, 1, 30 * k);
-    }
+    const wedge = (from: number, half: number, a: number) => { x.fillStyle = white(a); x.beginPath(); x.moveTo(from, 16); x.lineTo(112, 16 - half); x.quadraticCurveTo(134, 16, 112, 16 + half); x.fill(); };
+    wedge(0, 14, 0.5);
+    x.globalCompositeOperation = 'source-atop';
+    wedge(44, 8, 1);
   });
   add('fx-swirl', 192, 192, (x) => {
     x.translate(96, 96);
@@ -83,8 +94,6 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
   const circle = (key: string, S: number, body: (x: Ctx, R: number) => void) => add(key, S, S, (x) => {
     x.translate(S / 2, S / 2);
     x.strokeStyle = x.fillStyle = '#fff';
-    x.shadowColor = '#fff';
-    x.shadowBlur = 5;
     body(x, S / 2 - 5);
   });
   const ring = (x: Ctx, r: number, w: number, a = 1) => { x.globalAlpha = a; x.lineWidth = w; x.beginPath(); x.arc(0, 0, r, 0, TAU); x.stroke(); x.globalAlpha = 1; };
@@ -96,7 +105,7 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
   };
   // 八卦阵: eight trigrams around a yin-yang
   circle('fx-bagua', 256, (x, R) => {
-    ring(x, R, 3); ring(x, R * 0.94, 1, 0.7); ring(x, R * 0.68, 2); ring(x, R * 0.32, 2);
+    ring(x, R, 4); ring(x, R * 0.68, 3); ring(x, R * 0.32, 3);
     for (let i = 0; i < 8; i++) {
       x.save();
       x.rotate((i / 8) * TAU);
@@ -110,7 +119,7 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
       x.fillRect(-0.7, -R * 0.68, 1.4, R * 0.36);
       x.restore();
     }
-    poly(x, R * 0.68, 8, 3, 1);
+    poly(x, R * 0.68, 8, 3, 2.4);
     const r = R * 0.28;
     x.beginPath(); x.arc(0, 0, r, Math.PI / 2, -Math.PI / 2); x.arc(0, -r / 2, r / 2, -Math.PI / 2, Math.PI / 2); x.arc(0, r / 2, r / 2, -Math.PI / 2, Math.PI / 2, true); x.fill();
     x.beginPath(); x.arc(0, r / 2, r * 0.14, 0, TAU); x.fill();
@@ -119,9 +128,9 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
   });
   // a seal of nested stars and ticks
   circle('fx-seal', 256, (x, R) => {
-    ring(x, R, 3); ring(x, R * 0.9, 1.4, 0.8); ring(x, R * 0.55, 2);
+    ring(x, R, 4); ring(x, R * 0.55, 3);
     for (let i = 0; i < 36; i++) { x.save(); x.rotate((i / 36) * TAU); x.globalAlpha = i % 3 ? 0.5 : 1; x.fillRect(-1, -R, 2, R * (i % 3 ? 0.05 : 0.1)); x.restore(); }
-    poly(x, R * 0.9, 6, 2, 2); poly(x, R * 0.9, 6, 2, 2, TAU / 12); poly(x, R * 0.55, 8, 3, 1.2);
+    poly(x, R * 0.9, 6, 2, 3); poly(x, R * 0.9, 6, 2, 3, TAU / 12); poly(x, R * 0.55, 8, 3, 2.4);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU - Math.PI / 2; x.beginPath(); x.arc(Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9, 6, 0, TAU); x.fill(); }
   });
   // 莲花: petals for meditation, fire lotus and rebirth
@@ -159,13 +168,13 @@ export function makeVfxTextures(scene: Phaser.Scene): void {
       const k = (f + 0.6) / BOOM_FRAMES, r = rng(99), R = (N / 2 - 3) * (0.5 + 0.5 * k ** 0.45);
       for (let i = 0; i < 34; i++) {
         const a = r() * TAU, d = Math.sqrt(r()) * R * (0.42 + 0.34 * k), s = R * (0.2 + r() * 0.22) * (1 - k * 0.45), g = r();
-        radial(x, N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d, s, [[0, 0.95 - k * 0.45], [0.55, 0.75 - k * 0.5], [1, 0]], g < 0.35 + k * 0.4 ? '178,170,170' : '255,255,255');
+        radial(x, N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d, s, [[0, 1], [0.9, 1], [1, 0]], g < 0.35 + k * 0.4 ? '178,170,170' : '255,255,255');
       }
       // the middle burns out first
       x.globalCompositeOperation = 'destination-out';
-      if (k > 0.3) radial(x, N / 2, N / 2, R * (k - 0.2) * 1.05, [[0, 1], [0.6, 0.85], [1, 0]], '0,0,0');
+      if (k > 0.3) radial(x, N / 2, N / 2, R * (k - 0.2) * 1.05, [[0, 1], [0.9, 1], [1, 0]], '0,0,0');
       const q = rng(7 + f);
-      if (k > 0.45) for (let i = 0; i < 16; i++) { const a = q() * TAU, d = R * (0.45 + q() * 0.5); radial(x, N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d, R * 0.22 * k, [[0, 0.9], [1, 0]], '0,0,0'); }
+      if (k > 0.45) for (let i = 0; i < 16; i++) { const a = q() * TAU, d = R * (0.45 + q() * 0.5); radial(x, N / 2 + Math.cos(a) * d, N / 2 + Math.sin(a) * d, R * 0.22 * k, [[0, 1], [0.8, 1], [1, 0]], '0,0,0'); }
     });
   // ink splash
   add('fx-ink', 128, 128, (x) => {

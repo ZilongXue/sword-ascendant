@@ -1,11 +1,9 @@
 import Phaser from 'phaser';
 import { SPRITES, size } from './art';
-import { DENSITY } from './pix';
 import { snap, view } from './view';
 import { drawAuras, drawCharge, drawFx, drawHazards, drawLotus } from './effects';
 import { LightMap } from './light';
-import { finish } from './postfx';
-import { Vfx } from './vfx';
+import { UNDER, Vfx } from './vfx';
 import {
   AFFIXES, BOSSES, DUALS, ENEMIES, MAPS, mapById, type MapDef, resistText, type BossDef, type Resist, PASSIVES, SCHOOLS, SCHOOL_ORDER, SKILLS, STAT_LABEL, TIER_AT,
   majorRealm, realmName, awakenOf, SKILL_MAX, PASSIVE_MAX, EARLY_AFFIXES, type EnemyDef, type School, type StatKey, type Stats,
@@ -30,6 +28,8 @@ import {
   KARMA, BEASTS, BELL_STUN, HERO_TINT, NOVA_HEAL, PATH_COLOR, addKarma, beastLabel, beastMove, karmaLabel, karmaMods, karmaSummary, newKarma, pathSkillOf,
   skillAllowed, stoneMul, thunderMul, type KarmaState, type Path,
 } from './karma';
+import { drawAura, heroRing } from './aura';
+import { HERO_LIFT } from './heroes';
 import { karmaHud, resetKarmaHud } from '../ui/karmaHud';
 import { drawMed, medHit, medRow, medStand, newMed, sitting, tickMed, MED, type MedState } from './meditate';
 import {
@@ -360,7 +360,7 @@ export class GameScene extends Phaser.Scene {
     this.forms = this.makeFormations();
     this.texKeys = (this.registry.get('texKeys') as string[] | undefined) ?? this.textures.getTextureKeys().filter((k) => !/^terrain-\d+$/.test(k)).sort();
     this.texIdx = new Map(this.texKeys.map((k, i) => [k, i]));
-    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6).setTileScale(1 / DENSITY);
+    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
     this.under = this.add.graphics().setDepth(-1e5);
     this.over = this.add.graphics().setDepth(1e6);
     this.vfx = new Vfx(this);
@@ -486,10 +486,16 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** 这一帧该用的贴图；御剑仙人停下时也在空中浮动 */
+  private heroTex(p: Hero): string {
+    const key = heroById(p.meta.hero).sprite;
+    if (sitting(p.med)) return `${key}Sit0`;
+    return key + (Math.floor(key === 'hero' ? this.t * 6 : p.anim) % 4);
+  }
+
   private mkHero(idx: number, meta: Meta, remote: boolean): Hero {
     const shadow = this.add.image(0, 10, 'shadow0').setDepth(-1e4).setScale(0.62);
-    const img = this.add.image(0, 0, 'hero0');
-    if (idx === 1) img.setTint(0xc8e0ff);
+    const img = this.add.image(0, 0, `${heroById(meta.hero).sprite}0`);
     this.pool?.track(shadow);
     this.pool?.track(img);
     return {
@@ -1029,8 +1035,8 @@ export class GameScene extends Phaser.Scene {
       this.me.x = x; this.me.y = y;
       this.me.img.setPosition(x, y);
       const mine = this.ents.get(head.me[0]), sh = this.ents.get(head.me[1]);
-      mine?.img.setPosition(x, y).setDepth(y + 8);
-      sh?.img.setPosition(x, y + 8);
+      mine?.img.setPosition(x, y - HERO_LIFT).setDepth(y + 8);
+      sh?.img.setPosition(x, y + 13);
       this.me.hp = head.hud[0];
       this.me.mhp = head.hud[1];
     }
@@ -1162,11 +1168,10 @@ export class GameScene extends Phaser.Scene {
     const v = this.cameras.main.worldView;
     const bx = Math.floor(v.x) - 32, by = Math.floor(v.y) - 32;
     this.bg.setPosition(bx, by).setSize(Math.ceil(v.width) + 64, Math.ceil(v.height) + 64);
-    this.bg.tilePositionX = bx * DENSITY;
-    this.bg.tilePositionY = by * DENSITY;
+    this.bg.tilePositionX = bx;
+    this.bg.tilePositionY = by;
 
     this.stage.lite = isLite();
-    finish(this.cameras.main, this.map.id);
     if (fxLevel() === 1) this.stage.q = Math.min(this.stage.q, 0.35);
     const t0 = performance.now();
     if (this.role === 'guest') {
@@ -1235,15 +1240,15 @@ export class GameScene extends Phaser.Scene {
         } else p.shieldT = p.S.shieldCd * shieldCdMul(this.jie);
         this.tickMeditation(p, !!(inp.x || inp.y), dt);
       } else medStand(p.med);
-      p.img.setPosition(snap(p.x), snap(p.y)).setFlipX(p.face < 0).setTexture(sitting(p.med) ? 'heroSit0' : 'hero' + (Math.floor(p.anim) % 4)).setDepth(p.y + 8);
+      p.img.setPosition(snap(p.x), snap(p.y) - HERO_LIFT).setFlipX(p.face < 0).setTexture(this.heroTex(p)).setDepth(p.y + 8);
       p.img.setRotation(p.down ? -Math.PI / 2 : 0);
       p.img.setAlpha(p.down ? 0.6 : p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
       if (p.down) p.img.setTint(0x808890);
       else if (p.karma.path) p.img.setTint(HERO_TINT[p.karma.path]);
-      else if (p.idx === 1) p.img.setTint(0xc8e0ff);
-      else if (heroById(p.meta.hero).tint) p.img.setTint(heroById(p.meta.hero).tint!);
+      // 两人选了同一个角色时，队友偏蓝一点好分清
+      else if (p.idx === 1 && heroById(p.meta.hero) === heroById(this.heroes[0].meta.hero)) p.img.setTint(0xc8e0ff);
       else p.img.clearTint();
-      p.shadow.setPosition(snap(p.x), snap(p.y) + 10);
+      p.shadow.setPosition(snap(p.x), snap(p.y) + 13);
     }
     this.tickRevive(dt);
 
@@ -1551,7 +1556,7 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** 后期特殊妖怪：符师、血蛊、铁骑 */
+  /** 后期特殊妖怪：夔牛、火狻猊、墨麒麟 */
   private spawnSpecials(): void {
     const t = this.t, n = specialCount(t, this.jie);
     const kinds = ['gu', 'rider', 'shaman'];
@@ -1759,6 +1764,7 @@ export class GameScene extends Phaser.Scene {
     const bossDef = kind === 2 ? BOSSES.find((b) => b.id === key)! : undefined;
     const d: EnemyDef = bossDef
       ? { name: bossDef.name, sprite: bossDef.sprite, hp: bossDef.hp, spd: bossDef.spd, dmg: bossDef.dmg, xp: 80, r: bossDef.r, color: bossDef.color, from: 1e9, weight: 0 }
+      : key === 'xinmo' ? { ...ENEMIES.xinmo, sprite: heroById((near ?? this.me).meta.hero).sprite } // 心魔就是你自己的样子
       : ENEMIES[key];
     const alive = this.alive();
     const h = near ?? alive[(R() * alive.length) | 0] ?? this.me;
@@ -1971,7 +1977,7 @@ export class GameScene extends Phaser.Scene {
         for (let j = i + 1; j < n; j++) {
           const A = a[i], B = a[j];
           let dx = B.x - A.x, dy = B.y - A.y;
-          const d2 = dx * dx + dy * dy, rr = A.r + B.r;
+          const d2 = dx * dx + dy * dy, rr = (A.r + B.r) * 1.3; // 造型比碰撞圈宽，排开一点才看得清
           if (d2 < rr * rr && d2 > 0.01) {
             const d = Math.sqrt(d2), o = ((rr - d) / d) * 0.25;
             dx *= o; dy *= o;
@@ -1989,7 +1995,7 @@ export class GameScene extends Phaser.Scene {
     this.updateHazards(dt);
   }
 
-  /** 符师远处画符召怪；血蛊贴身后点燃引信自爆；铁骑蓄力后沿红线冲锋 */
+  /** 夔牛远处擂鼓召怪；火狻猊贴身后点燃引信自爆；墨麒麟蓄力后沿红线冲锋 */
   private specialAI(e: Enemy, p: Hero, dt: number, nx: number, ny: number, l: number, vx: number, vy: number): [number, number] {
     e.stT -= dt;
     e.atkT -= dt;
@@ -2232,7 +2238,7 @@ export class GameScene extends Phaser.Scene {
             e.armorT = 4;
             this.shake(300, 0.012);
             this.addFx({ kind: 'ring', x: e.x, y: e.y, r: 62, life: 0.4, ml: 0.4, color: 0xc0c8d6 });
-            this.toast(L('石魔将破甲了，快输出！', 'The Stone Demon General\'s armor is broken. Strike now!'), 1800);
+            this.toast(L('玄甲天将破甲了，快输出！', 'The Heavenly General\'s armor is broken. Strike now!'), 1800);
           }
         }
         break;
@@ -2635,7 +2641,7 @@ export class GameScene extends Phaser.Scene {
     if (h.tier.fire >= 3 && src.tags.includes('fire') && !src.noProc) this.explode(h, e.x, e.y, 18, 8 + 2 * this.team.level, true);
     e.label?.destroy();
     e.label = undefined;
-    // 血蛊在引爆前被斩杀：引信熄灭
+    // 火狻猊在引爆前被斩杀：引信熄灭
     if (e.fuse) { const f = e.fuse; this.hazards = this.hazards.filter((z) => z !== f); e.fuse = undefined; }
     if (e.frost) { e.frost.life = 0; e.frost = undefined; }
     if (e.affixes.includes('bomb')) this.hazards.push({ kind: 'slam', x: e.x, y: e.y, r: 44, delay: 1.0, life: 0, dmg: e.dmg * 1.2, tick: 0 });
@@ -2699,7 +2705,7 @@ export class GameScene extends Phaser.Scene {
       this.shake(140, 0.008, p);
       this.snd('hurt', p);
     }
-    this.number(p.x, p.y - 12, d, 0xff4d5e, false, true);
+    this.number(p.x, p.y - 32, d, 0xff4d5e, false, true);
     this.burst(p.x, p.y, 0xff4d5e, 8, 50);
     if (p.tier.body >= 3) this.shockwave(p, p.x, p.y, 40, 10 + 3 * this.team.level, 3, ['body'], true);
     else if (p.meta.hero === 'wuseng') this.shockwave(p, p.x, p.y, 34, 6 + 2 * this.team.level, 2.5, ['body'], true);
@@ -2718,7 +2724,7 @@ export class GameScene extends Phaser.Scene {
     this.stop = 0.12;
     this.shake(320, 0.016, p);
     this.snd('hurt', p);
-    this.number(p.x, p.y - 12, d, 0xff4d5e, true, true);
+    this.number(p.x, p.y - 32, d, 0xff4d5e, true, true);
     this.burst(p.x, p.y, 0xff4d5e, 16, 80);
     if (p.hp <= 0) this.onFall(p);
   }
@@ -3362,8 +3368,8 @@ export class GameScene extends Phaser.Scene {
     w.cd = st.cd! * p.S.cd;
     w.dist = 0;
     if (this.shades.filter((s) => s.by === p).length >= 12) return;
-    const img = this.pool.get('hero' + (Math.floor(p.anim) % 4)).setTint(w.fz ? 0xffd0a0 : 0xa080ff).setAlpha(0.6).setFlipX(p.face < 0).setDepth(p.y + 7);
-    img.setPosition(snap(p.x), snap(p.y));
+    const img = this.pool.get(this.heroTex(p)).setTint(w.fz ? 0xffd0a0 : 0xa080ff).setAlpha(0.6).setFlipX(p.face < 0).setDepth(p.y + 7);
+    img.setPosition(snap(p.x), snap(p.y) - HERO_LIFT);
     this.shades.push({ by: p, w, img, x: p.x, y: p.y, t: 0.55, mul: 1 });
   }
 
@@ -3607,7 +3613,7 @@ export class GameScene extends Phaser.Scene {
     if (demon) {
       const cost = Math.floor(p.hp * 0.2);
       p.hp -= cost;
-      this.number(p.x, p.y - 12, cost, 0xff4d5e, false, true);
+      this.number(p.x, p.y - 32, cost, 0xff4d5e, false, true);
     }
     const dmg = (30 + 8 * this.team.level) * (demon ? 3 : 2);
     let killed = 0;
@@ -3672,7 +3678,7 @@ export class GameScene extends Phaser.Scene {
     if (it.kind === 'pill') {
       const h = p.mhp * 0.3 * (1 + 0.25 * lv(p.meta, 'pill')) * lh.pill(this.lh);
       p.hp = Math.min(p.mhp, p.hp + h);
-      this.number(p.x, p.y - 14, Math.round(h), 0x7fffa0, false, true);
+      this.number(p.x, p.y - 34, Math.round(h), 0x7fffa0, false, true);
       this.toast(L('服下回春丹，恢复生命', 'Took a rejuvenation pill and recovered HP'), 2600, p);
       this.snd('level', p);
     } else if (it.kind === 'soul' && it.aff) {
@@ -4107,6 +4113,8 @@ export class GameScene extends Phaser.Scene {
     // 角色天赋与周天
     const hero = h.meta.hero, zt = 1 + ZT_STEP * (h.meta.zt ?? 0);
     if (hero === 'jianke') S.multi += 1;
+    if (hero === 'douli') S.might *= 1.15;
+    if (hero === 'baifa') { S.xpMul *= 1.15; S.regen += 0.5; }
     if (hero === 'tianshi') S.crit = Math.min(0.75, S.crit + 0.15);
     if (hero === 'wuseng') { S.spd *= 0.9; S.mag *= 0.7; }
     S.might *= zt;
@@ -4283,14 +4291,14 @@ export class GameScene extends Phaser.Scene {
     if (this.role === 'host' && showNum(this.gPrefs.nums, big, self)) this.ev(['n', Math.round(x), Math.round(y), n, color, big, self], { x, y });
     if (!showNum(settings.nums, big, self)) return;
     if (this.nums.length > (fxLevel() ? 40 : 110) && !big) return;
-    const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setFontSize(7).setLetterSpacing(-3);
+    const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setFontSize(7).setLetterSpacing(-1);
     t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(snap(x), snap(y));
     this.nums.push({ t, x, y, life: big ? 0.8 : 0.6 });
   }
 
   // Decorations are placed by hashing 64-unit world cells, so the endless map is stable and needs no storage.
   private scenery(dt: number): void {
-    const v = this.cameras.main.worldView, C = 64, M = 48;
+    const v = this.cameras.main.worldView, C = 64, M = 76;
     const x0 = Math.floor((v.x - M) / C), x1 = Math.floor((v.right + M) / C), y0 = Math.floor((v.y - M) / C), y1 = Math.floor((v.bottom + M) / C);
     const seen = new Set<number>();
     for (let cx = x0; cx <= x1; cx++)
@@ -4380,6 +4388,18 @@ export class GameScene extends Phaser.Scene {
       if (a.length > 7 && a[4] < 0) drawMed(this.vfx, this.light, o, me ? this.me.x : a[0], me ? this.me.y : a[1], a[5], a[6], a[7], tnow, puff);
     });
     else for (const h of this.heroes) if (!h.down) { const [f, st, rt] = medRow(h.med); drawMed(this.vfx, this.light, o, h.x, h.y, f, st, rt, tnow, puff); }
+    // 身上的剑光、火苗、雷屑
+    const av = this.viewOf(p), minor = !isLite() && perf.level === 0;
+    const aura = (img: Img) => {
+      if (Math.abs(img.x - av.centerX) < av.width / 2 + 30 && Math.abs(img.y - av.centerY) < av.height / 2 + 30) drawAura(img, dt, fxScale(), minor, puff, (x, y, r, c, a) => this.light.add(x, y, r, c, a));
+      const ring = heroRing(img.texture.key);
+      if (ring && !img.rotation) this.vfx.put('fx-ring', snap(img.x), snap(img.y) + HERO_LIFT + 13, 44, 20, ring, 0.85, { depth: UNDER }); // 主角脚下的光环，混战里一眼找到自己
+    };
+    if (this.role === 'guest') for (const e of this.ents.values()) aura(e.img);
+    else {
+      for (const h of this.heroes) if (!h.down) aura(h.img);
+      for (const e of this.enemies) if (!e.dead) aura(e.img);
+    }
     drawHazards(this.vfx, this.light, o, this.hazards, this.time.now / 1000, p, this.viewOf(p));
     // magnet hint & boss telegraph
     for (const e of this.enemies) {
@@ -4421,7 +4441,7 @@ export class GameScene extends Phaser.Scene {
           .setOrigin(0.5, 1).setResolution(6).setDepth(1e6 - 1);
       }
       const inside = v.contains(mx, my);
-      this.mateTag.setVisible(inside).setPosition(snap(mx), snap(my - 11));
+      this.mateTag.setVisible(inside).setPosition(snap(mx), snap(my - 40));
       if (!inside) {
         const cx = v.centerX, cy = v.centerY, dx = mx - cx, dy = my - cy;
         const k = Math.min((v.width / 2 - 10) / Math.abs(dx || 1e-6), (v.height / 2 - 10) / Math.abs(dy || 1e-6));

@@ -109,7 +109,7 @@ export function drawMed(
     if (Math.random() < 0.15 + 0.35 * k) puff(x + (Math.random() - 0.5) * 16, y + 4, Math.random() < 0.3 ? 0xffffff : col, (Math.random() - 0.5) * 6, -18 - 20 * k, 0.6 + Math.random() * 0.4);
   }
   if (frac > 0.005) {
-    const cy = y - 15;
+    const cy = y - 38;
     o.lineStyle(3, 0x2a2238, 0.55).beginPath();
     o.arc(x, cy, 6, 0, TAU, false);
     o.strokePath();

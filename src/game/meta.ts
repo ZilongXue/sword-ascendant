@@ -33,18 +33,20 @@ export const UPGRADES: Upgrade[] = [
 
 export const START_SKILLS = ['swordQi', 'flyingSword', 'palmThunder', 'thunderTalisman', 'samadhiFire', 'fireLotus', 'vajraFist'];
 export const UNLOCK_COST = 150;
+/** 开局就能选的角色，其余在宗门解锁 */
+export const FREE_HEROES = ['jianke', 'douli', 'baifa'];
 
 export const upCost = (u: Upgrade, l: number) => Math.round(u.base * (l + 1) * (1 + l * 0.35));
 
 export function loadMeta(): Meta {
-  const d: Meta = { stones: 0, total: 0, up: {}, owned: ['swordQi'], start: 'swordQi', runs: 0, map: 'qingyun', cleared: [], lunhui: {}, lh: 0, zt: 0, hero: 'jianke', heroes: ['jianke'] };
+  const d: Meta = { stones: 0, total: 0, up: {}, owned: ['swordQi', 'flyingSword'], start: 'flyingSword', runs: 0, map: 'qingyun', cleared: [], lunhui: {}, lh: 0, zt: 0, hero: 'jianke', heroes: [...FREE_HEROES] };
   try {
     const m = JSON.parse(localStorage.getItem(META_KEY) || 'null') as Partial<Meta> | null;
     if (m) Object.assign(d, m);
   } catch { /* storage unavailable */ }
   if (!d.owned.includes('swordQi')) d.owned.push('swordQi');
   if (!d.owned.includes(d.start)) d.start = 'swordQi';
-  if (!d.heroes.includes('jianke')) d.heroes.push('jianke');
+  for (const id of FREE_HEROES) if (!d.heroes.includes(id)) d.heroes.push(id);
   if (!d.heroes.includes(d.hero)) d.hero = 'jianke';
   return d;
 }

@@ -3,12 +3,12 @@ import { fxLevel } from './perf';
 import { darkness, type RGB } from './color';
 
 // Light and shade over the whole picture. The scene is multiplied by a tiny light map: the hour's
-// ambient colour, darker towards the screen's corners, plus a pool of coloured light around every
+// ambient colour, at night darker towards the screen's corners, plus a pool of coloured light around every
 // hero, lamp, fire and spell. At night the world goes dark and those pools are what you see by.
 // On trimmed effects a flat multiply rectangle stands in for it.
 
-/** world units per light-map pixel: light is soft, so it needs very little resolution */
-const CELL = 5;
+/** world units per light-map pixel: pools of light fall in chunky steps, like the rest of the art */
+const CELL = 4;
 const KEY = 'light-map';
 
 /** how far the shade reaches past the view, so a camera shake or a quick pan never bares an edge */
@@ -49,32 +49,31 @@ export class LightMap {
     this.lights.length = 0;
   }
 
-  /** the map is only about 90 x 45 cells, so summing the lights here is cheaper than another render target */
+  /** the map is only about 120 x 60 cells, so summing the lights here is cheaper than another render target */
   private paint(v: Phaser.Geom.Rectangle): void {
     const w = Math.ceil((v.width + EDGE * 2) / CELL) + 1, h = Math.ceil((v.height + EDGE * 2) / CELL) + 1;
     if (!this.data || this.data.width !== w || this.data.height !== h) this.resize(w, h);
     // cells sit on a fixed world grid, so light does not shimmer while the camera moves
     const gx = Math.floor((v.x - EDGE) / CELL), gy = Math.floor((v.y - EDGE) / CELL), S = this.sum, L = this.lights, d = this.data!.data;
-    const [ar, ag, ab] = split(this.ambient), rim = this.rim, k = 0.3 + this.dark * 0.35;
+    const [ar, ag, ab] = split(this.ambient), rim = this.rim, k = this.dark * 0.6, glow = Math.min(1, this.dark * 2);
     for (let i = 0, j = 0; i < rim.length; i++, j += 3) {
       const q = rim[i] * k;
       S[j] = ar * (1 - q); S[j + 1] = ag * (1 - q); S[j + 2] = ab * (1 - q * 0.7);
     }
     for (let i = 0; i < L.length; i += 5) {
-      const cx = L[i] / CELL - gx, cy = L[i + 1] / CELL - gy, r = L[i + 2] / CELL, a = L[i + 4], [lr, lg, lb] = split(L[i + 3]);
+      const cx = L[i] / CELL - gx, cy = L[i + 1] / CELL - gy, r = L[i + 2] / CELL, a = L[i + 4] * glow, [lr, lg, lb] = split(L[i + 3]);
       const x0 = Math.max(0, Math.ceil(cx - r)), x1 = Math.min(w - 1, Math.floor(cx + r)), y0 = Math.max(0, Math.ceil(cy - r)), y1 = Math.min(h - 1, Math.floor(cy + r));
       for (let y = y0; y <= y1; y++)
         for (let x = x0; x <= x1; x++) {
           const q = 1 - ((x - cx) ** 2 + (y - cy) ** 2) / (r * r);
           if (q <= 0) continue;
-          const f = q * q * a, j = (y * w + x) * 3;
+          const f = (Math.ceil(q * 5) / 5) ** 2 * a, j = (y * w + x) * 3;
           S[j] += lr * f; S[j + 1] += lg * f; S[j + 2] += lb * f;
         }
     }
     for (let i = 0, j = 0; j < S.length; i += 4, j += 3) { d[i] = S[j]; d[i + 1] = S[j + 1]; d[i + 2] = S[j + 2]; }
     this.tex!.context.putImageData(this.data!, 0, 0);
     this.tex!.source[0].update();
-    this.tex!.setFilter(Phaser.Textures.FilterMode.LINEAR); // an upload resets it to nearest
     this.img!.setPosition((gx - 0.5) * CELL, (gy - 0.5) * CELL);
   }
 
@@ -87,7 +86,6 @@ export class LightMap {
     // written every frame and never drawn on: keep it off the GPU
     c.getContext('2d', { willReadFrequently: true });
     this.tex = T.addCanvas(KEY, c)!;
-    this.tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.img = (old ?? this.scene.add.image(0, 0, KEY).setDepth(this.depth).setBlendMode(Phaser.BlendModes.MULTIPLY)).setTexture(KEY).setOrigin(0).setScale(CELL);
     this.data = new ImageData(w, h);
     this.data.data.fill(255);

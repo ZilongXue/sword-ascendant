@@ -30,29 +30,28 @@ function foliage(g: G, blobs: [number, number, number][], seed: number, c: { rim
   }
 }
 
+/** 迎客松: flat clouds of needles on a leaning trunk */
 const PINE = (() => {
-  const g = new G(28, 38), r = rng(5);
-  g.stroke([[13.5, 36, 2], [13.8, 20, 1.2]], 'e').shade('e', 'l', 'f');
-  g.stroke([[12, 36, 0.8], [9.6, 37, 0.4]], 'f').stroke([[15, 36, 0.8], [17.4, 37, 0.4]], 'f');
-  const tiers: [number, number, number][] = [[29, 13, 9], [22.5, 11, 8], [16, 8.8, 7.4], [10, 6.4, 7], [5, 4, 6]];
-  for (const [y, w, h] of tiers) {
-    const pts: number[][] = [[13.5, y - h]];
-    for (let i = 0; i <= 6; i++) { const u = 1 - i / 3; pts.push([13.5 + u * w, y + (i % 2 ? -1.4 : 0.6) + (1 - Math.abs(u)) * 1.6]); }
-    g.poly(pts.map(([x, yy]) => [13.5 + (x - 13.5) * 1.05, yy + 0.7]), 'a').poly(pts, 'c').shade('c', 'd', 'b', 1.6);
-    for (let i = 0; i < w * 2.4; i++) {
-      const u = r() * 2 - 1, t = r(), x = 13.5 + u * w * t, yy = y - h * (1 - t) + 0.5;
-      g.stroke([[x, yy, 0.05], [x + u * 1.2, yy + 1, 0.05]], u < 0.1 ? 'd' : 'b');
-    }
+  const g = new G(56, 60);
+  g.area([[24, 59], [26, 44], [22, 32], [28, 18], [32, 18], [28, 32], [32, 44], [33, 59]], 'e');
+  g.stroke([[31, 58, 0.5], [30, 45, 0.5], [26, 32, 0.5], [30, 20, 0.5]], 'f').stroke([[25, 34, 0.5], [12, 30, 0.5]], 'e').stroke([[29, 40, 0.5], [46, 36, 0.5]], 'e').stroke([[26, 57, 0.1], [28, 46, 0.1]], 'l');
+  for (const [x, y, w] of [[12, 28, 12], [45, 33, 11], [20, 17, 13], [40, 20, 12], [30, 8, 13]]) {
+    g.oval(x - w - 1, y - 5, x + w + 1, y + 6, 'o').oval(x - w, y - 4, x + w, y + 5, 'a').oval(x - w + 1, y - 4, x + w - 2, y + 2, 'b');
+    for (let k = -w + 3; k < w - 3; k += 5) g.oval(x + k - 1, y - 5, x + k + 3, y - 2, 'c');
+    for (let k = -w + 4; k < w - 2; k += 4) g.dot(x + k, y + 4, 'o');
   }
-  return g.outline('o').sprite({ o: '#10241e', a: '#173a30', b: '#256048', c: '#3a8a5c', d: '#7cc880', e: '#7a5236', f: '#4a3222', l: '#a87850' });
+  return g.outline('o').sprite({ o: '#1a1b2e', a: '#2f6a5c', b: '#4a8f74', c: '#7dbb93', e: '#6e4a3a', f: '#4a2f2c', l: '#9a6e52' });
 })();
 
 const PEACH = (() => {
-  const g = new G(38, 36, 2);
-  g.stroke([[19, 34, 2.4], [18, 27, 1.7], [20, 20, 1.3]], 'e').stroke([[18, 27, 1.2], [11, 19, 0.8]], 'e').stroke([[19, 24, 1.1], [27, 17, 0.7]], 'e').shade('e', 'l', 'f');
-  g.stroke([[17, 34, 0.9], [13.6, 35, 0.4]], 'f').stroke([[21, 34, 0.9], [24.4, 35, 0.4]], 'f');
-  foliage(g, [[9, 16, 6.6], [29, 15, 7], [19, 17, 7], [14, 9, 6.8], [24, 8, 7], [19, 4.6, 5]], 11, { rim: 'a', mid: 'b', lit: 'c', spark: 'd' });
-  return g.outline('o').sprite({ o: '#4a2030', a: '#b0507a', b: '#ee92b4', c: '#ffdcea', d: '#ffffff', e: '#7a5236', f: '#4a3022', l: '#a87c58' });
+  const g = new G(50, 52), r = rng(4);
+  g.area([[20, 51], [23, 38], [18, 28], [22, 27], [26, 34], [32, 24], [35, 26], [29, 38], [31, 51]], 'e').stroke([[23, 50, 0.1], [25, 40, 0.1]], 'l').stroke([[29, 50, 0.4], [27, 40, 0.4]], 'f');
+  const ball = (x: number, y: number, s: number, c: string) => g.oval(x - s, y - s + 2, x + s, y + s - 2, c);
+  for (const [x, y, s] of [[14, 24, 10], [36, 23, 11], [25, 14, 12], [25, 26, 9]]) ball(x, y, s, 'a');
+  const tops = [[12, 21, 8], [35, 20, 9], [24, 11, 10], [25, 23, 6]];
+  for (const [x, y, s] of tops) ball(x, y, s, 'b');
+  for (let i = 0; i < 48; i++) { const [x, y, s] = tops[i % 4], a = r() * PI * 2, d = Math.sqrt(r()) * 0.86; g.rect(Math.round(x + cos(a) * s * d), Math.round(y + sin(a) * (s - 2) * d), 2, 1, i % 9 ? 'c' : 'd'); }
+  return g.outline('o').sprite({ o: '#1a1b2e', a: '#d9738f', b: '#f2a5b8', c: '#fcd7de', d: '#ffffff', e: '#5a3a3a', f: '#41282c', l: '#7e5650' });
 })();
 
 const BAMBOO = (() => {
@@ -90,13 +89,16 @@ const BIGBAMBOO = (() => {
 })();
 
 const ROCK = (() => {
-  const g = new G(22, 15);
-  g.poly([[1, 13], [2.4, 7], [7, 2], [12, 1], [17, 4.6], [20.6, 10], [20.4, 13.4]], 'b').shade('b', 'c', 'a', 1.6);
-  g.poly([[4, 6.4], [7.4, 2.8], [12, 2], [10, 6.4], [6, 8]], 'd');
-  g.poly([[12.6, 2.6], [16.4, 5.4], [15, 9], [10.8, 6.6]], 'c');
-  g.stroke([[10.4, 6.6, 0.1], [9, 10, 0.1], [11, 13, 0.1]], 'a').stroke([[15, 9, 0.1], [17.4, 12.6, 0.1]], 'a');
-  g.poly([[13, 11], [16, 9.6], [20.6, 11.6], [20.6, 14], [12, 14]], 'f').ell(4, 12.8, 3, 1.2, 'f').dot(14, 10.6, 'm').dot(16, 10.4, 'm').dot(18, 11.4, 'm').dot(3, 12, 'm').dot(5, 12.4, 'm');
-  return g.outline('o').sprite({ o: '#232836', a: '#4a5266', b: '#7c8598', c: '#a8b2c4', d: '#dce4ee', f: '#5c9a52', m: '#9ad078' });
+  const g = new G(33, 20);
+  const stone = (x: number, y: number, w: number, h: number) => {
+    const at = (p: number[][]) => p.map(([u, v]) => [x + u * w, y + v * h]);
+    g.area(at([[0, 1], [0.08, 0.45], [0.35, 0], [0.62, 0.12], [0.92, 0.5], [0.96, 1]]), 'b').area(at([[0.1, 0.5], [0.35, 0.07], [0.58, 0.2], [0.4, 0.55]]), 'c').area(at([[0.62, 0.3], [0.86, 0.55], [0.96, 1], [0.6, 1]]), 'a');
+  };
+  stone(11, 1, 21, 17);
+  g.outline('o');
+  stone(1, 10, 13, 8);
+  g.area([[14, 17], [17, 16], [20, 18], [14, 18]], 'f').dot(16, 16, 'm').dot(4, 17, 'f').dot(5, 17, 'm').dot(6, 17, 'f');
+  return g.outline('o').sprite({ o: '#1a1b2e', a: '#626a80', b: '#8c93a4', c: '#b3bac8', d: '#dce4ee', f: '#5b9070', m: '#8dc096' });
 })();
 
 const LANTERN = (() => {
@@ -107,31 +109,20 @@ const LANTERN = (() => {
   return g.outline('o').sprite({ o: '#232836', a: '#5a6274', b: '#98a2b4', c: '#dfe6f0', d: '#ffc860', w: '#fff8d8', k: '#3a3240' });
 })();
 
+/** 凉亭: two sweeping teal roofs over red columns on a stone terrace */
 const PAVILION = (() => {
-  const g = new G(46, 40), cx = 22.5;
-  g.rect(1, 35, 44, 4, 'p').rect(3, 33, 40, 2.4, 'q').shade('p', 'q', 'n');
-  for (let x = 5; x < 42; x += 6) g.rect(x, 35.6, 0.5, 3, 'n');
-  g.rect(19, 35, 8, 1.4, 'q').rect(18, 37, 10, 1.4, 'q');
-  // back rail, table, columns
-  g.rect(8, 27, 30, 1, 'y').rect(8, 30, 30, 0.6, 'y');
-  for (let x = 10; x < 37; x += 3) g.rect(x, 27.4, 0.6, 5.6, 'h');
-  g.rect(20.4, 29, 5, 1, 'q').rect(22, 30, 1.6, 3, 'p').rect(22, 27.4, 1.4, 1.6, 'w');
-  for (const x of [6, 14.6, 29, 37.6]) g.rect(x, 17, 2, 16.4, 'r').rect(x - 0.5, 32, 3, 1.4, 'p');
-  g.shade('r', 'i', 's');
-  g.rect(5, 18, 36, 1.6, 's').rect(5, 18.4, 36, 0.5, 'g');
-  for (let x = 9; x < 38; x += 5) g.rect(x, 19.6, 3, 1, 'g');
-  // double roof with upturned eaves
-  const roof = (y: number, w: number, h: number, top: number) => {
-    const pts = [[cx - w, y - 2.4], [cx - w * 0.72, y - h * 0.42], [cx - top, y - h], [cx + top, y - h], [cx + w * 0.72, y - h * 0.42], [cx + w, y - 2.4], [cx + w * 0.8, y + 0.4], [cx - w * 0.8, y + 0.4]];
-    g.poly(pts, 'b').shade('b', 'c', 'a', 1.6);
-    for (let i = -6; i <= 6; i++) g.stroke([[cx + (i / 6) * top, y - h, 0.05], [cx + (i / 6) * w * 0.8, y - 0.2, 0.05]], 'a');
-    g.stroke([[cx - w - 0.6, y - 3.4, 0.4], [cx - w * 0.8, y + 0.2, 0.4], [cx + w * 0.8, y + 0.2, 0.4], [cx + w + 0.6, y - 3.4, 0.4]], 'g').stroke([[cx - top, y - h, 0.6], [cx + top, y - h, 0.6]], 'g');
-  };
-  roof(17.4, 21.6, 9, 9);
-  g.rect(cx - 7, 7, 15, 2.6, 's').rect(cx - 6, 7.6, 13, 0.8, 'g');
-  roof(7.4, 13, 6, 1.4);
-  g.stroke([[cx + 0.2, 1.4, 1], [cx + 0.2, -0.4, 0.4]], 'g');
-  return g.outline('o').sprite({ o: '#14242c', a: '#1c5058', b: '#2f8480', c: '#8adcc8', g: '#f4c860', s: '#6a1a18', r: '#b8342a', i: '#f07a5a', y: '#8a2a20', h: '#d88a5a', n: '#565e70', p: '#828a9c', q: '#c8d0dc', w: '#ffffff' });
+  const g = new G(70, 66);
+  g.rect(8, 56, 54, 8, 'p').rect(8, 56, 54, 2, 'q').rect(8, 62, 54, 2, 'n').rect(28, 57, 14, 8, 'q').rect(28, 59, 14, 1, 'n').rect(28, 62, 14, 1, 'n');
+  g.rect(18, 36, 34, 20, 'k').rect(22, 38, 26, 17, 'w').rect(27, 38, 1, 17, 'v').rect(42, 38, 1, 17, 'v').rect(33, 38, 4, 17, 't');
+  for (const x of [14, 24, 43, 53]) g.rect(x, 34, 3, 22, 'r').rect(x, 34, 1, 22, 'i');
+  g.rect(14, 50, 12, 2, 'r').rect(44, 50, 12, 2, 'r');
+  g.area([[0, 37], [3, 33], [14, 27], [22, 20], [48, 20], [56, 27], [67, 33], [70, 37], [60, 36], [10, 36]], 'a').area([[5, 33], [15, 27], [23, 21], [47, 21], [55, 27], [65, 33]], 'b');
+  g.area([[14, 28], [23, 21], [47, 21], [50, 24], [22, 24], [15, 29]], 'c');
+  for (let x = 12; x < 60; x += 4) g.line(35 + (x - 35) * 0.55, 21, x, 33, 'd');
+  g.area([[22, 19], [18, 17], [28, 11], [33, 4], [37, 4], [42, 11], [52, 17], [48, 19]], 'a').area([[22, 17], [29, 11], [34, 5], [36, 5], [41, 11], [48, 17]], 'b').area([[29, 11], [34, 5], [35, 5], [32, 12], [26, 15]], 'c');
+  g.rect(10, 36, 51, 1, 'g').rect(20, 19, 31, 1, 'g').oval(33, 0, 37, 4, 'g').dot(34, 1, 'h');
+  for (const x of [2, 68]) g.rect(x - 1, 38, 3, 4, 'r').dot(x, 40, 'g');
+  return g.outline('o').sprite({ o: '#1a1b2e', a: '#2c6470', b: '#3f8a92', c: '#74bcb8', d: '#2c6470', g: '#f0c060', h: '#fff4c0', k: '#4a3038', t: '#7a3a38', w: '#f2d9a0', v: '#c8a870', r: '#b8383e', i: '#e06a5a', n: '#8a8da0', p: '#b8bac6', q: '#dfe1ea' });
 })();
 
 const pool = (w: number, h: number, seed: number, dress: (g: G, r: () => number) => void) => {
@@ -168,10 +159,16 @@ const FLOWERS = (() => {
   return g.sprite({ a: '#ffffff', b: '#f2a6c0', c: '#ffd24a', d: '#ffe0ec', e: '#5aaa50', k: '#33803c' });
 })();
 
+/** 祥云: a drifting bank of cloud, flat-bottomed, in three tones */
 const CLOUD = (() => {
-  const g = new G(72, 30);
-  for (const [x, y, rx, ry, c] of [[36, 16, 35, 12, 'c'], [22, 14, 17, 9, 'b'], [46, 13, 20, 10, 'b'], [34, 10, 14, 8, 'a'], [56, 17, 13, 7, 'b']] as [number, number, number, number, string][]) g.glow(x, y, rx, ry, c);
-  return g.sprite({ a: 'rgba(255,255,255,0.8)', b: 'rgba(250,253,255,0.6)', c: 'rgba(236,244,255,0.4)' });
+  const g = new G(72, 26);
+  const puffs: [number, number, number, number][] = [[14, 17, 13, 6], [28, 12, 12, 9], [43, 10, 13, 10], [58, 16, 13, 7]];
+  for (const [x, y, a, b] of puffs) g.ell(x, y, a, b, 'c');
+  g.rect(6, 19, 60, 4, 'c');
+  for (const [x, y, a, b] of puffs) g.ell(x - 1, y - 1, a - 2, b - 2, 'b');
+  g.rect(8, 17, 56, 3, 'b');
+  for (const [x, y, a, b] of puffs) g.ell(x - 3, y - 3, a - 6, Math.max(1, b - 5), 'a');
+  return g.sprite({ a: 'rgba(255,255,255,0.72)', b: 'rgba(247,251,255,0.58)', c: 'rgba(205,222,240,0.5)' });
 })();
 
 // ---------- 荒村 / 竹海 ----------
@@ -250,7 +247,7 @@ const SPIRE = (() => {
   g.poly([[2, 25.4], [4, 15], [6.4, 11], [8, 0.4], [10.6, 8], [12, 13], [15, 17], [16.4, 25.4]], 'b').shade('b', 'c', 'a', 1.6);
   g.poly([[8, 0.4], [6.6, 11], [8.6, 14], [9.6, 7]], 'c').poly([[4.2, 15.4], [3.6, 24], [6, 25], [6, 17]], 'c');
   g.stroke([[9.6, 11, 0.2], [8.6, 15.4, 0.4], [10.8, 18.4, 0.4], [9.8, 24.6, 0.3]], 'd').stroke([[10.8, 18.4, 0.3], [13.4, 22, 0.1]], 'd').stroke([[8.7, 15, 0.05], [10.6, 18.4, 0.05]], 'e');
-  return g.outline('o').glow(8.6, 19, 9, 8, 'z').sprite({ o: '#08060c', a: '#181222', b: '#30263c', c: '#5c4a70', d: '#ff6a2a', e: '#ffe080', z: 'rgba(255,100,40,0.18)' });
+  return g.outline('o').sprite({ o: '#08060c', a: '#181222', b: '#30263c', c: '#5c4a70', d: '#ff6a2a', e: '#ffe080' });
 })();
 const BASALT = (() => {
   const g = new G(24, 19);
@@ -275,13 +272,12 @@ const CRYSTAL = (() => {
     g.poly([[x - w * 0.8, y], [mx - w, my], [tx, ty], [mx + w, my], [x + w * 0.8, y]], 'b').shade('b', 'c', 'a').poly([[x - w * 0.5, y], [mx - w * 0.7, my + 0.4], [tx, ty + 1], [mx - w * 0.1, my + 1], [x, y]], 'c').stroke([[tx, ty + 1.4, 0.05], [mx, my + 1, 0.05], [x + 0.2, y - 2, 0.05]], 'd');
   }
   g.ell(10.8, 23.4, 8.4, 1.2, 'k');
-  return g.outline('o').glow(10.6, 14, 12, 12, 'z').sprite({ o: '#1c0808', k: '#2a1414', a: '#7a1810', b: '#e8502a', c: '#ffa868', d: '#fff4d0', z: 'rgba(255,120,60,0.22)' });
+  return g.outline('o').sprite({ o: '#1c0808', k: '#2a1414', a: '#7a1810', b: '#e8502a', c: '#ffa868', d: '#fff4d0' });
 })();
 
 /** 千年古树: the seasonal giant */
 export const BIGTREE = (() => {
   const g = new G(92, 100, 2), cx = 45;
-  g.glow(cx, 95, 30, 5, 's');
   const t = (pts: number[][]) => g.stroke(pts, 'e');
   t([[cx - 2, 95, 8], [cx, 82, 6], [cx - 1, 66, 5.4], [cx + 2, 48, 4]]);
   t([[cx - 1, 70, 3.6], [cx - 14, 56, 2.6], [cx - 24, 48, 1.6]]); t([[cx + 1, 66, 3.4], [cx + 15, 54, 2.4], [cx + 26, 46, 1.4]]);
@@ -300,25 +296,28 @@ const SWORD = (() => {
   const g = new G(7, 17);
   g.poly([[3, -0.6], [4.9, 2.6], [4.7, 11.4], [1.3, 11.4], [1.1, 2.6]], 'a').poly([[3, 0.4], [3, 11], [1.8, 11], [1.7, 3]], 'w').poly([[3.2, 0.4], [4.3, 3], [4.2, 11], [3.2, 11]], 'b');
   g.stroke([[0, 11.4, 0.5], [3, 12, 0.7], [6, 11.4, 0.5]], 'c').rect(2.5, 12.6, 1.4, 3, 'd').disc(3, 16, 0.6, 'c').dot(3, 12, 'r');
-  g.glow(3, 6, 4, 9, 'z');
-  return g.sprite({ a: '#38b8d8', b: '#b8ecfa', w: '#ffffff', c: '#ffcf60', d: '#8a4a26', r: '#ff5040', z: 'rgba(90,220,255,0.28)' });
+  return g.sprite({ a: '#38b8d8', b: '#b8ecfa', w: '#ffffff', c: '#ffcf60', d: '#8a4a26', r: '#ff5040' });
 })();
+/** 剑气: a hard-edged crescent */
 const QI = (() => {
-  const g = new G(10, 17);
-  const arc = (r0: number, w: number, c: string) => g.stroke([[1, 0.6, 0.1], [4.4 + r0, 3.6, w * 0.7], [6 + r0, 8, w], [4.4 + r0, 12.4, w * 0.7], [1, 15.4, 0.1]], c);
-  arc(-1.6, 1.5, 'c'); arc(-0.4, 1.3, 'a'); arc(0.4, 0.8, 'b'); arc(0.7, 0.3, 'w');
-  return g.sprite({ c: 'rgba(60,190,230,0.45)', a: '#4fd6e0', b: '#b8fbff', w: '#ffffff' });
+  const g = new G(12, 25), r = 12;
+  for (let y = -r; y <= r; y++)
+    for (let x = 0; x <= r; x++) {
+      const q = Math.hypot(x, y);
+      if (q <= r && Math.hypot(x + r * 0.38, y) > r * 0.98) g.dot(x - 1, y + r, q > r - 1.5 ? 'w' : q > r - 3.2 ? 'b' : 'a');
+    }
+  return g.sprite({ a: '#4fd6e0', b: '#a8f0f8', w: '#ffffff' });
 })();
 const FIREBALL = frames(3, (f) => {
   const g = new G(12, 12), r = rng(f * 7 + 3);
-  g.glow(5.5, 5.5, 6.5, 6.5, 'z').disc(5.5, 5.5, 3.6, 'a');
+  g.disc(5.5, 5.5, 3.6, 'a');
   for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2 + f * 0.5, L = 4 + r() * 1.6; g.stroke([[5.5 + cos(a) * 2.6, 5.5 + sin(a) * 2.6, 1.1], [5.5 + cos(a + 0.4) * L, 5.5 + sin(a + 0.4) * L, 0.2]], 'a'); }
   g.disc(5.5, 5.5, 2.8, 'b').disc(5.2, 5.2, 1.8, 'c').disc(4.8, 4.8, 0.8, 'w');
-  return g.sprite({ a: '#d8401a', b: '#ff8a34', c: '#ffd868', w: '#fffbe0', z: 'rgba(255,120,40,0.35)' });
+  return g.sprite({ a: '#d8401a', b: '#ff8a34', c: '#ffd868', w: '#fffbe0' });
 });
 const gem = (a: string, b: string, c: string, z: string, big = 0) => {
   const g = new G(8 + big, 9 + big), cx = 3.5 + big / 2, cy = 4 + big / 2, w = 3 + big / 2, h = 4 + big / 2;
-  g.glow(cx, cy, w + 1.6, h + 1, 'z').poly([[cx, cy - h], [cx + w, cy - 0.6], [cx, cy + h], [cx - w, cy - 0.6]], 'a').poly([[cx, cy - h + 0.8], [cx + w - 0.8, cy - 0.6], [cx, cy - 0.2], [cx - w + 0.8, cy - 0.6]], 'c').poly([[cx - w + 0.8, cy - 0.2], [cx - 0.2, cy + 0.2], [cx - 0.2, cy + h - 1.2]], 'b').dot(cx - 0.8, cy - h * 0.45, 'w').dot(cx - 0.3, cy - h * 0.45, 'w').dot(cx - 0.8, cy - h * 0.45 - 0.5, 'w');
+  g.poly([[cx, cy - h], [cx + w, cy - 0.6], [cx, cy + h], [cx - w, cy - 0.6]], 'a').poly([[cx, cy - h + 0.8], [cx + w - 0.8, cy - 0.6], [cx, cy - 0.2], [cx - w + 0.8, cy - 0.6]], 'c').poly([[cx - w + 0.8, cy - 0.2], [cx - 0.2, cy + 0.2], [cx - 0.2, cy + h - 1.2]], 'b').dot(cx - 0.8, cy - h * 0.45, 'w').dot(cx - 0.3, cy - h * 0.45, 'w').dot(cx - 0.8, cy - h * 0.45 - 0.5, 'w');
   return g.outline('o').sprite({ o: a, a, b, c, w: '#ffffff', z });
 };
 const GEMS = [
@@ -332,9 +331,9 @@ const CHEST = (() => {
   g.rect(1, 6, 15, 7, 'b').shade('b', 'c', 'k').poly([[1, 6], [1.6, 2.4], [4, 0.6], [12.6, 0.6], [15, 2.4], [16, 6]], 'b').shade('b', 'c', 'k');
   for (const x of [2.6, 12.6]) g.rect(x, 0.8, 1.6, 12, 'd').rect(x, 0.8, 0.5, 12, 'e');
   g.rect(1, 5.6, 15, 1, 'd').rect(1, 12.4, 15, 0.6, 'd').rect(7, 4.6, 3, 3.4, 'd').rect(7.4, 5, 1, 2.6, 'e').rect(8.2, 6, 0.6, 1.2, 'k');
-  return g.outline('o').glow(8, 7, 9.4, 7.6, 'z').sprite({ o: '#1e0e06', k: '#5a2a12', b: '#a4581e', c: '#e09a4c', d: '#f0b838', e: '#fff2b0', z: 'rgba(255,210,90,0.3)' });
+  return g.outline('o').sprite({ o: '#1e0e06', k: '#5a2a12', b: '#a4581e', c: '#e09a4c', d: '#f0b838', e: '#fff2b0' });
 })();
-const ball = (o: string, a: string, b: string, c: string, z: string) => { const g = new G(9, 9); return g.disc(4, 4, 3.3, 'b').shade('b', 'c', 'a').disc(2.9, 2.7, 0.7, 'w').outline('o').glow(4, 4, 5.2, 5.2, 'z').sprite({ o, a, b, c, w: '#ffffff', z }); };
+const ball = (o: string, a: string, b: string, c: string, z: string) => { const g = new G(9, 9); return g.disc(4, 4, 3.3, 'b').shade('b', 'c', 'a').disc(2.9, 2.7, 0.7, 'w').outline('o').sprite({ o, a, b, c, w: '#ffffff', z }); };
 const PILL = ball('#4a0e08', '#901c10', '#e04a2a', '#ffb088', 'rgba(255,110,70,0.35)');
 const ORB = ball('#1c3a7a', '#3a6cc0', '#80c4ff', '#e0f6ff', 'rgba(130,200,255,0.4)');
 const FLAG = (() => {
@@ -347,9 +346,9 @@ const FLAG = (() => {
 })();
 const TORB = frames(4, (f) => {
   const g = new G(15, 15), r = rng(f * 13 + 5);
-  g.glow(7, 7, 8, 8, 'z').disc(7, 7, 3.8, 'a').disc(7, 7, 3, 'b').disc(6.6, 6.6, 1.9, 'c').disc(6.4, 6.4, 1, 'w');
+  g.disc(7, 7, 3.8, 'a').disc(7, 7, 3, 'b').disc(6.6, 6.6, 1.9, 'c').disc(6.4, 6.4, 1, 'w');
   for (let i = 0; i < 4; i++) { let a = (i / 4) * PI * 2 + f * 0.7, d = 3; let x = 7 + cos(a) * d, y = 7 + sin(a) * d; for (let k = 0; k < 3; k++) { d += 1.4; a += (r() - 0.5) * 0.9; const nx = 7 + cos(a) * d, ny = 7 + sin(a) * d; g.stroke([[x, y, 0.1], [nx, ny, 0.1]], k ? 'c' : 'w'); x = nx; y = ny; } }
-  return g.sprite({ a: '#6a40e0', b: '#a47cff', c: '#e0d0ff', w: '#ffffff', z: 'rgba(150,100,255,0.35)' });
+  return g.sprite({ a: '#6a40e0', b: '#a47cff', c: '#e0d0ff', w: '#ffffff' });
 });
 
 export const PROPS: Record<string, Sprite[]> = {

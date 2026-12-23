@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
 import { SPRITES, type Sprite } from './art';
-import { addBitmap, addRefined } from './hd';
-import { render } from './pix';
+import { addBitmap, posterize } from './texture';
+import { INK, render } from './pix';
 import { BIGTREE } from './props';
+import { BUILDINGS } from './buildings';
 import { makeGrounds } from './ground';
 
 // Procedural textures for the living stage: weather bits, critters, glows, landmarks,
@@ -14,13 +15,23 @@ function canvas(w: number, h: number, draw: (px: Px, ctx: CanvasRenderingContext
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  const x = c.getContext('2d')!;
+  const x = c.getContext('2d', { willReadFrequently: true })!;
   const px: Px = (col, X, Y, W = 1, H = 1) => {
     x.fillStyle = col;
     x.fillRect(Math.floor(X), Math.floor(Y), W, H);
   };
   draw(px, x);
   return c;
+}
+
+/** a drawing with an ink contour around it, one pixel larger on every side */
+function inked(c: HTMLCanvasElement): HTMLCanvasElement {
+  const w = c.width, h = c.height, a = c.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && a[(y * w + x) * 4 + 3] > 0;
+  return canvas(w + 2, h + 2, (px, ctx) => {
+    for (let y = -1; y <= h; y++) for (let x = -1; x <= w; x++) if (!on(x, y) && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) px(INK, x + 1, y + 1);
+    ctx.drawImage(c, 1, 1);
+  });
 }
 
 /** filled pixel ellipse; `pick` chooses the colour from the normalised offset */
@@ -47,10 +58,9 @@ function swap(scene: Phaser.Scene, key: string, base: string, pal: Record<string
 export function makeStageTextures(scene: Phaser.Scene): void {
   const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, c);
 
-  // ---- soft shapes: smooth gradients with linear filtering, so glows stay soft when scaled up
-  const soft = (key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void) => {
-    add(key, canvas(w, h, (_, ctx) => draw(ctx)));
-    scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+  // ---- light and mist: shapes cut into a few flat steps
+  const soft = (key: string, w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void, steps?: [number, number][]) => {
+    add(key, canvas(w, h, (_, ctx) => { draw(ctx); posterize(ctx, w, h, steps); }));
   };
   soft('st-glow', 64, 64, (ctx) => {
     const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -61,30 +71,27 @@ export function makeStageTextures(scene: Phaser.Scene): void {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
   });
-  soft('st-beam', 32, 128, (ctx) => {
-    const g = ctx.createLinearGradient(0, 0, 32, 0);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.5, 'rgba(255,255,255,1)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 32, 128);
-    ctx.globalCompositeOperation = 'destination-in';
-    const v = ctx.createLinearGradient(0, 0, 0, 128);
-    v.addColorStop(0, 'rgba(0,0,0,0)');
-    v.addColorStop(0.6, 'rgba(0,0,0,1)');
-    v.addColorStop(1, 'rgba(0,0,0,1)');
-    ctx.fillStyle = v;
-    ctx.fillRect(0, 0, 32, 128);
-  });
-  soft('st-fog', 64, 32, (ctx) => {
-    const g = ctx.createRadialGradient(32, 16, 0, 32, 16, 32);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.5, 'rgba(255,255,255,0.6)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.setTransform(1, 0, 0, 0.5, 0, 8);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 64, 64);
-  });
+  // a shaft of light: a bright core between two dimmer bands, thinning towards the top
+  add('st-beam', canvas(32, 128, (px) => {
+    for (let y = 0; y < 128; y++) for (let x = 0; x < 32; x++) {
+      const side = Math.abs(x - 15.5), band = side < 5 ? 1 : side < 10 ? 0.6 : 0.3, top = Math.min(1, Math.floor(y / 14) / 5);
+      if (top) px(`rgba(255,255,255,${band * top})`, x, y);
+    }
+  }));
+  // a mote of light, and a puff of smoke or spray
+  sprite(scene, 'st-mote', { rows: ['.b.', 'bab', '.b.'], pal: { a: '#ffffff', b: '#ffffff80' } });
+  sprite(scene, 'st-puff', { rows: ['..aaaa...', '.aaaaaab.', 'aaaaaaabb', 'aaaaabbbb', '.bbbbbbb.'], pal: { a: '#ffffff', b: '#d8dcec' } });
+  // a bank of mist: scalloped puffs along a flat foot
+  add('st-bank', canvas(256, 80, (px) => {
+    let seed = 41;
+    const r = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const puffs = Array.from({ length: 26 }, (_, i) => [14 + i * 9, 48 - Math.sin((i / 25) * Math.PI) * 18 + r() * 10, 9 + r() * 16 * Math.sin((i / 25) * Math.PI)]);
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 256; x++) {
+      let d = 1;
+      for (const [a, b, s] of puffs) d = Math.min(d, ((x - a) / (s * 1.6)) ** 2 + ((y - b) / s) ** 2);
+      if (d < 1) px(d < 0.5 ? '#ffffff' : 'rgba(255,255,255,0.6)', x, y);
+    }
+  }));
 
   // dappled shade cast by a canopy overhead: dark with sunlit holes
   soft('st-dapple', 128, 128, (ctx) => {
@@ -123,39 +130,32 @@ export function makeStageTextures(scene: Phaser.Scene): void {
     sprite(scene, `st-${k}1`, { rows: fly1, pal });
     sprite(scene, `st-${k}2`, { rows: sit, pal });
   }
-  const cranePal = { w: '#ffffff', s: '#dfe6ee', b: '#202028', r: '#e02030', y: '#f0c060', g: '#202028' };
-  sprite(scene, 'st-crane0', {
-    rows: ['bbb...................', '.bsw..................', '..bsww................', '...sswww...........rr..', '....swwwwwwwwwwwwwwwwyy', '..gggwwwwwwwwww........', '........gg............'],
-    pal: cranePal,
-  });
-  sprite(scene, 'st-crane1', {
-    rows: ['......................', '...................rr..', '....swwwwwwwwwwwwwwwwyy', '..gggwwwwwwwwww........', '......swww.............', '.......sswww...........', '.........bbbb..........'],
-    pal: cranePal,
-  });
   sprite(scene, 'st-fish0', { rows: ['.aab.', 'acaab', '.aab.'], pal: { a: '#f08a3a', b: '#ffd0a0', c: '#202020' } });
   sprite(scene, 'st-fly0', { rows: ['aa.aa', 'aabaa', '.a.a.'], pal: { a: '#ffffff', b: '#303030' } });
   sprite(scene, 'st-fly1', { rows: ['.....', 'aabaa', '.....'], pal: { a: '#ffffff', b: '#303030' } });
 
+  for (const [k, art] of Object.entries(BUILDINGS)) sprite(scene, k, art);
+
   makeGrounds(scene);
 
   // ---- seasonal props (palette swaps of the base scenery)
-  swap(scene, 'peach-summer', 'peach', { o: '#12301a', a: '#256032', b: '#4f9a48', c: '#a4dc78', d: '#e8ffb0' });
+  swap(scene, 'peach-summer', 'peach', { a: '#2f6a4c', b: '#54996a', c: '#9ccf94', d: '#dff2b0' });
   swap(scene, 'flowers-summer', 'flowers', { b: '#8ad8ff', d: '#d8f4ff' });
-  swap(scene, 'peach-autumn', 'peach', { o: '#3a120c', a: '#9a2c18', b: '#e2602a', c: '#ffc050', d: '#fff0a0' });
+  swap(scene, 'peach-autumn', 'peach', { a: '#a83a28', b: '#de6a3a', c: '#f8b45a', d: '#ffe08a' });
   swap(scene, 'flowers-autumn', 'flowers', { a: '#f0a040', b: '#e05030', c: '#ffd24a', d: '#ffc080', e: '#9a8040' });
   swap(scene, 'bamboo-autumn', 'bamboo', { a: '#6a6a20', b: '#a8a040', c: '#ece08a', l: '#b09a3c', m: '#dcc85c' });
   swap(scene, 'rock-autumn', 'rock', { f: '#a8903c', m: '#e4cc70' });
-  swap(scene, 'pine-winter', 'pine', { a: '#2a4a4a', b: '#6a94a0', c: '#cfdfec', d: '#ffffff' });
-  swap(scene, 'peach-winter', 'peach', { o: '#33101c', a: '#94233a', b: '#dc4a5c', c: '#ffeef2', d: '#ffffff' });
+  swap(scene, 'pine-winter', 'pine', { a: '#2f5a60', b: '#e8f1f8', c: '#ffffff' });
+  swap(scene, 'peach-winter', 'peach', { a: '#b83a50', b: '#e06070', c: '#ffffff', d: '#ffffff' });
   swap(scene, 'flowers-winter', 'flowers', { a: '#ffffff', b: '#d84050', d: '#ffe0ec', e: '#6a8a70' });
   swap(scene, 'bamboo-winter', 'bamboo', { c: '#e8f2f8', m: '#e4f0f4' });
-  swap(scene, 'rock-winter', 'rock', { c: '#e0e8f0', d: '#ffffff', f: '#e8f0f8', m: '#ffffff' });
+  swap(scene, 'rock-winter', 'rock', { a: '#5b6580', b: '#7f8aa3', c: '#f4f8fd', f: '#e8f0f8', m: '#ffffff' });
   swap(scene, 'pond-winter', 'pond', { s: '#7aa8c8', c: '#a8d4ec', h: '#d0ecf8', d: '#ffffff', e: '#c8dce8', m: '#ffffff', f: '#ffffff' });
-  swap(scene, 'pavilion-winter', 'pavilion', { a: '#9ab0c8', b: '#e4edf6', c: '#ffffff' });
-  swap(scene, 'spire-obsidian', 'spire', { b: '#2a1a40', c: '#5a3a8a', d: '#c070ff', e: '#f4d8ff', z: 'rgba(180,90,255,0.2)' });
+  swap(scene, 'pavilion-winter', 'pavilion', { a: '#5b7a98', b: '#e6eff8', c: '#ffffff', d: '#c9d8e8' });
+  swap(scene, 'spire-obsidian', 'spire', { b: '#2a1a40', c: '#5a3a8a', d: '#c070ff', e: '#f4d8ff' });
   swap(scene, 'basalt-obsidian', 'basalt', { b: '#2a1a3a', c: '#4a3068', d: '#7a50a8', f: '#c070ff' });
 
-  swap(scene, 'crystal-obsidian', 'crystal', { a: '#3a1470', b: '#9a4ae0', c: '#e0a8ff', d: '#ffffff', k: '#1c1230', z: 'rgba(190,110,255,0.25)' });
+  swap(scene, 'crystal-obsidian', 'crystal', { a: '#3a1470', b: '#9a4ae0', c: '#e0a8ff', d: '#ffffff', k: '#1c1230' });
   swap(scene, 'bigbamboo-autumn', 'bigbamboo', { k: '#5a5018', a: '#7a7028', b: '#b0a040', c: '#ece08a', l: '#a08a38', m: '#e4c858' });
   swap(scene, 'fern-autumn', 'fern', { a: '#e8c458', b: '#b88e34', c: '#7a6020' });
 
@@ -198,7 +198,7 @@ function mapThumbs(scene: Phaser.Scene): void {
 // ---------------------------------------------------------------- 浮空仙岛, seen from far above
 function isles(scene: Phaser.Scene): void {
   const isle = (P: { top: string; topL: string; rim: string; rock: string; rockD: string; fall: string; fallL: string }, deco: (px: Px) => void) =>
-    canvas(104, 96, (px) => {
+    inked(canvas(104, 96, (px) => {
       // underside: a rocky cone tapering down
       for (let y = 30; y < 92; y++) {
         const w = Math.max(0, 40 * (1 - (y - 30) / 62) ** 1.3 + Math.sin(y * 0.9) * 2);
@@ -213,7 +213,7 @@ function isles(scene: Phaser.Scene): void {
       ell(px, 52, 26, 46, 16, (dx, dy) => (dx + dy < -0.8 ? P.topL : P.top));
       ell(px, 77, 30, 4, 2, P.fall);
       deco(px);
-    });
+    }));
   const pine = (px: Px, x: number, y: number) => {
     for (let i = 0; i < 4; i++) { const w = 2 + i * 1.5; px('#1e3a2e', x - w - 1, y - 14 + i * 3, w * 2 + 2, 3); px('#3f8a5a', x - w, y - 14 + i * 3, w * 2, 2); }
     px('#5a3a26', x - 1, y - 2, 2, 3);
@@ -223,18 +223,18 @@ function isles(scene: Phaser.Scene): void {
     for (let i = 0; i < 5; i++) px(i % 2 ? '#2f7a7a' : '#1e4a4a', x - 11 + i, y - 12 - i, 22 - i * 2, 1);
     px('#f0c060', x - 1, y - 18, 2, 2);
   };
-  addRefined(scene, 'st-isle-qingyun', isle(
+  scene.textures.addCanvas('st-isle-qingyun', isle(
     { top: '#78b868', topL: '#a8d896', rim: '#4a7a40', rock: '#8a8478', rockD: '#5c574e', fall: '#8ad8ff', fallL: '#ffffff' },
     (px) => { pine(px, 30, 30); pine(px, 40, 24); pavilion(px, 62, 28); for (let i = 0; i < 9; i++) px(i % 2 ? '#f2a6c0' : '#ffffff', 22 + i * 7, 34 - (i % 3) * 3); },
   ));
-  addRefined(scene, 'st-isle-village', isle(
+  scene.textures.addCanvas('st-isle-village', isle(
     { top: '#5a9a50', topL: '#8ac070', rim: '#2f6a30', rock: '#7a8478', rockD: '#4e5650', fall: '#9ae0d8', fallL: '#ffffff' },
     (px) => {
       for (const x of [26, 32, 38, 44]) for (let y = 8; y < 32; y++) px((32 - y) % 6 === 0 ? '#2f6a30' : x % 12 ? '#5aa050' : '#8ad070', x, y);
       px('#c8bca4', 60, 14, 8, 16); px('#3a4048', 56, 12, 16, 2); px('#3a4048', 57, 20, 14, 2); px('#f0d070', 63, 6, 2, 6);
     },
   ));
-  addRefined(scene, 'st-isle-volcano', isle(
+  scene.textures.addCanvas('st-isle-volcano', isle(
     { top: '#4a3a34', topL: '#6a4a40', rim: '#1a0e0c', rock: '#3a2a28', rockD: '#1a0e0c', fall: '#ff6a2a', fallL: '#ffd060' },
     (px) => { ell(px, 50, 24, 12, 5, '#a02010'); ell(px, 50, 24, 9, 3.5, '#ff6a2a'); ell(px, 50, 23.5, 4, 1.5, '#ffd060'); for (let i = 0; i < 6; i++) px('#ff8a3a', 30 + i * 9, 30 - (i % 2) * 4, 2, 1); },
   ));
@@ -242,7 +242,7 @@ function isles(scene: Phaser.Scene): void {
 
 // ---------------------------------------------------------------- more detail
 function extras(scene: Phaser.Scene): void {
-  const add = (key: string, c: HTMLCanvasElement) => addRefined(scene, key, c);
+  const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, inked(c));
   // 药圃: fenced herb beds
   add('lm-herbs', canvas(72, 44, (px) => {
     const herbs = [['#d84050', '#ffd24a'], ['#8a6ae0', '#ffffff'], ['#f0a040', '#ffe080'], ['#40a0d8', '#e0f8ff']];
@@ -282,52 +282,12 @@ function extras(scene: Phaser.Scene): void {
 
 // ---------------------------------------------------------------- 竹海古寺 scenery
 function bambooSea(scene: Phaser.Scene): void {
-  const add = (key: string, c: HTMLCanvasElement) => addRefined(scene, key, c);
   swap(scene, 'mossrock', 'rock', { a: '#465448', b: '#6a7a6a', c: '#94a690', d: '#bccab2', f: '#4a8a40', m: '#8ac868' });
-
-  // 古寺: a weathered hall on a stone terrace
-  add('lm-temple', canvas(96, 66, (px) => {
-    px('#3a3a34', 4, 52, 88, 14); px('#9a9a8c', 5, 52, 86, 4); px('#7a7a6c', 5, 56, 86, 9);
-    for (let i = 0; i < 4; i++) { px('#5a5a50', 36 - i * 2, 58 + i * 2, 24 + i * 4, 1); px('#b0b0a2', 36 - i * 2, 56 + i * 2, 24 + i * 4, 2); }
-    px('#2a2020', 10, 28, 76, 24); px('#8a6a4a', 11, 29, 74, 23);
-    for (const x of [12, 26, 44, 50, 68, 82]) { px('#5a1810', x - 1, 29, 4, 23); px('#9a3020', x, 29, 2, 23); }
-    px('#2a1810', 38, 34, 20, 18); px('#6a2418', 39, 35, 18, 17); px('#4a1810', 47, 35, 1, 17);
-    for (const x of [16, 72]) { px('#2a2020', x, 34, 8, 10); px('#c8b888', x + 1, 35, 6, 8); px('#8a7a58', x + 4, 35, 1, 8); px('#8a7a58', x + 1, 39, 6, 1); }
-    px('#c8a040', 40, 30, 16, 4); px('#2a2020', 42, 31, 12, 2);
-    for (let y = 0; y < 22; y++) {
-      const w = 96 - Math.abs(y - 16) * 3 - (y < 8 ? (8 - y) * 3.5 : 0);
-      px(y > 18 ? '#22242a' : y % 3 ? '#3a4048' : '#56606a', 48 - w / 2, y + 7, w, 1);
-    }
-    px('#56606a', 0, 20, 4, 2); px('#56606a', 92, 20, 4, 2); px('#3a4048', 2, 18, 2, 2); px('#3a4048', 92, 18, 2, 2);
-    px('#c8a040', 26, 7, 44, 2); px('#c8a040', 20, 4, 4, 4); px('#c8a040', 72, 4, 4, 4);
-    for (const [x, y, w] of [[30, 12, 6], [62, 15, 5], [50, 10, 3]]) px('#1a1a1e', x, y, w, 2);
-    for (let i = 0; i < 26; i++) px(i % 3 ? '#4a8a40' : '#6aa858', 6 + ((i * 41) % 84), 10 + ((i * 17) % 50) * (i % 4 === 0 ? 1 : 0) + (i % 4 ? 48 : 0));
-    for (let y = 29; y < 46; y++) if (y % 3) px('#3f7a40', 11 + (y % 2), y);
-  }));
-
-  // 舍利塔: a five-tier pagoda
-  add('lm-pagoda', canvas(40, 84, (px) => {
-    px('#3a3a34', 4, 76, 32, 8); px('#9a9a8c', 5, 76, 30, 3);
-    let y = 76;
-    for (let t = 0; t < 5; t++) {
-      const w = 22 - t * 3, h = 9 - Math.floor(t / 2), x = 20 - w / 2;
-      y -= h;
-      px('#3a3430', x - 1, y, w + 2, h); px('#c8bca4', x, y, w, h); px('#a89c84', x + w - 3, y, 3, h);
-      px('#5a1810', 19, y + 2, 3, h - 2);
-      const ew = w + 10;
-      y -= 3;
-      px('#22242a', 20 - ew / 2, y + 2, ew, 1); px('#3a4048', 20 - ew / 2 + 1, y + 1, ew - 2, 1); px('#56606a', 20 - ew / 2 + 3, y, ew - 6, 1);
-      px('#c8a040', 20 - ew / 2, y + 3, 1, 2); px('#c8a040', 20 + ew / 2 - 1, y + 3, 1, 2);
-    }
-    for (let i = 0; i < 10; i++) px(i % 3 ? '#c8a040' : '#f0d070', 19, y - 1 - i, 2, 1);
-    px('#f0d070', 18, y - 4, 4, 1); px('#f0d070', 18, y - 7, 4, 1);
-    for (let i = 0; i < 12; i++) px('#4a8a40', 8 + ((i * 13) % 24), 70 + (i % 5));
-  }));
 }
 
 // ---------------------------------------------------------------- landmarks
 function landmarks(scene: Phaser.Scene): void {
-  const add = (key: string, c: HTMLCanvasElement) => addRefined(scene, key, c);
+  const add = (key: string, c: HTMLCanvasElement) => scene.textures.addCanvas(key, inked(c));
 
   // 剑冢: a stone mound bristling with old swords
   add('lm-swordtomb', canvas(64, 54, (px) => {
@@ -377,28 +337,6 @@ function landmarks(scene: Phaser.Scene): void {
   };
   for (const [season, pal] of Object.entries(trees)) sprite(scene, `lm-bigtree-${season}`, { ...BIGTREE, pal: { ...BIGTREE.pal, ...pal } });
 
-  // 牌坊: an old memorial gate
-  add('lm-paifang', canvas(68, 58, (px) => {
-    for (const x of [6, 56]) {
-      px('#4a1010', x - 1, 14, 8, 40);
-      px('#a02018', x, 14, 6, 40);
-      px('#c84030', x + 1, 14, 1, 40);
-      px('#3a3a44', x - 3, 52, 12, 6);
-      px('#8a8a96', x - 2, 52, 10, 4);
-    }
-    px('#4a1010', 4, 20, 60, 6);
-    px('#a02018', 5, 21, 58, 4);
-    px('#c8a040', 23, 26, 22, 11);
-    px('#2a2020', 25, 28, 18, 7);
-    for (let i = 0; i < 4; i++) px('#e8c860', 27 + i * 4, 30, 2, 3);
-    for (let y = 0; y < 14; y++) {
-      const w = 68 - Math.abs(y - 9) * 3 - (y < 4 ? (4 - y) * 4 : 0);
-      px(y > 10 ? '#2a2830' : y % 3 ? '#3a3438' : '#5a5460', 34 - w / 2, y + 2, w, 1);
-    }
-    px('#5a5460', 0, 9, 3, 2); px('#5a5460', 65, 9, 3, 2);
-    px('#c8a040', 32, 0, 4, 3);
-  }));
-
   // 古井
   add('lm-well', canvas(34, 36, (px) => {
     for (const x of [4, 27]) { px('#2a2020', x, 2, 4, 20); px('#5a4030', x + 1, 2, 2, 20); }
@@ -412,21 +350,6 @@ function landmarks(scene: Phaser.Scene): void {
     ell(px, 17, 22, 12, 4, '#9a9aa6');
     ell(px, 17, 22, 9, 2.6, '#0a0c18');
     ell(px, 17, 22.5, 5, 1.2, '#2a4a8a');
-  }));
-
-  // 祠堂
-  add('lm-shrine', canvas(60, 54, (px) => {
-    px('#3a3a44', 2, 46, 56, 8); px('#8a8a96', 3, 46, 54, 3); px('#6a6a76', 3, 49, 54, 4);
-    px('#2a2020', 7, 24, 46, 22); px('#7a5a40', 8, 25, 44, 21);
-    for (const x of [8, 20, 37, 49]) px('#a02018', x, 25, 3, 21);
-    px('#2a1010', 24, 30, 12, 16); px('#7a1a12', 25, 31, 10, 15); px('#5a1010', 29, 31, 1, 15); px('#e8c860', 27, 38, 1, 2); px('#e8c860', 31, 38, 1, 2);
-    px('#c8a040', 23, 26, 14, 3);
-    for (let y = 0; y < 18; y++) {
-      const w = 60 - Math.abs(y - 13) * 3 - (y < 6 ? (6 - y) * 3 : 0);
-      px(y > 14 ? '#2a2830' : y % 3 ? '#3a3438' : '#5a5460', 30 - w / 2, y + 6, w, 1);
-    }
-    px('#c8a040', 16, 6, 28, 2); px('#c8a040', 28, 2, 4, 4);
-    for (const x of [12, 46]) { px('#2a2020', x, 26, 1, 2); ell(px, x + 0.5, 31, 3, 3.5, '#c02020'); px('#ffd070', x, 30, 1, 2); }
   }));
 
   // 火山口

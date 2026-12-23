@@ -1,16 +1,16 @@
 // Every sprite in the game, by texture name. Creatures, props and pickups are drawn with the shape
 // kit in pix.ts; small icons are text rows, one character per cell ('.' is transparent).
 // Kept free of DOM/Phaser imports so build scripts (icon generation) can reuse it.
-import { DENSITY, render, refine, type Bitmap, type Sprite } from './pix.ts';
+import { render, type Bitmap, type Sprite } from './pix.ts';
+import { HERO_SPRITES } from './heroes.ts';
 import { CREATURES } from './monsters.ts';
 import { PROPS } from './props.ts';
 
 export type { Sprite } from './pix.ts';
-export const HERO = CREATURES.hero;
 
 /** size in world units */
 export function size(s: Sprite): { w: number; h: number } {
-  if (s.hd) return { w: s.hd.w / DENSITY, h: s.hd.h / DENSITY };
+  if (s.hd) return { w: s.hd.w, h: s.hd.h };
   return { w: Math.max(...s.rows.map((r) => r.length)), h: s.rows.length };
 }
 
@@ -29,13 +29,9 @@ function blit(ctx: PixelTarget, b: Bitmap, ox: number, oy: number, cell: number)
       ctx.fillRect(ox + x * cell, oy + y * cell, cell, cell);
     }
 }
-/** draw a sprite; `scale` = canvas pixels per world unit */
+/** draw a sprite; `scale` = canvas pixels per cell */
 export function paint(ctx: PixelTarget, s: Sprite, ox = 0, oy = 0, scale = 1): void {
-  blit(ctx, render(s), ox, oy, scale / DENSITY);
-}
-/** draw an icon with extra smoothing, for the skill cards; `scale` = canvas pixels per cell, a multiple of 4 */
-export function paintIcon(ctx: PixelTarget, s: Sprite, scale: number): void {
-  blit(ctx, refine(s, 2), 0, 0, scale / 4);
+  blit(ctx, render(s), ox, oy, scale);
 }
 
 // ---------- icons (8x8) ----------
@@ -80,6 +76,8 @@ export const ICONS: Record<string, Sprite> = {
   insight: ic(['...a....', '..aba...', '.abcba..', 'abcccba.', '.abcba..', '..aba...', '...a....', '........'], '#c0a0ff', '#f0e8ff', '#ffffff'),
 };
 
+/** 应用图标用的主角 */
+export const HERO = HERO_SPRITES.hero;
 export const SPRITES: Record<string, Sprite[]> = { ...CREATURES, ...PROPS };
 
 // 3x5 digit glyphs for damage numbers

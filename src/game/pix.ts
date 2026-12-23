@@ -1,11 +1,10 @@
-// The drawing kit behind every sprite. Art is described on a small logical grid (1 cell = 1 world
-// unit) but rasterised at DENSITY pixels per cell, so curves are smooth and details can be half a
-// cell wide. Shapes carry a palette letter; `shade` adds a light direction on top, which `render`
-// turns into in-between tones, coloured outlines and soft auras.
+// The drawing kit behind every sprite: chunky pixel art, one pixel per world unit. Shapes carry a
+// palette letter; `shade` splits a shape into three flat tones (lit, base, shadow) with hard edges.
+// No gradients, no soft auras, one ink colour for every contour: that is the look of the game.
 // Pure data: no DOM / Phaser, so build scripts can use it too.
 
-export const DENSITY = 2;
-const D = DENSITY;
+/** the ink every contour is drawn in */
+export const INK = '#1a1b2e';
 
 export type Pal = Record<string, string>;
 export interface Sprite {
@@ -44,10 +43,10 @@ const inside = (pts: number[][], x: number, y: number): boolean => {
 /** where the light comes from: up and to the left */
 const LX = -0.5, LY = -0.86;
 /** how far a surface is probed for its edges, in pixels */
-const REACH = 7 * D;
+const REACH = 7;
 
 export class G {
-  /** size in pixels, including a margin so outlines and auras are not clipped */
+  /** size in pixels, including a margin so outlines are not clipped */
   readonly w: number;
   readonly h: number;
   private readonly pad: number;
@@ -58,14 +57,13 @@ export class G {
   /** per shaded pixel: index + 1 into `ramps` */
   private ramp: Uint8Array;
   private ramps: [string, string][] = [];
-  private auras: { cx: number; cy: number; rx: number; ry: number; c: string }[] = [];
   private edge = '';
 
   /** `pad`: empty cells around the drawing */
   constructor(w: number, h: number, pad = 1) {
     this.pad = pad;
-    this.w = Math.ceil(w + pad * 2) * D;
-    this.h = Math.ceil(h + pad * 2) * D;
+    this.w = Math.ceil(w + pad * 2);
+    this.h = Math.ceil(h + pad * 2);
     const n = this.w * this.h;
     this.d = Array<string>(n).fill('');
     this.tone = new Float32Array(n);
@@ -80,18 +78,18 @@ export class G {
   }
   /** run `fn` on every pixel of a logical box, with the pixel's centre in logical units */
   private scan(x0: number, y0: number, x1: number, y1: number, fn: (lx: number, ly: number) => boolean, c: string): this {
-    const o = this.pad, a = Math.max(0, Math.floor((x0 + o) * D)), b = Math.min(this.w - 1, Math.ceil((x1 + o + 1) * D));
-    const t = Math.max(0, Math.floor((y0 + o) * D)), s = Math.min(this.h - 1, Math.ceil((y1 + o + 1) * D));
-    for (let Y = t; Y <= s; Y++) for (let X = a; X <= b; X++) if (fn((X + 0.5) / D - o - 0.5, (Y + 0.5) / D - o - 0.5)) this.plot(X, Y, c);
+    const o = this.pad, a = Math.max(0, Math.floor((x0 + o))), b = Math.min(this.w - 1, Math.ceil((x1 + o + 1)));
+    const t = Math.max(0, Math.floor((y0 + o))), s = Math.min(this.h - 1, Math.ceil((y1 + o + 1)));
+    for (let Y = t; Y <= s; Y++) for (let X = a; X <= b; X++) if (fn((X + 0.5) - o - 0.5, (Y + 0.5) - o - 0.5)) this.plot(X, Y, c);
     return this;
   }
 
   /** one whole cell */
   set(x: number, y: number, c: string): this { return this.rect(x, y, 1, 1, c); }
-  /** one pixel: half a cell */
-  dot(x: number, y: number, c: string): this { this.plot(Math.round((x + this.pad) * D), Math.round((y + this.pad) * D), c); return this; }
+  /** one pixel */
+  dot(x: number, y: number, c: string): this { this.plot(Math.round((x + this.pad)), Math.round((y + this.pad)), c); return this; }
   rect(x: number, y: number, w: number, h: number, c: string): this {
-    const X = Math.round((x + this.pad) * D), Y = Math.round((y + this.pad) * D), W = Math.max(1, Math.round(w * D)), H = Math.max(1, Math.round(h * D));
+    const X = Math.round((x + this.pad)), Y = Math.round((y + this.pad)), W = Math.max(1, Math.round(w)), H = Math.max(1, Math.round(h));
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) this.plot(X + i, Y + j, c);
     return this;
   }
@@ -119,6 +117,15 @@ export class G {
     return this.scan(Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1, (x, y) => inside(pts, x, y), c);
   }
 
+  /** a filled shape including its border, so points can be given as the outermost cells */
+  area(pts: number[][], c: string): this {
+    this.poly(pts, c);
+    pts.forEach(([x, y], i) => { const [u, v] = pts[(i + 1) % pts.length]; this.line(x, y, u, v, c); });
+    return this;
+  }
+  /** an ellipse given by its bounding box */
+  oval(x0: number, y0: number, x1: number, y1: number, c: string): this { return this.ell((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, c); }
+
   /** model a colour region as a rounded surface: `light` towards the light, `dark` away from it.
    *  Regions already shaded are left alone, so later shapes of the same colour stay separate. */
   shade(base: string, light: string, dark: string, soft = 1): this {
@@ -135,14 +142,14 @@ export class G {
       const x = i % w, y = (i / w) | 0, lit = run(x, y, 1), dim = run(x, y, -1);
       // 1 at the lit edge, -1 at the shadow edge, flat across the middle of wide surfaces
       let t = lit > REACH * soft && dim > REACH * soft ? 0 : (dim - lit) / (dim + lit);
-      if (lit > 5 * D && dim > 5 * D) t *= 0.5;
-      this.tone[i] = Math.round(Math.max(-1, Math.min(1, t * 1.25)) * 4) / 4;
+      if (lit > 5 && dim > 5) t *= 0.5;
+      this.tone[i] = t > 0.42 ? 1 : t < -0.42 ? -1 : 0;
     }
     for (const i of px) ramp[i] = id;
     return this;
   }
 
-  /** thin dark contour; it picks up some of the colour it surrounds */
+  /** a one-pixel contour in ink */
   outline(c: string): this {
     this.edge = c;
     const { w, h, d } = this, add: number[] = [];
@@ -152,12 +159,9 @@ export class G {
         if (d[i]) continue;
         if ((x && d[i - 1]) || (x < w - 1 && d[i + 1]) || (y && d[i - w]) || (y < h - 1 && d[i + w])) add.push(i);
       }
-    for (const i of add) { d[i] = c; this.ramp[i] = 255; }
+    for (const i of add) { d[i] = c; this.ramp[i] = c === 'o' ? 255 : 0; } // 'o' 总是墨线，别的字母按调色板上色
     return this;
   }
-
-  /** soft aura behind everything, fading outwards */
-  glow(cx: number, cy: number, rx: number, ry: number, c: string): this { this.auras.push({ cx, cy, rx, ry, c }); return this; }
 
   /** deterministic stone / fur texture */
   speckle(base: string, c: string, density: number, seed = 7): this {
@@ -182,127 +186,50 @@ export class G {
     return this;
   }
 
+  /** lay another finished drawing of the same size over this one */
+  stamp(top: G): this {
+    for (let i = 0; i < this.d.length; i++) if (top.d[i]) { this.d[i] = top.d[i]; this.ramp[i] = top.ramp[i] === 255 ? 254 : 0; }
+    return this;
+  }
+
   sprite(pal: Pal): Sprite { return { rows: [], pal, hd: this }; }
 
   /** colour the drawing with a palette */
   render(pal: Pal): Bitmap {
     const { w, h, d, tone, ramp, ramps } = this;
     const out = new Uint8ClampedArray(w * h * 4);
-    for (const a of this.auras) {
-      const col = pal[a.c];
-      if (!col) continue;
-      const [r, g, b, al] = rgba(col), cx = (a.cx + this.pad + 0.5) * D, cy = (a.cy + this.pad + 0.5) * D, rx = a.rx * D, ry = a.ry * D;
-      for (let y = Math.max(0, Math.floor(cy - ry)); y < Math.min(h, cy + ry); y++)
-        for (let x = Math.max(0, Math.floor(cx - rx)); x < Math.min(w, cx + rx); x++) {
-          const q = 1 - ((x - cx) / rx) ** 2 - ((y - cy) / ry) ** 2, i = (y * w + x) * 4;
-          if (q <= 0) continue;
-          const v = al * Math.min(1, q * 1.6);
-          if (v > out[i + 3]) { out[i] = r; out[i + 1] = g; out[i + 2] = b; out[i + 3] = v; }
-        }
-    }
-    const near = [-1, 1, -w, w];
+    const ink = rgba(INK);
     for (let i = 0; i < d.length; i++) {
       if (!d[i]) continue;
-      const base = pal[d[i]];
-      if (!base) continue;
-      let [r, g, b] = rgba(base);
-      const al = rgba(base)[3], o = i * 4;
-      if (ramp[i] === 255 && d[i] === this.edge) {
-        // contour: a third of the neighbouring colour, darkened
-        for (const n of near) {
-          const j = i + n;
-          if (j < 0 || j >= d.length || !d[j] || ramp[j] === 255 || !pal[d[j]]) continue;
-          const c = rgba(pal[d[j]]);
-          r += (c[0] * 0.42 - r) * 0.5; g += (c[1] * 0.42 - g) * 0.5; b += (c[2] * 0.42 - b) * 0.5;
-          break;
-        }
-      } else if (ramp[i]) {
-        const t = tone[i], [li, dk] = ramps[ramp[i] - 1], c = rgba(pal[t > 0 ? li : dk] ?? base), k = Math.abs(t);
-        r += (c[0] - r) * k; g += (c[1] - g) * k; b += (c[2] - b) * k;
+      let col = pal[d[i]];
+      if (!col) continue;
+      let c = rgba(col);
+      // a see-through contour (a ghost's) keeps its own colour
+      if (ramp[i] >= 254 && d[i] === this.edge) c = c[3] < 255 ? c : ink;
+      else if (ramp[i] && ramp[i] < 254 && tone[i]) {
+        const [light, dark] = ramps[ramp[i] - 1];
+        col = pal[tone[i] > 0 ? light : dark] ?? col;
+        const al = c[3];
+        c = [...rgba(col)];
+        c[3] = al;
       }
-      out[o] = r; out[o + 1] = g; out[o + 2] = b; out[o + 3] = al;
+      out.set(c, i * 4);
     }
     return { w, h, data: out };
   }
 }
 
-/** Scale2x on letters: doubles hand-typed art while rounding its corners */
-function scale2x(rows: string[]): string[] {
-  const W = Math.max(...rows.map((r) => r.length)), at = (x: number, y: number) => rows[y]?.[x] ?? '.';
-  const out: string[] = [];
-  for (let y = 0; y < rows.length; y++) {
-    let a = '', b = '';
-    for (let x = 0; x < W; x++) {
-      const p = at(x, y), u = at(x, y - 1), l = at(x - 1, y), r = at(x + 1, y), n = at(x, y + 1);
-      const ok = u !== n && l !== r;
-      a += (ok && l === u ? l : p) + (ok && u === r ? r : p);
-      b += (ok && l === n ? l : p) + (ok && n === r ? r : p);
-    }
-    out.push(a, b);
-  }
-  return out;
-}
-
-/** hand-typed art, doubled `times` times and lit across its whole shape */
-export function refine(s: Sprite, times = 1, lit = true): Bitmap {
-  let rows = s.rows;
-  for (let i = 0; i < times; i++) rows = scale2x(rows);
-  const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
+/** hand-typed art, one pixel per letter */
+function flat(s: Sprite): Bitmap {
+  const w = Math.max(...s.rows.map((r) => r.length)), h = s.rows.length;
   const data = new Uint8ClampedArray(w * h * 4);
-  const full = (x: number, y: number) => { const c = rows[Math.round(y)]?.[Math.round(x)]; return !!c && !!s.pal[c]; };
-  const reach = Math.min(12, Math.max(3, Math.round(Math.min(w, h) / 3)));
   for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const c = s.pal[rows[y][x]];
-      if (!c) continue;
-      let [r, g, b] = rgba(c);
-      if (lit) {
-        let a = 1, z = 1;
-        while (a <= reach && full(x + LX * a, y + LY * a)) a++;
-        while (z <= reach && full(x - LX * z, y - LY * z)) z++;
-        const t = Math.round(((z - a) / (z + a)) * 4) / 4;
-        // lit side warms up a little, shadow side cools down
-        const k = t > 0 ? 1 + t * 0.14 : 1 + t * 0.24;
-        r *= k * (t < 0 ? 0.97 : 1.02); g *= k; b *= k * (t < 0 ? 1.05 : 0.98);
-      }
-      const o = (y * w + x) * 4;
-      data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = rgba(c)[3];
+    for (let x = 0; x < s.rows[y].length; x++) {
+      const c = s.pal[s.rows[y][x]];
+      if (c) data.set(rgba(c), (y * w + x) * 4);
     }
   return { w, h, data };
 }
 
-/** pixels of a sprite at DENSITY per cell */
-export const render = (s: Sprite): Bitmap => (s.hd ? s.hd.render(s.pal) : refine(s, 1));
-
-/** the same doubling and lighting for a finished picture (0xAABBGGRR pixels) */
-export function refineImage(src: Uint32Array, w: number, h: number, lit = 1): Bitmap {
-  const W = w * 2, H = h * 2, out = new Uint32Array(W * H);
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : src[y * w + x]);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const p = at(x, y), u = at(x, y - 1), l = at(x - 1, y), r = at(x + 1, y), n = at(x, y + 1), i = y * 2 * W + x * 2;
-      const ok = u !== n && l !== r;
-      out[i] = ok && l === u ? l : p; out[i + 1] = ok && u === r ? r : p;
-      out[i + W] = ok && l === n ? l : p; out[i + W + 1] = ok && n === r ? r : p;
-    }
-  const data = new Uint8ClampedArray(out.buffer);
-  if (lit) {
-    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && out[y * W + x] >>> 24 > 200;
-    const reach = 10, k = new Float32Array(W * H);
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        if (!solid(x, y)) continue;
-        let a = 1, z = 1;
-        while (a <= reach && solid(Math.round(x + LX * a), Math.round(y + LY * a))) a++;
-        while (z <= reach && solid(Math.round(x - LX * z), Math.round(y - LY * z))) z++;
-        k[y * W + x] = Math.round(((z - a) / (z + a)) * 4) / 4;
-      }
-    for (let i = 0; i < k.length; i++) {
-      const t = k[i];
-      if (!t) continue;
-      const m = 1 + t * (t > 0 ? 0.13 : 0.22) * lit, o = i * 4;
-      data[o] *= m; data[o + 1] *= m; data[o + 2] *= t < 0 ? m * 1.04 : m;
-    }
-  }
-  return { w: W, h: H, data };
-}
+/** pixels of a sprite, one per world unit */
+export const render = (s: Sprite): Bitmap => (s.hd ? s.hd.render(s.pal) : flat(s));

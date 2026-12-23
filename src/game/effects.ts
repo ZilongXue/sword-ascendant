@@ -12,29 +12,28 @@ const { sin, cos, max, min } = Math;
 const ease = (p: number) => 1 - (1 - p) ** 3;
 
 // ---------------------------------------------------------------- things that shine
-/** sprite name (without its frame number) → light colour, light radius, halo radius, tail [width, length] */
-const SHINE: Record<string, [number, number, number, [number, number]?]> = {
-  sword: [0x58d8ff, 34, 11, [9, 26]],
-  qi: [0x60e0ff, 40, 15, [16, 30]],
-  fireball: [0xff8a34, 62, 18, [13, 34]],
-  torb: [0xa078ff, 66, 19, [12, 26]],
-  ebolt: [0xc060ff, 40, 12, [8, 22]],
-  foxfire: [0x60b8ff, 44, 13, [9, 24]],
-  eye: [0xe060e0, 60, 18],
-  ghost: [0x4a9cff, 40, 14],
-  imp: [0xff7a30, 34, 11],
-  magma: [0xff7a30, 44, 15],
-  zhulong: [0xff9040, 120, 40],
-  boss: [0xff3850, 100, 34],
-  fox: [0xffb060, 90, 0],
-  roc: [0x80c0ff, 100, 0],
-  taotie: [0xa060ff, 90, 0],
-  deer: [0x90e8ff, 60, 14],
-  soul: [0xe0d0ff, 50, 14],
-  orb: [0x80c4ff, 40, 12],
-  pill: [0xff7050, 32, 9],
-  chest: [0xffd060, 44, 15],
-  gem1: [0xffd24a, 0, 7], gem2: [0xc07aff, 0, 7], gem3: [0xff5d73, 0, 9],
+/** sprite name (without its frame number) → light colour, light radius at night, tail [width, length] */
+const SHINE: Record<string, [number, number, [number, number]?]> = {
+  sword: [0x58d8ff, 34, [9, 26]],
+  qi: [0x60e0ff, 40],
+  fireball: [0xff8a34, 62, [13, 34]],
+  torb: [0xa078ff, 66, [12, 26]],
+  ebolt: [0xc060ff, 40, [8, 22]],
+  foxfire: [0x60b8ff, 44, [9, 24]],
+  eye: [0xe060e0, 60],
+  ghost: [0x4a9cff, 40],
+  imp: [0xff7a30, 34],
+  magma: [0xff7a30, 44],
+  zhulong: [0xff9040, 120],
+  boss: [0xff3850, 100],
+  fox: [0xffb060, 90],
+  roc: [0x80c0ff, 100],
+  taotie: [0xa060ff, 90],
+  deer: [0x90e8ff, 60],
+  soul: [0xe0d0ff, 50],
+  orb: [0x80c4ff, 40],
+  pill: [0xff7050, 32],
+  chest: [0xffd060, 44],
 };
 const known = new Map<string, (typeof SHINE)[string] | null>();
 const shineOf = (key: string) => {
@@ -43,19 +42,19 @@ const shineOf = (key: string) => {
   return d;
 };
 
-/** halos, tails and light around everything on screen that glows */
+/** tails behind, and light around everything on screen that glows */
 export function drawAuras(v: Vfx, lm: LightMap, imgs: Iterable<Phaser.GameObjects.Image>, dt: number): void {
   if (isLite()) return;
-  const lvl = fxLevel(), dark = v.dark = lm.night;
+  const lvl = fxLevel();
+  v.dark = lm.night;
   let n = 0;
   for (const i of imgs) {
     const d = shineOf(i.texture.key);
     if (!d || !i.visible || i.alpha < 0.2) continue;
     if (++n > (lvl ? 40 : 130)) return;
-    const [c, light, halo, tail] = d, s = i.scaleX;
+    const [c, light, tail] = d, s = i.scaleX;
     if (light) lm.add(i.x, i.y, light * s, c, 0.6);
-    if (halo) v.glow(i.x, i.y, halo * s * 1.3, c, 0.3 + dark * 0.05, i.depth - 1);
-    if (tail && !lvl) v.tail(i, i.x, i.y, dt, tail[0] * s, tail[1] * s, c, 0.75 - dark * 0.25, i.depth - 1);
+    if (tail && !lvl) v.tail(i, i.x, i.y, dt, tail[0] * s, tail[1] * s, c, 0.6, i.depth - 1);
   }
 }
 
