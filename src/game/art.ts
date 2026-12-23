@@ -2,11 +2,11 @@
 // kit in pix.ts; small icons are text rows, one character per cell ('.' is transparent).
 // Kept free of DOM/Phaser imports so build scripts (icon generation) can reuse it.
 import { render, type Bitmap, type Sprite } from './pix.ts';
+import { HERO_SPRITES } from './heroes.ts';
 import { CREATURES } from './monsters.ts';
 import { PROPS } from './props.ts';
 
 export type { Sprite } from './pix.ts';
-export const HERO = CREATURES.hero;
 
 /** size in world units */
 export function size(s: Sprite): { w: number; h: number } {
@@ -76,6 +76,8 @@ export const ICONS: Record<string, Sprite> = {
   insight: ic(['...a....', '..aba...', '.abcba..', 'abcccba.', '.abcba..', '..aba...', '...a....', '........'], '#c0a0ff', '#f0e8ff', '#ffffff'),
 };
 
+/** 应用图标用的主角 */
+export const HERO = HERO_SPRITES.hero;
 export const SPRITES: Record<string, Sprite[]> = { ...CREATURES, ...PROPS };
 
 // 3x5 digit glyphs for damage numbers

@@ -44,7 +44,7 @@ export function affixCount(t: number): number {
   return t < 300 ? 1 : t < 720 ? 2 : 3;
 }
 
-/** 特殊妖怪（符师、血蛊、铁骑）：5 分钟后开始，越往后越频繁、一次越多 */
+/** 特殊妖怪（夔牛、火狻猊、墨麒麟）：5 分钟后开始，越往后越频繁、一次越多 */
 export const SPECIAL_FROM = 300;
 export function specialGap(t: number, jie: number): number {
   return Math.max(6, 20 - (t - SPECIAL_FROM) / 40 - 2 * jie);

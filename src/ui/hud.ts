@@ -1,4 +1,4 @@
-import { ICONS, paint, size } from '../game/art';
+import { ICONS, SPRITES, paint, size } from '../game/art';
 import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
 import { sceneryURL } from './scenery';
 import { L, SEP } from '../i18n';
@@ -98,6 +98,18 @@ function renderResonance(root: HTMLElement, counts: Record<School, number>, dual
       if (open) detail.innerHTML = detailHTML(s, counts, duals);
     };
   }
+}
+
+/** 角色头像：第一帧走路图 */
+function heroURL(sprite: string): string {
+  let u = iconCache.get(sprite);
+  if (u) return u;
+  const s = SPRITES[sprite][0], { w, h } = size(s), c = document.createElement('canvas');
+  c.width = w * 4; c.height = h * 4;
+  paint(c.getContext('2d')!, s, 0, 0, 4);
+  u = c.toDataURL();
+  iconCache.set(sprite, u);
+  return u;
 }
 
 /** 换角色：顺便把起手功法换成它的招牌功法（白送，藏经阁里还能换回去） */
@@ -394,7 +406,7 @@ class Hud {
   renderHeroes(m: Meta, onChange: () => void) {
     $('heroes').innerHTML = HEROES.map((h) => {
       const own = m.heroes.includes(h.id);
-      return `<button data-hero="${h.id}" class="${m.hero === h.id ? 'on' : ''}" ${own ? '' : 'disabled'} title="${esc(h.perk + L('；', '; ') + h.cost2)}">${esc(h.name)}${own ? '' : `<small>${L('宗门解锁', 'Unlock in Sect')}</small>`}</button>`;
+      return `<button data-hero="${h.id}" class="${m.hero === h.id ? 'on' : ''}" ${own ? '' : 'disabled'} title="${esc(h.perk + L('；', '; ') + h.cost2)}"><img alt="" src="${heroURL(h.sprite)}">${esc(h.name)}<i>${own ? esc(SKILLS[h.start].name) : L('宗门解锁', 'In the Sect')}</i></button>`;
     }).join('');
     for (const b of $('heroes').querySelectorAll<HTMLButtonElement>('[data-hero]')) {
       b.onclick = () => { pickHero(m, b.dataset.hero!); this.renderHeroes(m, onChange); onChange(); };
@@ -429,7 +441,7 @@ class Hud {
         <button data-zt="1" ${zfull || m.stones < zc ? 'disabled' : ''}>${zfull ? L('待破境', 'Capped') : stonesTxt(zc)}</button></div>`;
       $('sect-heroes').innerHTML = HEROES.map((h) => {
         const own = m.heroes.includes(h.id), on = m.hero === h.id;
-        return `<div class="up"><img alt="" src="${iconURL(h.start)}"><div><b>${esc(h.name)}</b> <small>${L('起手', 'Starts with')} ${esc(SKILLS[h.start].name)}</small>
+        return `<div class="up hero"><img alt="" src="${heroURL(h.sprite)}"><div><b>${esc(h.name)}</b> <small>${L('起手', 'Starts with')} ${esc(SKILLS[h.start].name)}</small>
           <p>${esc(h.perk)}　<span class="nx">${esc(h.cost2)}</span></p></div>
           <button data-hero="${h.id}" ${on || (!own && m.stones < h.cost) ? 'disabled' : ''}>${on ? L('出战中', 'Selected') : own ? L('出战', 'Select') : stonesTxt(h.cost)}</button></div>`;
       }).join('');

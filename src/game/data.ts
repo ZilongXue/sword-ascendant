@@ -152,26 +152,26 @@ export interface EnemyDef {
   weight: number;
   wobble?: boolean;
   ranged?: boolean;
-  /** 后期特殊妖怪的行为：符师远处召怪，血蛊贴身自爆，铁骑蓄力冲锋 */
+  /** 后期特殊妖怪的行为：夔牛远处召怪，火狻猊贴身自爆，墨麒麟蓄力冲锋 */
   ai?: 'shaman' | 'gu' | 'rider' | 'eye' | 'xinmo';
 }
 
 export const ENEMIES: Record<string, EnemyDef> = {
-  wolf: { name: L('小妖狼', 'Demon Wolf'), sprite: 'wolf', hp: 10, spd: 22, dmg: 5, xp: 1, r: 5, color: '#a4a2b8', from: 0, weight: 10 },
-  bee: { name: L('毒蜂', 'Venom Bee'), sprite: 'bee', hp: 6, spd: 32, dmg: 5, xp: 1, r: 4, color: '#f0c040', from: 30, weight: 8, wobble: true },
-  ghost: { name: L('鬼火', 'Ghost Fire'), sprite: 'ghost', hp: 9, spd: 28, dmg: 6, xp: 1, r: 4, color: '#3fa0ff', from: 70, weight: 7, wobble: true },
-  golem: { name: L('石傀儡', 'Stone Golem'), sprite: 'golem', hp: 42, spd: 14, dmg: 11, xp: 3, r: 6, color: '#8a8076', from: 110, weight: 4 },
-  demon: { name: L('魔修弟子', 'Demonic Disciple'), sprite: 'demon', hp: 20, spd: 24, dmg: 9, xp: 2, r: 5, color: '#8a4ac0', from: 150, weight: 5, ranged: true },
-  jiangshi: { name: L('僵尸', 'Jiangshi'), sprite: 'jiangshi', hp: 18, spd: 18, dmg: 7, xp: 1, r: 5, color: '#5a48a0', from: 1e9, weight: 0 },
-  paper: { name: L('纸人', 'Paper Effigy'), sprite: 'paper', hp: 6, spd: 34, dmg: 5, xp: 1, r: 4, color: '#f4f0e6', from: 1e9, weight: 0, wobble: true },
-  imp: { name: L('火鬼', 'Fire Imp'), sprite: 'imp', hp: 12, spd: 30, dmg: 7, xp: 1, r: 4, color: '#e04a20', from: 1e9, weight: 0 },
-  magma: { name: L('熔岩兽', 'Magma Beast'), sprite: 'magma', hp: 60, spd: 13, dmg: 14, xp: 3, r: 7, color: '#ff6a2a', from: 1e9, weight: 0 },
-  shaman: { name: L('符师', 'Talisman Shaman'), sprite: 'shaman', hp: 60, spd: 22, dmg: 6, xp: 5, r: 5, color: '#f0c040', from: 1e9, weight: 0, ai: 'shaman' },
-  gu: { name: L('血蛊', 'Blood Gu'), sprite: 'gu', hp: 10, spd: 46, dmg: 7, xp: 2, r: 4, color: '#e02040', from: 1e9, weight: 0, ai: 'gu' },
-  rider: { name: L('铁骑', 'Iron Rider'), sprite: 'rider', hp: 80, spd: 20, dmg: 12, xp: 5, r: 7, color: '#7a8296', from: 1e9, weight: 0, ai: 'rider' },
+  wolf: { name: L('狰', 'Zheng'), sprite: 'zheng', hp: 10, spd: 22, dmg: 5, xp: 1, r: 5, color: '#d8503c', from: 0, weight: 10 },
+  bee: { name: L('雷隼', 'Thunder Falcon'), sprite: 'falcon', hp: 6, spd: 32, dmg: 5, xp: 1, r: 4, color: '#ffd83a', from: 30, weight: 8, wobble: true },
+  ghost: { name: L('剑灵', 'Sword Spirit'), sprite: 'spirit', hp: 9, spd: 28, dmg: 6, xp: 1, r: 4, color: '#58c8e8', from: 70, weight: 7, wobble: true },
+  golem: { name: L('石犼', 'Stone Hou'), sprite: 'lion', hp: 42, spd: 14, dmg: 11, xp: 3, r: 6, color: '#8a96a8', from: 110, weight: 4 },
+  demon: { name: L('玄甲天兵', 'Heavenly Guard'), sprite: 'guard', hp: 20, spd: 24, dmg: 9, xp: 2, r: 5, color: '#f0c050', from: 150, weight: 5, ranged: true },
+  jiangshi: { name: L('白虎', 'White Tiger'), sprite: 'tiger', hp: 18, spd: 18, dmg: 7, xp: 1, r: 5, color: '#c8d2e6', from: 1e9, weight: 0 },
+  paper: { name: L('裁云鹤', 'Razor Crane'), sprite: 'crane', hp: 6, spd: 34, dmg: 5, xp: 1, r: 4, color: '#f4f8ff', from: 1e9, weight: 0, wobble: true },
+  imp: { name: L('毕方', 'Bifang'), sprite: 'bifang', hp: 12, spd: 30, dmg: 7, xp: 1, r: 4, color: '#4a8ad0', from: 1e9, weight: 0 },
+  magma: { name: L('炎甲玄龟', 'Lava Tortoise'), sprite: 'turtle', hp: 60, spd: 13, dmg: 14, xp: 3, r: 7, color: '#f0602a', from: 1e9, weight: 0 },
+  shaman: { name: L('夔牛', 'Kui Ox'), sprite: 'kui', hp: 60, spd: 22, dmg: 6, xp: 5, r: 5, color: '#a0d0ff', from: 1e9, weight: 0, ai: 'shaman' },
+  gu: { name: L('火狻猊', 'Fire Suanni'), sprite: 'suanni', hp: 10, spd: 46, dmg: 7, xp: 2, r: 4, color: '#e8523a', from: 1e9, weight: 0, ai: 'gu' },
+  rider: { name: L('墨麒麟', 'Ink Qilin'), sprite: 'qilin', hp: 80, spd: 20, dmg: 12, xp: 5, r: 7, color: '#30a0b0', from: 1e9, weight: 0, ai: 'rider' },
   xinmo: { name: L('心魔', 'Heart Demon'), sprite: 'hero', hp: 400, spd: 30, dmg: 16, xp: 0, r: 6, color: '#7a4aa0', from: 1e9, weight: 0, ai: 'xinmo' },
   eye: { name: L('阵眼', 'Array Eye'), sprite: 'eye', hp: 1, spd: 0, dmg: 0, xp: 8, r: 6, color: '#d060d0', from: 1e9, weight: 0, ai: 'eye' },
-  boss: { name: L('血魔老祖', 'Blood Demon Patriarch'), sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
+  boss: { name: L('赤月魔尊', 'Crimson Moon Lord'), sprite: 'boss', hp: 1600, spd: 20, dmg: 25, xp: 80, r: 10, color: '#ff2020', from: 1e9, weight: 0 },
 };
 
 export const REALMS = L('练气 筑基 金丹 元婴 化神 炼虚 合体 大乘 渡劫', 'Qi Refining|Foundation|Golden Core|Nascent Soul|Spirit Severing|Void Refining|Integration|Mahayana|Tribulation').split(L(' ', '|'));
@@ -205,10 +205,10 @@ export interface BossDef {
 
 // One every 3 minutes, in this order, then repeating stronger.
 export const BOSSES: BossDef[] = [
-  { id: 'bloodDemon', name: L('血魔老祖', 'Blood Demon Patriarch'), sprite: 'boss', hp: 1300, spd: 20, dmg: 22, r: 10, color: '#ff2020', resist: { fire: 0.5, thunder: 1.5 }, tip: L('会蓄力冲撞，冲过的地方留下血池', 'Charges up and rams you, leaving pools of blood in its wake') },
+  { id: 'bloodDemon', name: L('赤月魔尊', 'Crimson Moon Lord'), sprite: 'boss', hp: 1300, spd: 20, dmg: 22, r: 10, color: '#ff2020', resist: { fire: 0.5, thunder: 1.5 }, tip: L('会蓄力冲撞，冲过的地方留下血池', 'Charges up and rams you, leaving pools of blood in its wake') },
   { id: 'fox', name: L('九尾妖狐', 'Nine-Tailed Fox'), sprite: 'fox', hp: 1100, spd: 30, dmg: 18, r: 9, color: '#f0a040', resist: { thunder: 0.5, sword: 1.5 }, tip: L('放出环形狐火弹幕，半血时分出分身', 'Fires rings of foxfire and splits off a clone at half health') },
   { id: 'roc', name: L('雷翼鹏王', 'Thunderwing Roc King'), sprite: 'roc', hp: 1200, spd: 36, dmg: 20, r: 10, color: '#6aa0e0', resist: { thunder: 0.3, fire: 1.5 }, tip: L('召唤落雷，看到地上的红圈快躲开', 'Summons lightning strikes; get out of the red circles') },
-  { id: 'stoneGeneral', name: L('石魔将', 'Stone Demon General'), sprite: 'general', hp: 1700, spd: 16, dmg: 28, r: 10, color: '#9aa0ae', resist: { sword: 0.5, body: 0.7, thunder: 1.5 }, tip: L('重甲只吃两成伤害，砸地之后破甲 4 秒，抓紧输出', 'Heavy armor takes only 20% damage; after a ground slam its armor breaks for 4s, so strike then') },
+  { id: 'stoneGeneral', name: L('玄甲天将', 'Heavenly General'), sprite: 'general', hp: 1700, spd: 16, dmg: 28, r: 10, color: '#9aa0ae', resist: { sword: 0.5, body: 0.7, thunder: 1.5 }, tip: L('重甲只吃两成伤害，砸地之后破甲 4 秒，抓紧输出', 'Heavy armor takes only 20% damage; after a ground slam its armor breaks for 4s, so strike then') },
   { id: 'taotie', name: L('饕餮', 'Taotie'), sprite: 'taotie', hp: 1500, spd: 18, dmg: 24, r: 11, color: '#7a5ab0', resist: { fire: 0.5, array: 1.5 }, tip: L('张口吸人吞灵珠，绝招会吞掉每人一门功法：狠狠打它，就能逼它吐出来', 'Inhales players and qi orbs; its ultimate swallows one technique from each of you. Hit it hard to make it spit it back out') },
   { id: 'zhulong', name: L('烛龙', 'Zhulong, the Torch Dragon'), sprite: 'zhulong', hp: 1250, spd: 32, dmg: 20, r: 10, color: '#ff6a3a', resist: { fire: 0.2, thunder: 0.7, sword: 1.5 }, tip: L('闭眼即入夜，你三秒前走过的路会燃起烛火，别走回头路', 'When it closes its eyes night falls, and the path you walked 3s ago bursts into flame. Never backtrack') },
   { id: 'painter', name: L('画中仙', 'Painted Immortal'), sprite: 'painter', hp: 1150, spd: 26, dmg: 20, r: 9, color: '#2a2a3a', resist: { sword: 0.6, fire: 1.5 }, tip: L('泼墨瞬移，绝招把人画进画卷：只有墨圈里是安全的，圈会越收越小', 'Teleports in splashes of ink; its ultimate paints you into a scroll where only the shrinking ink circle is safe') },
@@ -250,21 +250,21 @@ export interface MapDef {
 }
 export const MAPS: MapDef[] = [
   {
-    id: 'qingyun', name: L('青云山', 'Azure Cloud Mountain'), desc: L('山清水秀，妖狼毒蜂出没。适合入门。', 'Green hills and clear streams, haunted by demon wolves and venom bees. A good place to start.'), bg: '#9cd08a', tier: 1,
+    id: 'qingyun', name: L('青云山', 'Azure Cloud Mountain'), desc: L('山清水秀，狰与雷隼出没。适合入门。', 'Green hills and clear streams, roamed by horned Zheng and thunder falcons. A good place to start.'), bg: '#9cd08a', tier: 1,
     roster: { wolf: [0, 10], bee: [30, 8], ghost: [70, 7], golem: [110, 4], demon: [150, 5] },
     bosses: ['fox', 'painter', 'stoneGeneral', 'taotie', 'roc', 'bloodDemon', 'zhulong'],
     props: [['pine', 0.06], ['peach', 0.04], ['rock', 0.07], ['bamboo', 0.03], ['lantern', 0.015], ['pond', 0.015], ['pavilion', 0.007], ['flowers', 0.083]],
     cloud: [0xffffff, 0.55], motes: [0xffffff, 0xfff0a0],
   },
   {
-    id: 'village', name: L('竹海古寺', 'Bamboo Sea Temple'), desc: L('翠竹连天，古寺荒废，僵尸纸人藏在雾里。怪更硬，灵石 ×1.3。', 'An abandoned temple in an endless bamboo sea; jiangshi and paper effigies lurk in the mist. Tougher demons, spirit stones ×1.3.'), bg: '#78a862', tier: 1.45, need: 'qingyun',
+    id: 'village', name: L('竹海古寺', 'Bamboo Sea Temple'), desc: L('翠竹连天，古寺荒废，白虎踏雾，裁云鹤漫天。怪更硬，灵石 ×1.3。', 'An abandoned temple in an endless bamboo sea; white tigers stalk the mist beneath flocks of razor cranes. Tougher demons, spirit stones ×1.3.'), bg: '#78a862', tier: 1.45, need: 'qingyun',
     roster: { jiangshi: [0, 10], paper: [20, 9], ghost: [45, 8], wolf: [90, 5], demon: [130, 6], golem: [200, 3] },
     bosses: ['taotie', 'bloodDemon', 'painter', 'fox', 'stoneGeneral', 'zhulong', 'roc'],
     props: [['bigbamboo', 0.17], ['bamboo', 0.06], ['fern', 0.1], ['mossrock', 0.04], ['lantern', 0.02], ['stupa', 0.02], ['stele', 0.015], ['pond', 0.012]],
     cloud: [0xf0f6f0, 0.45], motes: [0xd8ffb0, 0x8ad8ff],
   },
   {
-    id: 'volcano', name: L('赤焰火山', 'Crimson Flame Volcano'), desc: L('熔岩遍地，踩进岩浆会掉血。怪最硬，灵石 ×1.6。', 'Lava everywhere, and stepping in it burns. Toughest demons, spirit stones ×1.6.'), bg: '#4a302a', tier: 2.1, need: 'village', hazard: 'lava',
+    id: 'volcano', name: L('赤焰火山', 'Crimson Flame Volcano'), desc: L('毕方与玄龟盘踞，熔岩遍地，踩进会掉血。怪最硬，灵石 ×1.6。', 'Home of Bifang and lava tortoises. Lava everywhere, and stepping in it burns. Toughest demons, spirit stones ×1.6.'), bg: '#4a302a', tier: 2.1, need: 'village', hazard: 'lava',
     roster: { imp: [0, 10], bee: [25, 6], magma: [50, 5], ghost: [80, 5], demon: [110, 6], golem: [160, 4] },
     bosses: ['taotie', 'stoneGeneral', 'zhulong', 'bloodDemon', 'fox', 'painter', 'roc'],
     props: [['basalt', 0.09], ['spire', 0.06], ['lava', 0.05], ['bones', 0.06], ['crystal', 0.025]],

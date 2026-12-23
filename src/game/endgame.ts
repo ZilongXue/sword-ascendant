@@ -70,12 +70,15 @@ export interface HeroDef {
   cost: number;
   perk: string;
   cost2: string;
-  tint?: number;
+  /** 贴图名：走路 `<sprite>0-3`，打坐 `<sprite>Sit0` */
+  sprite: string;
 }
 
 export const HEROES: HeroDef[] = [
-  { id: 'jianke', name: L('青衫剑客', 'Azure Swordsman'), start: 'swordQi', cost: 0, perk: L('投射物 +1', 'Projectiles +1'), cost2: L('没有代价', 'No drawback') },
-  { id: 'tianshi', name: L('天师', 'Celestial Master'), start: 'palmThunder', cost: 400, perk: L('暴击率 +15%，暴击时 25% 几率引下天雷', 'Crit rate +15%; crits have a 25% chance to call heavenly lightning'), cost2: L('气血上限 -25%', 'Max HP -25%'), tint: 0xe0d0ff },
-  { id: 'wuseng', name: L('武僧', 'Warrior Monk'), start: 'vajraFist', cost: 400, perk: L('气血上限 +50%，受击时震开周围妖怪', 'Max HP +50%; getting hit knocks back nearby demons'), cost2: L('移速 -10%，拾取范围 -30%', 'Move speed -10%, pickup range -30%'), tint: 0xffe0a8 },
+  { id: 'jianke', name: L('御剑仙人', 'Sword Rider'), sprite: 'hero', start: 'flyingSword', cost: 0, perk: L('投射物 +1', 'Projectiles +1'), cost2: L('没有代价', 'No drawback') },
+  { id: 'douli', name: L('斗笠剑客', 'Straw-Hat Swordsman'), sprite: 'heroHat', start: 'swordQi', cost: 0, perk: L('全部伤害 +15%', 'All damage +15%'), cost2: L('没有代价', 'No drawback') },
+  { id: 'baifa', name: L('白发剑仙', 'White-Haired Sage'), sprite: 'heroFox', start: 'samadhiFire', cost: 0, perk: L('灵气获取 +15%，每秒回复 0.5 气血', 'Qi gain +15%, regen 0.5 HP/s'), cost2: L('没有代价', 'No drawback') },
+  { id: 'tianshi', name: L('天师', 'Celestial Master'), sprite: 'heroTao', start: 'palmThunder', cost: 400, perk: L('暴击率 +15%，暴击时 25% 几率引下天雷', 'Crit rate +15%; crits have a 25% chance to call heavenly lightning'), cost2: L('气血上限 -25%', 'Max HP -25%') },
+  { id: 'wuseng', name: L('武僧', 'Warrior Monk'), sprite: 'heroMonk', start: 'vajraFist', cost: 400, perk: L('气血上限 +50%，受击时震开周围妖怪', 'Max HP +50%; getting hit knocks back nearby demons'), cost2: L('移速 -10%，拾取范围 -30%', 'Move speed -10%, pickup range -30%') },
 ];
 export const heroById = (id: string | undefined) => HEROES.find((h) => h.id === id) ?? HEROES[0];

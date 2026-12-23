@@ -18,7 +18,7 @@ export interface MoveDef { name: string; boss: string; tags: School[]; cd: (l: n
 
 export const MOVES: Record<MoveId, MoveDef> = {
   bloodDemon: {
-    name: L('血河倒卷', 'Blood River Reversal'), boss: L('血魔老祖', 'Blood Demon Patriarch'), tags: ['body'], cd: (l) => Math.max(4, 7 - 0.5 * (l - 1)),
+    name: L('血河倒卷', 'Blood River Reversal'), boss: L('赤月魔尊', 'Crimson Moon Lord'), tags: ['body'], cd: (l) => Math.max(4, 7 - 0.5 * (l - 1)),
     desc: (l) => L(`向四周放出两轮 ${4 + l} 道血光，命中回复气血`, `Two waves of ${4 + l} blood beams in all directions; hits heal you`),
   },
   fox: {
@@ -30,7 +30,7 @@ export const MOVES: Record<MoveId, MoveDef> = {
     desc: (l) => L(`以自身为中心引下 ${l >= 3 ? 7 : 5}×${l >= 3 ? 7 : 5} 棋盘落雷，分两轮劈下`, `Calls a ${l >= 3 ? 7 : 5}×${l >= 3 ? 7 : 5} checkerboard of lightning around you in two waves`),
   },
   stoneGeneral: {
-    name: L('山崩地裂', 'Earthsplitter'), boss: L('石魔将', 'Stone Demon General'), tags: ['body'], cd: (l) => Math.max(5, 8.5 - 0.6 * (l - 1)),
+    name: L('山崩地裂', 'Earthsplitter'), boss: L('玄甲天将', 'Heavenly General'), tags: ['body'], cd: (l) => Math.max(5, 8.5 - 0.6 * (l - 1)),
     desc: (l) => L(`震出 ${l >= 3 ? 8 : 4} 道地裂，裂缝上的妖怪定身 ${(1 + 0.2 * l).toFixed(1)} 秒`, `Opens ${l >= 3 ? 8 : 4} fissures; demons on them are rooted for ${(1 + 0.2 * l).toFixed(1)}s`),
   },
   taotie: {

@@ -1,7 +1,7 @@
 // Generates the PWA icons from the hero pixel art. Run: npm run icons
 import { writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { HERO, SPRITES, paint, size } from '../src/game/art.ts';
+import { HERO, paint, size } from '../src/game/art.ts';
 
 function png(w, h, rgba) {
   const crcT = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
@@ -35,12 +35,10 @@ function render(N) {
   };
   ctx.fillStyle = '#0e1220'; ctx.fillRect(0, 0, N, N);
   const px = N / 32;
-  ctx.fillStyle = '#16304a'; ctx.fillRect(4 * px, 22 * px, 24 * px, 3 * px);
-  const sword = SPRITES.sword[0];
-  paint(ctx, sword, Math.round(22 * px), Math.round(5 * px), px);
+  ctx.fillStyle = '#16304a'; ctx.fillRect(3 * px, 23 * px, 26 * px, 3 * px);
   const { w, h } = size(HERO[0]);
-  const hs = Math.round(px / 2) * 2; // whole pixels: a sprite cell is two pixels wide
-  paint(ctx, HERO[0], Math.round((N - w * hs) / 2 - 2 * px), Math.round((N - h * hs) / 2 + px), hs);
+  const hs = Math.floor(N / (Math.max(w, h) + 1)); // whole pixels per sprite cell, as large as fits
+  paint(ctx, HERO[0], Math.round((N - w * hs) / 2), Math.round((N - h * hs) / 2), hs);
   return png(N, N, buf);
 }
 

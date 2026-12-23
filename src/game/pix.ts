@@ -159,7 +159,7 @@ export class G {
         if (d[i]) continue;
         if ((x && d[i - 1]) || (x < w - 1 && d[i + 1]) || (y && d[i - w]) || (y < h - 1 && d[i + w])) add.push(i);
       }
-    for (const i of add) { d[i] = c; this.ramp[i] = 255; }
+    for (const i of add) { d[i] = c; this.ramp[i] = c === 'o' ? 255 : 0; } // 'o' 总是墨线，别的字母按调色板上色
     return this;
   }
 
