@@ -16,7 +16,7 @@ import { EN, applyStatic, setLang } from './i18n';
 applyStatic();
 document.getElementById('btn-lang')!.onclick = () => setLang(EN ? 'zh' : 'en');
 
-setupInput(document.getElementById('game')!, document.getElementById('joy')!, document.getElementById('knob')!);
+setupInput(document.getElementById('game')!, document.getElementById('joy')!, document.getElementById('knob')!, document.getElementById('atk')!);
 
 // Audio can only start after a user gesture.
 addEventListener('pointerdown', unlock, { capture: true });

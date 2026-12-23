@@ -10,10 +10,12 @@ const ON = L('开', 'On'), OFF = L('关', 'Off');
 
 type Row = { key: keyof typeof settings; name: string; hint: string; opts: [string, string | boolean][] };
 const ROWS: Row[] = [
+  { key: 'atk', name: L('普攻', 'Basic attack'), hint: L('手动：按「攻」/ J / 鼠标左键出招，伤害 +25%，还能斩落弹幕。自动：妖怪靠近就出手，随时按键仍算手动。功法一直是自动释放。', 'Manual: use the Attack button, J or left click for +25% damage, and cut bullets out of the air. Auto: strikes whenever a demon is near; pressing the button still counts as manual. Techniques always fire on their own.'), opts: [[L('手动', 'Manual'), 'manual'], [L('自动', 'Auto'), 'auto']] },
   { key: 'nums', name: L('伤害飘字', 'Damage numbers'), hint: L('「仅暴击」只显示暴击和自己的掉血/回血，数字少很多。', '"Crits only" shows just crits and your own damage taken / healing: far fewer numbers.'), opts: [[L('全部', 'All'), 'all'], [L('仅暴击', 'Crits only'), 'crit'], [L('关闭', 'Off'), 'off']] },
   { key: 'lite', name: L('简约模式', 'Lite mode'), hint: L('关掉天气、雾、光晕、小动物、震屏，粒子大幅减少。手机卡顿时建议打开。', 'Turns off weather, fog, glow, critters and screen shake, with far fewer particles. Recommended if your phone stutters.'), opts: [[OFF, false], [ON, true]] },
   { key: 'auto', name: L('自动降级', 'Auto downgrade'), hint: L('帧率持续偏低时自动减少特效。', 'Reduces effects automatically when the frame rate stays low.'), opts: [[OFF, false], [ON, true]] },
   { key: 'shake', name: L('震屏', 'Screen shake'), hint: L('受击、Boss 技能时的镜头抖动。', 'Camera shake when you\'re hit or a boss uses a skill.'), opts: [[OFF, false], [ON, true]] },
+  { key: 'vib', name: L('震动', 'Vibration'), hint: L('闪避、重击和受伤时手机轻震。', 'A short buzz when you dodge, land a heavy hit or get hurt.'), opts: [[OFF, false], [ON, true]] },
   { key: 'full', name: L('全屏', 'Fullscreen'), hint: L('手机浏览器里点一下屏幕就进入全屏，不用再手动划走顶部地址栏。从桌面图标打开的应用本来就是全屏。', 'In a phone browser, any tap goes fullscreen so you never have to swipe the address bar away. The installed app is fullscreen already.'), opts: [[OFF, false], [ON, true]] },
   { key: 'diag', name: L('性能诊断', 'Diagnostics'), hint: L(`左上角显示帧率、各部分耗时、物体数量和联机延迟；打开期间每 30 秒把这些性能数据（不含个人信息）自动上报给开发者。诊断编号 ${DEVICE_ID}`, `Shows frame rate, timings, object counts and co-op latency in the top left; while on, this performance data (no personal info) is sent to the developer every 30s. Diagnostic ID ${DEVICE_ID}`), opts: [[OFF, false], [ON, true]] },
 ];

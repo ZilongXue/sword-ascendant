@@ -269,6 +269,19 @@ export function drawFx(v: Vfx, lm: LightMap, f: Fx): void {
       v.put('fx-ink', x - r * 0.1, y - r * 0.1, w * 0.6, w * 0.6 * KY, 0x4a4a6a, 0.5 * k, { rot: rot + 2 });
       break;
     }
+    case 'slash': {
+      // 挥击：一弯刀光顺着挥动方向扫过去；转身斩是对称的两弯
+      const [ang, half, dir] = f.pts![0], full = half > 3, sweep = full ? 3.4 : half * 0.9;
+      const a = ang + dir * sweep * (ease(p) - 0.62), w = r * 2.1 * (0.82 + 0.18 * ease(p)), fade = min(1, k * 1.8);
+      for (let i = 0; i < (full ? 2 : 1); i++) {
+        const rot = a + i * Math.PI;
+        v.put('fx-slash', x, y, w, w, c, fade, { rot });
+        v.put('fx-slash', x, y, w * 0.94, w * 0.94, 0xffffff, fade * 0.75 * k, { rot: rot + dir * 0.1 });
+        if (!isLite()) v.put('fx-slash', x, y, w * 0.9, w * 0.9, c, fade * 0.35, { rot: rot - dir * 0.35 });
+      }
+      lm.add(x + cos(ang) * r * 0.5, y + sin(ang) * r * 0.5, r * 1.6, c, k * 0.8);
+      break;
+    }
     case 'pillar': {
       // 光柱冲天（简约模式只留脚下一圈光）
       const w = r * (0.5 + 0.5 * k), H = 230 * min(1, p * 6 + 0.3);

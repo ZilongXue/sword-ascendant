@@ -14,11 +14,12 @@ import { lobby } from '../ui/lobby';
 import { sfx, type Sfx } from './sfx';
 import { duckMusic, playMusic } from './music';
 import { loadMeta, lv, saveMeta, settle, type Meta } from './meta';
-import { onKey, readInput, clearInput } from './input';
+import { onKey, readInput, readAttack, clearInput } from './input';
+import { Combat, DODGE, artOf, inFan, newCombat, type AtkInput, type CombatCtx, type CombatState } from './combat';
 import { getLink, setLink, type Link } from './net';
 import { decodeSnap, SnapWriter, type Rec } from './snap';
 import { Stage } from './stage';
-import { fxLevel, fxScale, isLite, onSettings, perf, settings, shakeOn, showNum, type NumMode } from './perf';
+import { fxLevel, fxScale, isLite, onSettings, perf, setSetting, settings, shakeOn, showNum, type NumMode } from './perf';
 import {
   SeizeSystem, applySeize, applySouls, describeSeize, seizeActions, soulMight, soulSpeed, MOVES, SOULS, SOUL_DROP, SKIP_STONES,
   type MoveId, type SeizeAction, type SeizeCtx, type SeizeOffer, type SeizeSlot,
@@ -90,6 +91,8 @@ interface Hero {
   /** 功法拼接：大境界突破攒下的自创机会 */
   fuse: number; fuseOpen: boolean;
   inp: { x: number; y: number }; seq: number; vw: number; vh: number;
+  /** 手动操作：普攻输入与连击、闪避的状态 */
+  act: AtkInput; cb: CombatState;
   shieldN: number; shieldT: number; stealT: number; stealAcc: number;
   /** 寒霜光环的减速（每帧重算）；上次受伤顿帧的时间 */
   slow: number; hurtFx: number;
@@ -152,7 +155,7 @@ interface Gem { img: Img; x: number; y: number; v: number; pull: boolean; sp: nu
 interface Item { kind: 'chest' | 'pill' | 'orb' | 'soul'; img: Img; x: number; y: number; big: boolean; dead?: boolean; aff?: string }
 interface Part { img: Img; x: number; y: number; vx: number; vy: number; life: number; ml: number }
 interface Num { t: Phaser.GameObjects.BitmapText; x: number; y: number; life: number }
-export interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing' | 'beam' | 'vortex' | 'ink' | 'pillar'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
+export interface Fx { kind: 'ring' | 'boom' | 'bolt' | 'strike' | 'flashRing' | 'beam' | 'vortex' | 'ink' | 'pillar' | 'slash'; x: number; y: number; r: number; life: number; ml: number; color: number; pts?: number[][] }
 interface SkillRt {
   id: string; l: number; cd: number; a: number; orbs: Img[]; tick: number; evo?: boolean; fz?: Fused; ext?: number;
   /** 被饕餮吞下的剩余秒数；吐出后威力大增的剩余秒数 */
@@ -277,6 +280,10 @@ export class GameScene extends Phaser.Scene {
   private bossT = 300;
   private bosses = 0;
   private slowT = 0;
+  /** 完美闪避后妖怪变慢的剩余秒数；冲刺残影 */
+  private focusT = 0;
+  private ghosts: { img: Img; life: number }[] = [];
+  private combat!: Combat<Hero, Enemy>;
   private seize!: SeizeSystem<Hero, Enemy>;
   private beastT: number = KARMA.beastFirst;
   private hunterT: number = KARMA.hunterEvery;
@@ -333,7 +340,9 @@ export class GameScene extends Phaser.Scene {
   private gLastMs = 0;
   private gSent: { s: number; x: number; y: number; at: number }[] = [];
   private gSeq = 0;
-  private gLastIn = { x: 9, y: 9, at: 0 };
+  private gLastIn: { x: number; y: number; at: number; a: number; g: number | null } = { x: 9, y: 9, at: 0, a: 0, g: null };
+  /** 队友端本地先演的闪避：等房主确认前后都接得上 */
+  private gDash: { s: number; a: number; at: number } | null = null;
   private gPred = { x: 0, y: 0, ok: false };
   private gLotus: number[][] = [];
   private gTele: number[][] = [];
@@ -357,6 +366,7 @@ export class GameScene extends Phaser.Scene {
     this.resetState();
     this.pool = new Pool(this);
     this.seize = new SeizeSystem(this.seizeCtx());
+    this.combat = new Combat(this.combatCtx());
     this.forms = this.makeFormations();
     this.texKeys = (this.registry.get('texKeys') as string[] | undefined) ?? this.textures.getTextureKeys().filter((k) => !/^terrain-\d+$/.test(k)).sort();
     this.texIdx = new Map(this.texKeys.map((k, i) => [k, i]));
@@ -383,12 +393,16 @@ export class GameScene extends Phaser.Scene {
 
     onKey('pause', () => this.togglePause());
     onKey('ult', () => this.castUlt(this.me));
+    onKey('dash', () => this.dodge());
+    onKey('auto', () => { if (this.state === 'play') this.toggleAuto(); });
     // pointerdown, not click: browsers drop click events while another finger holds the joystick
     const tap = (id: string, fn: () => void) => {
       document.getElementById(id)!.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); fn(); };
     };
     tap('btn-pause', () => this.togglePause());
     tap('ult', () => this.castUlt(this.me));
+    tap('dash', () => this.dodge());
+    tap('atk-auto', () => this.toggleAuto());
     document.onvisibilitychange = () => { if (document.hidden) { if (this.state === 'play') this.togglePause(); else this.saveRun(); } };
 
     this.addSkill(this.me, 'swordQi');
@@ -460,6 +474,83 @@ export class GameScene extends Phaser.Scene {
     };
   }
 
+  private combatCtx(): CombatCtx<Hero, Enemy> {
+    return {
+      ...this.seizeCtx(),
+      sound: (name, h) => this.snd(name, h),
+      slash: (x, y, r, ang, half, dir, color) => this.addFx({ kind: 'slash', x: Math.round(x), y: Math.round(y), r, life: 0.2, ml: 0.2, color, pts: [[+ang.toFixed(2), +half.toFixed(2), dir]] }),
+      chain: (by, first, x, y, jumps, dmg) => this.chain(by, first, x, y, jumps, dmg, true),
+      cut: (x, y, r, ang, half) => {
+        let n = 0;
+        for (const b of this.bullets) if (b.life > 0 && inFan(b.x - x, b.y - y, r, ang, half)) { b.life = 0; n++; this.burst(b.x, b.y, 0xe0f4ff, 5, 60); }
+        return n;
+      },
+      ghost: (h) => {
+        const img = this.pool.get(this.heroTex(h)).setPosition(snap(h.x), snap(h.y) - HERO_LIFT).setFlipX(h.face < 0).setTint(artOf(h.meta.hero).color).setAlpha(0.5).setDepth(h.y + 6);
+        this.ghosts.push({ img, life: 0.28 });
+      },
+      buzz: (ms, h) => this.buzz(ms, h),
+      freeze: (sec) => { this.stop = Math.max(this.stop, sec); },
+      onJust: (h) => {
+        this.focusT = DODGE.focus;
+        h.ult = Math.min(this.ultNeed(h), h.ult + DODGE.ult);
+        this.addFx({ kind: 'flashRing', x: h.cb.x0, y: h.cb.y0, r: 34, life: 0.4, ml: 0.4, color: 0xfff0a0 });
+        this.banner(L('完美闪避 · 反击！', 'Perfect Dodge · Counter!'), '#fff0a0', 800, h);
+        this.snd('just', h);
+        this.buzz(25, h);
+      },
+    };
+  }
+
+  /** 手机轻震：只震操作的那个人 */
+  private buzz(ms: number, h: Hero): void {
+    if (h.remote) { this.ev(['v', ms], h); return; }
+    if (settings.vib) navigator.vibrate?.(ms);
+  }
+
+  /** 普攻手动 / 自动，开关就在攻击键旁边 */
+  private toggleAuto(): void {
+    setSetting('atk', settings.atk === 'auto' ? 'manual' : 'auto');
+    hud.toast(settings.atk === 'auto' ? L('普攻：自动（按住「攻」仍可手动，伤害更高）', 'Basic attack: auto (hold Attack to strike by hand for more damage)') : L('普攻：手动', 'Basic attack: manual'), 1800);
+    sfx('click');
+  }
+
+  /** 这一帧自己这边的普攻输入；鼠标按住时朝指针方向打 */
+  private localAct(): AtkInput {
+    const a = readAttack();
+    if (!a.held) return { mode: settings.atk === 'auto' ? 1 : 0, aim: null };
+    if (!a.at) return { mode: 2, aim: a.aim };
+    const r = this.game.canvas.getBoundingClientRect(), v = this.cameras.main.worldView;
+    const wx = v.x + ((a.at.x - r.left) / r.width) * v.width, wy = v.y + ((a.at.y - r.top) / r.height) * v.height;
+    return { mode: 2, aim: Math.atan2(wy - this.me.y, wx - this.me.x) };
+  }
+
+  /** 第一次遇到攻击键和闪避键：开局后提示一次怎么用 */
+  private controlHint(): void {
+    try { if (localStorage.getItem('sa-hint-atk')) return; localStorage.setItem('sa-hint-atk', '1'); } catch { return; }
+    const touch = matchMedia('(pointer: coarse)').matches;
+    this.time.delayedCall(3000, () => hud.toast(touch
+      ? L('按住「攻」三连击，拖动它可瞄准，能斩落弹幕；「闪」躲招，刚好躲开可反击', 'Hold Attack for a 3-hit combo and drag it to aim; it cuts bullets too. Dodge at the last moment to counter')
+      : L('J / 左键三连击，能斩落弹幕；K / 右键闪避，刚好躲开可反击；Q 切换自动普攻', 'J / left click for a 3-hit combo that cuts bullets; K / right click to dodge, and a last-moment dodge lets you counter; Q toggles auto attack'), 6500));
+  }
+
+  /** 自己按了闪避 */
+  private dodge(): void {
+    if (this.state !== 'play') return;
+    const inp = readInput();
+    if (this.role !== 'guest') { if (!this.me.down) this.combat.dodge(this.me, inp.x, inp.y); return; }
+    const h = this.gHead?.hud, now = this.time.now;
+    if (!h || h[9]) return;
+    const waiting = !!this.gDash && this.gHead!.ack < this.gDash.s;
+    if ((h[15] ?? 0) - (waiting ? 1 : 0) < 1 || (this.gDash && now - this.gDash.at < DODGE.time * 1000)) return;
+    let { x, y } = inp;
+    if (!x && !y) { x = this.me.dx || this.me.face; y = this.me.dy; }
+    const s = ++this.gSeq;
+    this.link?.send({ t: 'dash', x: +x.toFixed(3), y: +y.toFixed(3), s });
+    this.gSent.push({ s, x: inp.x, y: inp.y, at: now });
+    this.gDash = { s, a: Math.atan2(y, x), at: now };
+  }
+
   private showStart(): void {
     const label = () => { document.getElementById('btn-sect')!.textContent = L(`宗门 · 灵石 ${this.meta.stones}`, `Sect · ${this.meta.stones} Spirit Stones`); };
     const save = this.loadRun();
@@ -506,7 +597,7 @@ export class GameScene extends Phaser.Scene {
       dmgSchool: {}, dmgTotal: 0, win: [], winCur: 0, peakDps: 0, karma: newKarma(),
       seized: [], souls: new Map(), seizeQ: [], trail: [], trailT: 0, rebirthT: 0, heat: 0,
       dg: new Set(), dgQ: 0, jyT: 0, lyN: 0, syN: 0, syT: 0, bdT: 0,
-      inp: { x: 0, y: 0 }, seq: 0, vw: 400, vh: 220,
+      inp: { x: 0, y: 0 }, seq: 0, vw: 400, vh: 220, act: { mode: 0, aim: null }, cb: newCombat(),
     };
   }
 
@@ -515,7 +606,7 @@ export class GameScene extends Phaser.Scene {
     this.role = 'solo';
     this.link = null;
     this.team = { level: 1, xp: 0, next: xpNeed(1) };
-    this.t = this.stop = this.kills = this.spawnAcc = this.bosses = this.bossKills = this.clearBonus = this.bonusStones = this.jie = this.curse = this.slowT = this.lh = 0;
+    this.t = this.stop = this.kills = this.spawnAcc = this.bosses = this.bossKills = this.clearBonus = this.bonusStones = this.jie = this.curse = this.slowT = this.focusT = this.lh = 0;
     this.dao = this.daoPeak = 1; this.daoAcc = { t: 0, sum: 0, n: 0, shown: 1 }; this.gate = 0; this.xinmo = null;
     this.jieT = 180; this.eventT = 80; this.event = null; this.pull = null; this.lastEvent = '';
     this.beastT = KARMA.beastFirst; this.hunterT = KARMA.hunterEvery;
@@ -529,7 +620,8 @@ export class GameScene extends Phaser.Scene {
     this.evq = []; this.ents = new Map(); this.labels = new Map(); this.gHead = null; this.gQueue = []; this.gOff = []; this.gLastMs = 0; this.gSent = []; this.gPred = { x: 0, y: 0, ok: false };
     this.gLotus = []; this.gTele = []; this.bossName = ''; this.mateTag = null;
     this.gForms = { fc: [], fm: [] };
-    this.torbs = []; this.shades = []; this.nightT = 0;
+    this.torbs = []; this.shades = []; this.ghosts = []; this.nightT = 0;
+    this.gDash = null; this.gLastIn = { x: 9, y: 9, at: 0, a: 0, g: null };
   }
 
   private alive(): Hero[] { return this.heroes.filter((h) => !h.down); }
@@ -649,7 +741,15 @@ export class GameScene extends Phaser.Scene {
         }
         break;
       case 'in':
-        if (g) { g.inp.x = Math.max(-1, Math.min(1, Number(m.x) || 0)); g.inp.y = Math.max(-1, Math.min(1, Number(m.y) || 0)); g.seq = Number(m.s) || 0; }
+        if (g) {
+          g.act = { mode: m.a === 1 || m.a === 2 ? m.a : 0, aim: typeof m.g === 'number' && Number.isFinite(m.g) ? m.g : null };
+          g.inp.x = Math.max(-1, Math.min(1, Number(m.x) || 0)); g.inp.y = Math.max(-1, Math.min(1, Number(m.y) || 0)); g.seq = Number(m.s) || 0;
+        }
+        break;
+      case 'dash':
+        if (!g) break;
+        g.seq = Number(m.s) || 0;
+        if (this.state === 'play' && !g.down) this.combat.dodge(g, Math.max(-1, Math.min(1, Number(m.x) || 0)), Math.max(-1, Math.min(1, Number(m.y) || 0)));
         break;
       case 'ready':
         if (!g || this.state === 'ready') { this.link?.send({ t: 'lobby' }); break; }
@@ -698,6 +798,7 @@ export class GameScene extends Phaser.Scene {
     const g = this.guest();
     if (!g) return;
     g.inp.x = g.inp.y = 0;
+    g.act = { mode: 0, aim: null };
     if (this.state === 'ready' || this.state === 'over') return;
     // never leave the host waiting on a menu the guest can't answer
     this.autoPick(g);
@@ -741,7 +842,7 @@ export class GameScene extends Phaser.Scene {
     const boss = this.enemies.find((e) => e.boss && !e.dead);
     const head: SnapHead = {
       ax, ay, ms: Math.round(this.time.now), st: this.state, ack: g.seq, me: [this.pool.ids.get(g.img) ?? 0, this.pool.ids.get(g.shadow) ?? 0],
-      hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd * g.slow, g.down ? 1 : 0, g.idx, Math.round(g.karma.v), g.karma.path, Math.round(g.heat)],
+      hud: [g.hp, g.mhp, this.team.xp, this.team.next, this.team.level, this.t, this.kills, g.ult / this.ultNeed(g), 76 * g.S.spd * g.slow, g.down ? 1 : 0, g.idx, Math.round(g.karma.v), g.karma.path, Math.round(g.heat), +Math.max(0, g.cb.dashT / DODGE.time).toFixed(2), +g.cb.charge.toFixed(2), g.cb.counter > 0 ? 1 : 0],
       boss: boss ? [boss.hp / boss.mhp, this.bossName] : null,
       bp: this.bossMarks(),
       heroes: this.heroes.map((h) => {
@@ -783,6 +884,7 @@ export class GameScene extends Phaser.Scene {
     link.send({ t: 'view', vw: v.w, vh: v.h });
     this.sendPrefs();
     link.send({ t: 'ready' });
+    this.controlHint();
     this.scale.on('resize', () => { const s = this.viewSize(); link.send({ t: 'view', vw: s.w, vh: s.h }); });
     link.on({
       bin: (b) => this.onSnap(b),
@@ -962,6 +1064,7 @@ export class GameScene extends Phaser.Scene {
     hud.update({ hp, mhp, xp, next, realm: realmName(level), time: t, kills, ult });
     const kv = head.hud[11] ?? 0, kp = (head.hud[12] ?? 0) as Path;
     karmaHud(kv, kp, karmaLabel({ v: kv, path: kp, freed: 0, slain: 0, blessed: false }));
+    hud.combat({ charge: head.hud[15] ?? 0, max: DODGE.max, counter: !!head.hud[16], auto: settings.atk === 'auto' });
     this.t = t;
   }
 
@@ -986,6 +1089,7 @@ export class GameScene extends Phaser.Scene {
       case 'p': this.burst(a[1], a[2], a[3], a[4], a[5]); break;
       case 'n': this.number(a[1], a[2], a[3], a[4], a[5], a[6]); break;
       case 'i': hud.inventory(a[1]); break;
+      case 'v': if (settings.vib) navigator.vibrate?.(a[1]); break;
       case 'nt': this.nightT = a[1]; this.nightMax = Math.max(1, a[1]); break;
       case 'bz': this.lookAt(a[1], a[2]); break;
     }
@@ -995,13 +1099,17 @@ export class GameScene extends Phaser.Scene {
   private guestFrame(dt: number): void {
     const now = this.time.now;
     let inp = { x: 0, y: 0 };
-    if (this.state === 'play') inp = readInput();
-    const changed = Math.abs(inp.x - this.gLastIn.x) + Math.abs(inp.y - this.gLastIn.y) > 0.05;
+    let act: AtkInput = { mode: 0, aim: null };
+    if (this.state === 'play') { inp = readInput(); act = this.localAct(); }
+    if (inp.x || inp.y) { this.me.dx = inp.x; this.me.dy = inp.y; if (Math.abs(inp.x) > 0.1) this.me.face = inp.x < 0 ? -1 : 1; }
+    this.me.act = act;
+    const L0 = this.gLastIn;
+    const changed = Math.abs(inp.x - L0.x) + Math.abs(inp.y - L0.y) > 0.05 || act.mode !== L0.a || (act.aim === null) !== (L0.g === null) || Math.abs((act.aim ?? 0) - (L0.g ?? 0)) > 0.08;
     if ((changed && now - this.gLastIn.at >= 33) || now - this.gLastIn.at >= 150) {
       const s = ++this.gSeq;
-      this.link?.send({ t: 'in', x: +inp.x.toFixed(3), y: +inp.y.toFixed(3), s });
+      this.link?.send({ t: 'in', x: +inp.x.toFixed(3), y: +inp.y.toFixed(3), s, a: act.mode, g: act.aim === null ? null : +act.aim.toFixed(2) });
       this.gSent.push({ s, x: inp.x, y: inp.y, at: now });
-      this.gLastIn = { x: inp.x, y: inp.y, at: now };
+      this.gLastIn = { x: inp.x, y: inp.y, at: now, a: act.mode, g: act.aim };
     }
     this.playSnaps(now);
     if (!this.gHead) return;
@@ -1027,7 +1135,14 @@ export class GameScene extends Phaser.Scene {
           py += s.y * spd * d;
         });
       }
-      const f = Math.min(1, dt * 18);
+      // 闪避：自己这边立刻冲出去，房主那边已经走完的部分从预测里扣掉
+      const D = this.gDash;
+      if (D) {
+        const acked = head.ack >= D.s, q = Math.min(1, (now - D.at) / (DODGE.time * 1000)), done = acked ? 1 - (head.hud[14] ?? 0) : 0;
+        if ((acked && done >= 1) || now - D.at > 1500) this.gDash = null;
+        else { const k = Math.max(0, q - done) * DODGE.dist; px += Math.cos(D.a) * k; py += Math.sin(D.a) * k; }
+      }
+      const f = Math.min(1, dt * (D ? 40 : 18));
       this.gPred.x += (px - this.gPred.x) * f;
       this.gPred.y += (py - this.gPred.y) * f;
       if (Math.abs(px - this.gPred.x) + Math.abs(py - this.gPred.y) > 60) { this.gPred.x = px; this.gPred.y = py; }
@@ -1141,6 +1256,7 @@ export class GameScene extends Phaser.Scene {
     resetKarmaHud();
     for (const h of this.heroes) this.refreshInventory(h);
     if (fresh) hud.toast(L(`本局天象 · ${this.stage.name}`, `Today's sky · ${this.stage.name}`), 2600);
+    this.controlHint();
   }
 
   private fitCamera(): void {
@@ -1189,6 +1305,7 @@ export class GameScene extends Phaser.Scene {
       else this.sim(dt);
       const p = this.me;
       hud.update({ hp: p.hp, mhp: p.mhp, xp: this.team.xp, next: this.team.next, realm: realmName(this.team.level), time: this.t, kills: this.kills, ult: p.ult / this.ultNeed(p) });
+      hud.combat({ charge: p.cb.charge, max: DODGE.max, counter: p.cb.counter > 0, auto: settings.atk === 'auto' });
       karmaHud(p.karma.v, p.karma.path, karmaLabel(p.karma));
       if (this.heroes.some((h) => this.owes(h)) && this.state === 'play') this.openLevelUp();
     }
@@ -1214,9 +1331,9 @@ export class GameScene extends Phaser.Scene {
     for (const p of this.heroes) {
       const inp = p.remote ? p.inp : local;
       const sp = 76 * p.S.spd * soulSpeed(p) * p.slow * (p.dg.has('beishui') && p.hp < p.mhp * 0.4 ? 1.2 : 1);
+      if (!p.remote) p.act = this.localAct();
       if (!p.down) {
-        p.x += inp.x * sp * dt;
-        p.y += inp.y * sp * dt;
+        if (!this.combat.move(p, dt)) { p.x += inp.x * sp * dt; p.y += inp.y * sp * dt; }
         if (inp.x || inp.y) {
           p.dx = inp.x; p.dy = inp.y;
           p.anim += dt * 8;
@@ -1238,10 +1355,11 @@ export class GameScene extends Phaser.Scene {
           p.shieldT -= dt;
           if (p.shieldT <= 0) { p.shieldN++; p.shieldT = p.S.shieldCd * shieldCdMul(this.jie); }
         } else p.shieldT = p.S.shieldCd * shieldCdMul(this.jie);
-        this.tickMeditation(p, !!(inp.x || inp.y), dt);
-      } else medStand(p.med);
-      p.img.setPosition(snap(p.x), snap(p.y) - HERO_LIFT).setFlipX(p.face < 0).setTexture(this.heroTex(p)).setDepth(p.y + 8);
-      p.img.setRotation(p.down ? -Math.PI / 2 : 0);
+        this.tickMeditation(p, !!(inp.x || inp.y) || p.cb.dashT > 0 || p.act.mode === 2, dt);
+      } else { medStand(p.med); p.cb.dashT = 0; }
+      p.img.setPosition(snap(p.x), snap(p.y) - HERO_LIFT).setFlipX((p.cb.swing > 0 ? p.cb.face : p.face) < 0).setTexture(this.heroTex(p)).setDepth(p.y + 8);
+      // 出招和冲刺时身子前倾
+      p.img.setRotation(p.down ? -Math.PI / 2 : p.cb.dashT > 0 ? 0.3 * p.face : p.cb.swing > 0 ? 0.22 * p.cb.face * Math.sin((p.cb.swing / 0.16) * Math.PI) : 0);
       p.img.setAlpha(p.down ? 0.6 : p.inv > 0 && Math.floor(this.t * 20) % 2 ? 0.4 : 1);
       if (p.down) p.img.setTint(0x808890);
       else if (p.karma.path) p.img.setTint(HERO_TINT[p.karma.path]);
@@ -1268,10 +1386,14 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.buildGrid();
-    this.updateEnemies(dt);
-    for (const h of this.heroes) if (!h.down) { this.updateSkills(h, dt); this.seize.tick(h, dt, h.S.cd); this.dgTick(h, dt); }
+    // 完美闪避后的片刻，妖怪、弹幕和落点都慢下来，只有人是快的
+    this.updateEnemies(this.focusT > 0 ? dt * DODGE.focusK : dt);
+    this.focusT -= dt;
+    for (const h of this.heroes) if (!h.down) { this.combat.attack(h, h.S.cd); this.updateSkills(h, dt); this.seize.tick(h, dt, h.S.cd); this.dgTick(h, dt); }
     this.updateOrbs(dt);
     this.updateShades(dt);
+    for (const g of this.ghosts) { g.life -= dt; g.img.setAlpha(Math.max(0, 0.5 * (g.life / 0.28))); if (g.life <= 0) this.pool.put(g.img); }
+    this.ghosts = this.ghosts.filter((g) => g.life > 0);
     this.tickNight(dt);
     this.forms.update(dt);
     this.updateProjs(dt);
@@ -1940,7 +2062,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (e.hitT) e.hitT -= dt;
       if (l < e.r + 5 && !e.treasure && e.beast === undefined && !(e.hitT && e.hitT > 0) && !(e.fuse && e.def.ai === 'gu') && e.def.ai !== 'eye') {
-        if (this.hurtPlayer(p, e.dmg, true)) e.hitT = CONTACT_CD;
+        if (this.hurtPlayer(p, e.dmg, true, e.st === 2)) e.hitT = CONTACT_CD;
       }
       if (e.sumT !== undefined) {
         e.sumT -= dt;
@@ -2497,7 +2619,7 @@ export class GameScene extends Phaser.Scene {
         }
         continue;
       }
-      const inside = (p: Hero) => {
+      const inside = (p: { x: number; y: number }) => {
         if (h.kind !== 'beam') return (h.x - p.x) ** 2 + ((h.y - p.y) * 1.25) ** 2 < h.r * h.r;
         const ux = Math.cos(h.ang!), uy = Math.sin(h.ang!), px = p.x - h.x, py = p.y - h.y;
         const along = px * ux + py * uy;
@@ -2506,7 +2628,10 @@ export class GameScene extends Phaser.Scene {
       if (h.delay > 0) {
         h.delay -= dt;
         if (h.delay <= 0 && !LINGER.has(h.kind)) {
-          for (const p of heroes) if (inside(p)) { this.hurtPlayer(p, h.dmg); if (this.event?.kind === 'thunder' && h.kind === 'strike') this.event.hits++; }
+          for (const p of heroes) {
+            if (inside(p)) { const safe = p.cb.inv > 0; this.hurtPlayer(p, h.dmg, false, true); if (!safe && this.event?.kind === 'thunder' && h.kind === 'strike') this.event.hits++; }
+            else { const from = this.combat.leftFrom(p); if (from && inside(from)) this.combat.just(p); }
+          }
           if (h.kind === 'beam') {
             this.addFx({ kind: 'ring', x: h.x, y: h.y, r: 20, life: 0.3, ml: 0.3, color: h.ink ? 0x1a1a28 : 0xff3050 });
             h.life = 0.3; h.delay = 0;
@@ -2542,7 +2667,7 @@ export class GameScene extends Phaser.Scene {
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.img.setPosition(snap(b.x), snap(b.y));
-      for (const p of heroes) if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 25) { this.hurtPlayer(p, b.dmg); b.life = 0; break; }
+      for (const p of heroes) if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < 25) { this.hurtPlayer(p, b.dmg, false, true); if (p.cb.inv <= 0) b.life = 0; break; }
       if (b.life <= 0) this.pool.put(b.img);
     }
     this.bullets = this.bullets.filter((b) => b.life > 0);
@@ -2673,8 +2798,10 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** contact: 妖怪贴身。后期贴身伤害的无敌时间很短，被围住时每只都能打到你。返回这一下是否落到了人身上（含被护盾、闪避吃掉） */
-  private hurtPlayer(p: Hero, dmg: number, contact = false): boolean {
+  /** contact: 妖怪贴身。后期贴身伤害的无敌时间很短，被围住时每只都能打到你。seen: 看得见、躲得开的招式。返回这一下是否落到了人身上（含被护盾、闪避吃掉） */
+  private hurtPlayer(p: Hero, dmg: number, contact = false, seen = false): boolean {
+    // 闪避途中什么都打不到；躲开的若是看得见的招式（弹幕、落点、冲撞），算完美闪避
+    if (p.cb.inv > 0 && !p.down && this.state === 'play') { if (seen) this.combat.just(p); return false; }
     if (p.inv > 0 || p.down || this.state !== 'play' || DEBUG) return false;
     const ci = contact ? contactInv(this.t, this.jie) : 0.6;
     if (p.S.dodge && R() < p.S.dodge) {
@@ -2704,6 +2831,7 @@ export class GameScene extends Phaser.Scene {
       this.stop = 0.05;
       this.shake(140, 0.008, p);
       this.snd('hurt', p);
+      this.buzz(40, p);
     }
     this.number(p.x, p.y - 32, d, 0xff4d5e, false, true);
     this.burst(p.x, p.y, 0xff4d5e, 8, 50);
@@ -4391,14 +4519,20 @@ export class GameScene extends Phaser.Scene {
     // 身上的剑光、火苗、雷屑
     const av = this.viewOf(p), minor = !isLite() && perf.level === 0;
     const aura = (img: Img) => {
+      if (img.alpha < 0.56 && img.tintTopLeft !== 0xffffff && heroRing(img.texture.key)) return; // 冲刺残影
       if (Math.abs(img.x - av.centerX) < av.width / 2 + 30 && Math.abs(img.y - av.centerY) < av.height / 2 + 30) drawAura(img, dt, fxScale(), minor, puff, (x, y, r, c, a) => this.light.add(x, y, r, c, a));
       const ring = heroRing(img.texture.key);
-      if (ring && !img.rotation) this.vfx.put('fx-ring', snap(img.x), snap(img.y) + HERO_LIFT + 13, 44, 20, ring, 0.85, { depth: UNDER }); // 主角脚下的光环，混战里一眼找到自己
+      if (ring && Math.abs(img.rotation) < 1) this.vfx.put('fx-ring', snap(img.x), snap(img.y) + HERO_LIFT + 13, 44, 20, ring, 0.85, { depth: UNDER }); // 主角脚下的光环，混战里一眼找到自己
     };
     if (this.role === 'guest') for (const e of this.ents.values()) aura(e.img);
     else {
       for (const h of this.heroes) if (!h.down) aura(h.img);
       for (const e of this.enemies) if (!e.dead) aura(e.img);
+    }
+    // 拖着攻击键或鼠标瞄准时，脚下一道指向
+    if (p.act.mode === 2 && p.act.aim !== null && !p.down && this.state === 'play') {
+      const a = p.act.aim, c = artOf(p.meta.hero).color;
+      this.vfx.put('fx-tail', p.x + Math.cos(a) * 46, p.y + Math.sin(a) * 46, 34, 9, c, 0.55, { rot: a, depth: UNDER, ox: 0.9 });
     }
     drawHazards(this.vfx, this.light, o, this.hazards, this.time.now / 1000, p, this.viewOf(p));
     // magnet hint & boss telegraph
