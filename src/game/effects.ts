@@ -269,6 +269,18 @@ export function drawFx(v: Vfx, lm: LightMap, f: Fx): void {
       v.put('fx-ink', x - r * 0.1, y - r * 0.1, w * 0.6, w * 0.6 * KY, 0x4a4a6a, 0.5 * k, { rot: rot + 2 });
       break;
     }
+    case 'hit': {
+      // 命中火花：一团白闪，几道顺着挥击方向迸开的亮线
+      const a = f.pts![0][0], s = r * (0.7 + 0.5 * ease(p));
+      v.put('fx-flash', x, y, s * 2 * k, s * 2 * k, 0xffffff, 1, { rot: a, add: true });
+      v.put('fx-flash', x, y, s * 2.8 * k, s * 1.5 * k, c, 0.9 * k, { rot: a, add: true });
+      const n = isLite() ? 2 : 4;
+      for (let i = 0; i < n; i++) {
+        const t = a + (i - (n - 1) / 2) * 0.42, d = r * (0.5 + 2 * ease(p));
+        v.put('fx-tail', x + cos(t) * d, y + sin(t) * d, r * 1.7 * k, max(1.5, r * 0.3 * k), i % 2 ? c : 0xffffff, 1, { rot: t, add: true, ox: 0.9 });
+      }
+      break;
+    }
     case 'slash': {
       // 挥击：一弯刀光顺着挥动方向扫过去；转身斩是对称的两弯
       const [ang, half, dir] = f.pts![0], full = half > 3, sweep = full ? 3.4 : half * 0.9;
