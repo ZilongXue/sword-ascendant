@@ -1,4 +1,4 @@
-import { ICONS, paintIcon, size } from '../game/art';
+import { ICONS, paint, size } from '../game/art';
 import { DUALS, MAPS, SCHOOLS, SCHOOL_ORDER, SKILLS, TIER_AT, type School } from '../game/data';
 import { sceneryURL } from './scenery';
 import { L, SEP } from '../i18n';
@@ -18,7 +18,7 @@ export function iconURL(id: string): string {
   const c = document.createElement('canvas');
   c.width = w * 12;
   c.height = h * 12;
-  paintIcon(c.getContext('2d')!, s, 12);
+  paint(c.getContext('2d')!, s, 0, 0, 12);
   u = c.toDataURL();
   iconCache.set(id, u);
   return u;

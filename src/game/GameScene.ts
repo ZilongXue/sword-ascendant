@@ -1,10 +1,8 @@
 import Phaser from 'phaser';
 import { SPRITES, size } from './art';
-import { DENSITY } from './pix';
 import { snap, view } from './view';
 import { drawAuras, drawCharge, drawFx, drawHazards, drawLotus } from './effects';
 import { LightMap } from './light';
-import { finish } from './postfx';
 import { Vfx } from './vfx';
 import {
   AFFIXES, BOSSES, DUALS, ENEMIES, MAPS, mapById, type MapDef, resistText, type BossDef, type Resist, PASSIVES, SCHOOLS, SCHOOL_ORDER, SKILLS, STAT_LABEL, TIER_AT,
@@ -360,7 +358,7 @@ export class GameScene extends Phaser.Scene {
     this.forms = this.makeFormations();
     this.texKeys = (this.registry.get('texKeys') as string[] | undefined) ?? this.textures.getTextureKeys().filter((k) => !/^terrain-\d+$/.test(k)).sort();
     this.texIdx = new Map(this.texKeys.map((k, i) => [k, i]));
-    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6).setTileScale(1 / DENSITY);
+    this.bg = this.add.tileSprite(0, 0, 10, 10, 'tile-qingyun').setOrigin(0).setDepth(-1e6);
     this.under = this.add.graphics().setDepth(-1e5);
     this.over = this.add.graphics().setDepth(1e6);
     this.vfx = new Vfx(this);
@@ -1162,11 +1160,10 @@ export class GameScene extends Phaser.Scene {
     const v = this.cameras.main.worldView;
     const bx = Math.floor(v.x) - 32, by = Math.floor(v.y) - 32;
     this.bg.setPosition(bx, by).setSize(Math.ceil(v.width) + 64, Math.ceil(v.height) + 64);
-    this.bg.tilePositionX = bx * DENSITY;
-    this.bg.tilePositionY = by * DENSITY;
+    this.bg.tilePositionX = bx;
+    this.bg.tilePositionY = by;
 
     this.stage.lite = isLite();
-    finish(this.cameras.main, this.map.id);
     if (fxLevel() === 1) this.stage.q = Math.min(this.stage.q, 0.35);
     const t0 = performance.now();
     if (this.role === 'guest') {
@@ -4283,14 +4280,14 @@ export class GameScene extends Phaser.Scene {
     if (this.role === 'host' && showNum(this.gPrefs.nums, big, self)) this.ev(['n', Math.round(x), Math.round(y), n, color, big, self], { x, y });
     if (!showNum(settings.nums, big, self)) return;
     if (this.nums.length > (fxLevel() ? 40 : 110) && !big) return;
-    const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setFontSize(7).setLetterSpacing(-3);
+    const t = this.numPool.pop() ?? this.add.bitmapText(0, 0, 'font', '').setOrigin(0.5).setFontSize(7).setLetterSpacing(-1);
     t.setText(fmtNum(n)).setTint(color).setScale(big ? 2 : 1).setVisible(true).setAlpha(1).setDepth(1e6 + 1).setPosition(snap(x), snap(y));
     this.nums.push({ t, x, y, life: big ? 0.8 : 0.6 });
   }
 
   // Decorations are placed by hashing 64-unit world cells, so the endless map is stable and needs no storage.
   private scenery(dt: number): void {
-    const v = this.cameras.main.worldView, C = 64, M = 48;
+    const v = this.cameras.main.worldView, C = 64, M = 76;
     const x0 = Math.floor((v.x - M) / C), x1 = Math.floor((v.right + M) / C), y0 = Math.floor((v.y - M) / C), y1 = Math.floor((v.bottom + M) / C);
     const seen = new Set<number>();
     for (let cx = x0; cx <= x1; cx++)

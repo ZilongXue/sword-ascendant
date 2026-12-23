@@ -15,35 +15,23 @@ const swing = (f: number, ph = 0) => sin((f / 4) * 2 * PI + ph);
 
 // 小妖狼: grey-violet wolf with a pale mane, red eyes, bushy tail
 const WOLF = frames((f) => {
-  const g = new G(24, 16), bob = f % 2 ? 0 : -0.5;
-  // far legs (darker) first
-  const leg = (x: number, ph: number, c: string) => {
-    const s = swing(f, ph) * 1.6;
-    g.stroke([[x, 9 + bob, 1.5], [x + s * 0.5, 12.5, 1], [x + s, 14.5, 0.8]], c);
-    g.rect(x + s - 0.5, 15, 2.5, 1, c);
-  };
-  leg(6.5, PI, 'a'); leg(16, 0, 'a');
-  const tw = swing(f) * 1.2;
-  g.stroke([[4, 7 + bob, 2], [1.5, 4 + tw, 2.2], [0.5, 1.5 + tw, 1.2]], 'b');
-  g.stroke([[1, 2.5 + tw, 1], [0.3, 1.2 + tw, 0.6]], 'd');
-  g.ell(10, 8 + bob, 7, 3.6, 'b');
-  g.ell(16, 6.5 + bob, 3.6, 4, 'b');
-  g.ell(18.5, 4.5 + bob, 3, 2.8, 'b');
-  g.poly([[19, 3 + bob], [23.6, 4.6 + bob], [23.6, 6.4 + bob], [19, 7.4 + bob]], 'b');
-  g.poly([[16.5, 2 + bob], [17.5, -0.6 + bob], [19, 2 + bob]], 'b');
-  g.poly([[18.6, 2 + bob], [20, -0.4 + bob], [21, 2.4 + bob]], 'b');
-  leg(5, 0, 'b'); leg(14.5, PI, 'b');
-  g.shade('b', 'c', 'a');
-  // mane & belly fur
-  for (let i = 0; i < 3; i++) g.line(14.5 + i * 1.2, 4.5 + bob + i * 0.4, 13 + i * 1.2, 9.5 + bob, i === 1 ? 'd' : 'c');
-  g.line(6, 11.4 + bob, 12, 11.4 + bob, 'c');
-  for (let x = 4; x < 13; x += 3) g.set(x, 6 + bob, 'a');
-  g.set(19, 1 + bob, 'e').set(20.3, 1.4 + bob, 'e'); // inner ears
-  g.rect(19.5, 3.6 + bob, 1.5, 1, 'r'); // eye
-  g.set(23.6, 4.8 + bob, 'o'); // nose
-  g.line(20, 6.2 + bob, 23, 6.2 + bob, 'a');
-  g.set(22, 7 + bob, 'w').set(20.6, 7 + bob, 'w'); // fangs
-  return g.outline('o').sprite({ o: '#1c1828', a: '#4a4660', b: '#706c8c', c: '#9c98b8', d: '#dedaee', e: '#d88a9a', r: '#ff3048', y: '#ffe060', w: '#ffffff' });
+  const g = new G(36, 23), b = f % 2, s = [0, 2, 0, -2][f], t = [0, 1, 0, -1][f];
+  const y = (pts: number[][]) => pts.map(([u, v]) => [u, v - b]);
+  // tail with a cold blue tip
+  g.area(y([[9, 12], [4, 11], [1, 7 + t], [1, 2 + t], [4, 6], [8, 8], [12, 9]]), 'b').area(y([[2, 4 + t], [4, 7], [8, 9], [5, 10], [2, 7 + t]]), 'c');
+  g.dot(1, 2 + t - b, 'i').dot(1, 3 + t - b, 'i').dot(2, 4 + t - b, 'i');
+  // legs on the far side
+  g.area([[9, 15 - b], [12, 15 - b], [11 - s, 18], [12 - s, 21], [9 - s, 21], [8 - s, 18]], 'a').area([[22, 15 - b], [25, 15 - b], [26 + s, 21], [23 + s, 21]], 'a');
+  g.area(y([[8, 10], [13, 8], [22, 8], [27, 10], [26, 15], [20, 15], [14, 16], [9, 17], [7, 14]]), 'b');
+  g.area(y([[9, 15], [14, 14], [20, 14], [25, 13], [24, 16], [18, 15], [13, 17]]), 'a').area(y([[10, 10], [14, 9], [20, 9], [16, 11]]), 'c');
+  g.area([[12, 13 - b], [15, 14 - b], [13 + s, 18], [15 + s, 21], [12 + s, 21], [10 + s, 18]], 'b').area([[19, 13 - b], [23, 13 - b], [22 - s, 18], [22 - s, 21], [19 - s, 21], [19 - s, 17]], 'b');
+  for (const x of [8 - s, 12 + s, 19 - s, 23 + s]) g.rect(x, 21, 4, 1, 'w');
+  // a dark mane standing on end
+  g.area(y([[14, 9], [16, 5], [18, 7], [20, 3], [22, 5], [24, 2], [27, 8], [25, 14], [21, 13], [19, 10]]), 'd').area(y([[21, 10], [25, 9], [24, 15], [22, 13]]), 'c');
+  g.area(y([[22, 6], [23, 1], [26, 5], [28, 5], [29, 2], [30, 6], [33, 9], [35, 10], [34, 12], [28, 12], [24, 10]]), 'b').area(y([[25, 6], [28, 6], [31, 9], [27, 8]]), 'c');
+  g.rect(30, 10 - b, 5, 1, 'w').area(y([[27, 12], [32, 13], [30, 14], [27, 13]]), 'a');
+  for (const [u, v, c] of [[31, 12, 'h'], [33, 12, 'h'], [35, 10, 'k'], [34, 10, 'k'], [29, 7, 'r'], [30, 8, 'r'], [30, 7, 'q'], [24, 4, 'p']] as [number, number, string][]) g.dot(u, v - b, c);
+  return g.outline('o').sprite({ o: '#1a1b2e', a: '#484866', b: '#6c6e92', c: '#a3a8c8', d: '#302f48', w: '#dfe3f0', h: '#ffffff', i: '#7fd8ff', k: '#1a1b2e', r: '#ff3a4c', q: '#ffd0a0', p: '#e88aa0' });
 });
 
 // 毒蜂: fat striped hornet with buzzing wings and a stinger
@@ -345,69 +333,42 @@ const BLOOD_DEMON = frames((f) => {
   orbs(true);
   g.outline('o');
   // blood aura and mist (outside the outline)
-  g.glow(cx, 56, 26, 4, 'm');
-  g.glow(cx, 32, 26, 30, 'z');
   return g.sprite({
-    o: '#12060a', z: 'rgba(255,40,70,0.16)', m: 'rgba(200,20,40,0.35)', a: '#5a0e1a', b: '#8a1e2e', c: '#c03848', d: '#3a0810', g: '#ffd24a', k: '#1a0608',
+    o: '#12060a', m: 'rgba(200,20,40,0.35)', a: '#5a0e1a', b: '#8a1e2e', c: '#c03848', d: '#3a0810', g: '#ffd24a', k: '#1a0608',
     h: '#ece4ee', w: '#ffffff', i: '#b0a8c0', s: '#d8a0a0', t: '#f0c8c0', n: '#a06068', x: '#2a1a1a', y: '#6a5050', e: '#ffd24a', r: '#ff2030', q: '#ffb0b8',
   });
 });
 
-// 九尾妖狐: golden nine-tailed fox with a fan of white-tipped tails and floating foxfire
+// 九尾妖狐: a white fox seated before a fan of nine flame-tipped tails
 const FOX = frames((f) => {
-  const W = 62, H = 46, g = new G(W, H, 3);
-  const bob = [0, -0.5, -1, -0.5][f];
-  // nine tails fanned behind, each with a dark rim so they read separately
-  const bx = 28, by = 29 + bob;
-  for (let i = 0; i < 9; i++) {
-    const a = PI * (0.42 + (i / 8) * 0.62) + sin((f / 4) * 2 * PI + i * 0.8) * 0.07;
-    const L = 25 - Math.abs(i - 4) * 0.8;
-    const ca = cos(a), sa = sin(a);
-    const pts = [[bx, by, 2.2], [bx + ca * L * 0.5 - sa * 2, by - sa * L * 0.5 - ca * 2, 3.6], [bx + ca * L * 0.85, by - sa * L * 0.85, 2.6], [bx + ca * (L + 3), by - sa * (L + 3), 0.6]];
-    g.stroke(pts.slice(1).map(([x, y, r]) => [x, y, r + 1]), 'o');
-    g.stroke(pts, 'b');
-    g.stroke([[bx + ca * L * 0.93, by - sa * L * 0.93, 2.2], pts[3]], 't');
+  const g = new G(88, 72, 2), b = f % 2;
+  const tails = [[-186, 33], [-166, 38], [-147, 41], [-128, 43], [-110, 44], [-92, 43], [-74, 41], [-57, 37], [-40, 31]];
+  for (const i of [0, 8, 1, 7, 2, 6, 3, 5, 4]) {
+    const [deg, L] = tails[i], a = (deg / 180) * PI + sin((f / 4) * 2 * PI + i * 0.8) * 0.06, side = Math.sign(i - 4);
+    const pts = Array.from({ length: 41 }, (_, t) => {
+      const q = t / 40, th = a - side * 0.38 * sin(q * PI);
+      const r = (1.6 + 5 * Math.max(0, sin(q ** 1.25 * PI)) ** 0.75) * (q < 0.8 ? 1 : ((1 - q) / 0.2) * 0.85 + 0.12);
+      return [38 + cos(th) * L * q * 1.02, 54 + sin(th) * L * q * 1.12, Math.max(0.6, r), q];
+    });
+    for (const [x, y, r] of pts) g.disc(x, y, r + 0.8, 'o');
+    for (const [x, y, r, q] of pts) g.disc(x, y, r - 0.2, q < 0.3 ? 'k' : q < 0.66 ? 's' : q < 0.8 ? 'm' : 'n');
+    for (const [x, y, r, q] of pts) if (r > 1.4) g.ell(x - 1, y - 0.6, r - 1.2, r - 0.7, q < 0.3 ? 's' : q < 0.66 ? 'w' : q < 0.8 ? 'f' : 'r');
   }
-  g.shade('b', 'c', 'a');
-  // hind legs
-  const s = swing(f) * 1.2;
-  g.stroke([[29, 33 + bob, 4.2], [28 + s, 39, 2.4], [27 + s, 43, 1.8]], 'b');
-  // body
-  g.ell(36, 30 + bob, 9.5, 6.5, 'b');
-  // front legs
-  g.stroke([[42, 33 + bob, 2.6], [42 - s, 39, 2], [42.5 - s, 43, 1.8]], 'b');
-  g.stroke([[46, 32 + bob, 2.6], [46 + s, 39, 2], [46.5 + s, 43, 1.8]], 'b');
-  // chest
-  g.ell(44, 26 + bob, 6, 7, 'b');
-  // head
-  g.ell(49, 17 + bob, 6.5, 5.5, 'b');
-  g.poly([[53, 16 + bob], [61, 19 + bob], [53, 22 + bob]], 'b'); // muzzle
-  g.poly([[44, 14 + bob], [44.5, 5 + bob], [49, 12 + bob]], 'b'); // ears
-  g.poly([[49, 12 + bob], [52, 4 + bob], [54, 13 + bob]], 'b');
-  g.shade('b', 'c', 'a');
-  // white chest ruff, cheeks and muzzle
-  g.ell(45, 27 + bob, 3.6, 5, 'w');
-  g.poly([[52, 19 + bob], [60, 20 + bob], [53, 23 + bob]], 'w');
-  g.ell(47, 20.5 + bob, 3, 1.6, 'w');
-  g.poly([[45, 12 + bob], [45.5, 7.5 + bob], [47.5, 11.5 + bob]], 'p');
-  g.poly([[50.5, 11 + bob], [52, 6.5 + bob], [53, 12 + bob]], 'p');
-  // feet
-  for (const x of [27 + s, 42.5 - s, 46.5 + s]) g.rect(x - 1.5, 44, 4, 1, 'w');
-  // face: slanted eye, red markings, nose
-  g.line(50, 15.5 + bob, 53, 16 + bob, 'k');
-  g.rect(51, 16 + bob, 1.5, 1, 'e');
-  g.line(49, 14 + bob, 51, 12.5 + bob, 'r').line(47.5, 18 + bob, 46, 19.5 + bob, 'r');
-  g.set(61, 19 + bob, 'k');
-  g.line(55, 21.5 + bob, 59, 21 + bob, 'n');
-  // forehead jewel
-  g.set(48, 12.5 + bob, 'j');
-  // floating foxfire
-  for (let i = 0; i < 3; i++) {
-    const a = ((i + f / 4) / 3) * 2 * PI;
-    const fx = 30 + cos(a) * 16, fy = 3 + sin(a) * 2.5;
-    g.disc(fx, fy, 1.8, 'v').set(fx, fy, 'u').set(fx, fy - 2.4, 'v');
-  }
-  return g.outline('o').sprite({ o: '#4a1e08', a: '#c06a1a', b: '#f0a040', c: '#ffd080', t: '#fff8ec', w: '#fff6e8', p: '#ffb0b0', k: '#2a0a08', e: '#ff2050', r: '#e02040', n: '#c08060', j: '#8ad8ff', v: '#5ab0ff', u: '#ffffff' });
+  // the seated body, outlined on its own so it stands off the tails
+  const B = new G(88, 72, 2), up = (pts: number[][]) => pts.map(([x, y]) => [x, y - b]);
+  B.area([[38, 68], [33, 64], [32, 55], [37, 47], [45, 41 - b], [50, 37 - b], [58, 40 - b], [60, 50], [58, 68]], 'w');
+  B.stroke([[38, 53, 0.1], [45, 52, 0.1], [49, 57, 0.1], [49, 64, 0.1]], 's').area([[33, 60], [36, 65], [48, 65], [48, 68], [38, 68]], 's');
+  B.area([[51, 50], [54, 48], [54, 68], [51, 68]], 's').rect(54, 52, 5, 16, 'w').rect(58, 52, 1, 14, 's').rect(43, 68, 8, 2, 'r').rect(53, 68, 8, 2, 'r');
+  B.area(up([[48, 42], [52, 36], [62, 37], [62, 46], [58, 53], [52, 48]]), 'h').area(up([[58, 52], [61, 45], [62, 40], [63, 46]]), 's');
+  B.area(up([[48, 24], [47, 12], [53, 18], [59, 18], [63, 11], [65, 22], [66, 26], [74, 31], [73, 33], [65, 37], [56, 39], [50, 34]]), 'w');
+  B.area(up([[49, 21], [49, 16], [53, 20]]), 'r').area(up([[61, 18], [63, 14], [63, 20]]), 'r').area(up([[55, 36], [70, 33], [72, 33], [64, 37], [57, 39]]), 's');
+  for (const [x, y] of [[74, 31], [73, 31], [73, 32]]) B.dot(x, y - b, 'e');
+  const ln = (c: string, ...pts: number[][]) => B.stroke(up(pts).map(([x, y]) => [x, y, 0.1]), c);
+  ln('e', [60, 26], [62, 28], [65, 28]); ln('r', [61, 29], [64, 29]); ln('r', [57, 18], [57, 22]); B.dot(57, 17 - b, 'y');
+  ln('r', [54, 30], [57, 31]); ln('r', [53, 33], [56, 33]);
+  B.stroke(up([[49, 41], [54, 44], [62, 43]]).map(([x, y]) => [x, y, 0.5]), 'r').disc(56.5, 45.5 - b, 1.4, 'y').dot(56, 45 - b, 'q');
+  ln('r', [37, 58], [41, 60]); ln('r', [37, 61], [41, 63]);
+  return g.stamp(B.outline('o')).outline('o').sprite({ o: '#1a1b2e', e: '#1a1b2e', w: '#fdf6ec', h: '#ffffff', s: '#e4c9bb', k: '#b88a88', r: '#d8404c', f: '#f08048', m: '#c05a40', n: '#a02c40', y: '#f0c060', q: '#fff0b0' });
 });
 
 // 雷翼鹏王: giant thunder roc, wings spread, crackling lightning, golden crest and talons
@@ -463,7 +424,7 @@ const ROC = frames((f) => {
   zig(cx - 8, 20 + bob + lift * 0.3, -1);
   zig(cx + 9, 20 + bob + lift * 0.3, 1);
   if (f % 2) { g.set(cx - 14, 8 + bob, 'z').set(cx + 15, 9 + bob, 'z'); }
-  return g.outline('o').sprite({ o: '#0e1a36', a: '#1e3e78', b: '#3a6ab0', c: '#6aa0e0', l: '#9ac8f8', d: '#d8ecff', w: '#ffffff', g: '#ffc040', y: '#fff0a0', k: '#0e1a36', e: '#ff4030', z: '#ffe860' });
+  return g.outline('o').sprite({ o: '#0e1a36', a: '#1e3e78', b: '#3a6ab0', c: '#6aa0e0', l: '#9ac8f8', d: '#d8ecff', w: '#ffffff', g: '#ffc040', y: '#fff0a0', k: '#0e1a36', e: '#ff4030' });
 });
 
 // 石魔将: armoured stone general with a red plume, glowing visor and a huge glaive
@@ -572,8 +533,7 @@ const TAOTIE = frames((f) => {
   g.shade('x', 'y', 'a');
   for (const sg of [-1, 1]) for (const [x, y] of [[15.5, 8], [20, 5.4], [24.4, 8.4]]) g.line(cx + sg * x, y - 3 + bob, cx + sg * (x + 0.8), y + 3 + bob, 'g');
   g.outline('o');
-  g.glow(cx, 30, 29, 24, 'z');
-  return g.sprite({ o: '#140a1e', a: '#38245a', b: '#6a4a9c', c: '#a486d6', v: '#8a5ab8', t: '#3a9a8a', g: '#d8a040', y: '#ffe29a', x: '#8a6a4a', k: '#1a0a14', m: '#8a1a34', n: '#e0506a', w: '#fff4dc', i: '#b89a78', e: '#ffe14a', z: 'rgba(160,90,255,0.22)' });
+  return g.sprite({ o: '#140a1e', a: '#38245a', b: '#6a4a9c', c: '#a486d6', v: '#8a5ab8', t: '#3a9a8a', g: '#d8a040', y: '#ffe29a', x: '#8a6a4a', k: '#1a0a14', m: '#8a1a34', n: '#e0506a', w: '#fff4dc', i: '#b89a78', e: '#ffe14a' });
 });
 
 // 烛龙: a coiling red serpent dragon with flame mane and one candle-bright eye
@@ -634,9 +594,7 @@ const ZHULONG = frames((f) => {
   // the candle eye
   g.ell(54.5, 12.4, 2.4, 1.7, 'k').ell(54.5, 12.4, 1.7, 1.2, 'e').dot(54.6, 12, 'w');
   g.outline('o');
-  g.glow(54.5, 12.5, 11, 10, 'q');
-  g.glow(36, 30, 34, 27, 'z');
-  return g.sprite({ o: '#240608', k: '#3a0a10', a: '#7a1420', b: '#cc3224', c: '#ff7a48', d: '#8a1a1c', l: '#ffa060', f: '#ff7a20', y: '#ffd860', g: '#f0c070', w: '#fff8e8', e: '#fff0a0', q: 'rgba(255,220,110,0.4)', z: 'rgba(255,90,30,0.16)' });
+  return g.sprite({ o: '#240608', k: '#3a0a10', a: '#7a1420', b: '#cc3224', c: '#ff7a48', d: '#8a1a1c', l: '#ffa060', f: '#ff7a20', y: '#ffd860', g: '#f0c070', w: '#fff8e8', e: '#fff0a0', q: 'rgba(255,220,110,0.4)' });
 });
 
 // 画中仙: a scholar painted in ink and white paper, giant brush, trailing wash
@@ -681,8 +639,7 @@ const PAINTER = frames((f) => {
   // floating ink drops
   for (let i = 0; i < 4; i++) { const a = ((i + f / 4) / 4) * 2 * PI; g.disc(cx + cos(a) * 22, 42 + sin(a) * 6 + bob, 1.1 + (i % 2) * 0.5, 'k'); }
   g.outline('o');
-  g.glow(cx, 53, 22, 5, 'z');
-  return g.sprite({ o: '#0c0c14', k: '#14141e', m: '#2c2c3e', n: '#5e5e7a', b: '#ece8de', w: '#ffffff', c: '#a8a6b0', p: '#f0e8d2', i: '#c4b89a', s: '#f4e4d4', t: '#c8b0a4', h: '#7a4a2a', y: '#e8c070', g: '#5ac0a0', r: '#d0342c', z: 'rgba(20,20,34,0.5)' });
+  return g.sprite({ o: '#0c0c14', k: '#14141e', m: '#2c2c3e', n: '#5e5e7a', b: '#ece8de', w: '#ffffff', c: '#a8a6b0', p: '#f0e8d2', i: '#c4b89a', s: '#f4e4d4', t: '#c8b0a4', h: '#7a4a2a', y: '#e8c070', g: '#5ac0a0', r: '#d0342c' });
 });
 
 // 符师: talisman shaman in an ochre robe and tall hat, paper charms circling
@@ -760,59 +717,71 @@ const FOXFIRE = frames((f) => {
 });
 
 // ===================== hero =====================
-const HERO_PAL = {
-  o: '#0a0e1a', k: '#1a1c2e', j: '#4a5078', s: '#f6d0aa', t: '#ffe8d0', n: '#c8906e', e: '#eef4fb', w: '#ffffff', u: '#93a9cc', c: '#5a8fc8', d: '#2f5c98', b: '#9ad0f4',
-  f: '#4fd6e0', q: '#c8fbff', m: '#c0dcec', h: '#7a4a26', g: '#ffcf66', p: '#f0a09a', v: '#2a3350', z: 'rgba(130,235,255,0.20)',
-};
-// 剑修: white robe over azure, topknot with a long ribbon, spirit sword on the back
+
+// 剑修: black hair under a gold crown, white robe, cyan sash. Drawn cell by cell.
+const HERO_PAL = { a: '#1a1b2e', b: '#23243c', h: '#4a5080', c: '#f6d3ad', s: '#d89c78', d: '#1b1b30', e: '#f3f7fb', g: '#c3d2e4', k: '#8ba0c2', f: '#4fd6e0', F: '#2a8fa6', y: '#f0c060', Y: '#b07a30' };
+const HERO_HEAD = [
+  '..........aa...........',
+  '.........abba..........',
+  '.........ayya..........',
+  '........abbbba.........',
+  '.......abhhbbba........',
+  '......abhbbbbbba.......',
+  '......abbbbbbbba.......',
+  '......abbccccbbaa......',
+  '.....aabcccccbabba.....',
+  '.....abadccdcsabba.....',
+  '.....abacccccsabba.....',
+  '......aaacccsaabba.....',
+];
+const HERO_BODY = [
+  '.....aaegaagaeaba......',
+  '....aeeegfFgeegaa......',
+  '...aeeeeegfgeeegga.....',
+  '..aeeegeeegfeegegga....',
+  '..aeegaeeegeeegaegka...',
+  '.aeegaaFffffffFaaegka..',
+  '.aegga.aeegyggga.aegka.',
+  '.accca.aeegFgggka.accsa',
+  '..aaa.aeeegfggkka..aaa.',
+  '......aeeegfgegka......',
+  '.....aeeeggFgeggka.....',
+];
+const HERO_HEM = ['.....aeeegaFaeeggka....', '....aeeegga.aeegggka...', '....aaaaaaaaaaaaaaaa...'];
+const slide = (r: string, n: number) => (n > 0 ? '.'.repeat(n) + r.slice(0, -n) : n < 0 ? r.slice(-n) + '.'.repeat(-n) : r);
 export const HERO_FRAMES = frames((f) => {
-  const g = new G(20, 23), s = swing(f), bob = f % 2 ? 0 : -0.6, rb = [0, 1, 0, -1][f];
-  // cape-like back panel and ribbons
-  g.poly([[6, 10 + bob], [9, 10 + bob], [6 + s * 0.6, 19], [1.4 + rb * 0.7, 18 + bob]], 'c').shade('c', 'b', 'd');
-  g.stroke([[7, 2.4 + bob, 0.4], [4, 3.6 + bob + rb * 0.5, 0.5], [0.6, 6 + bob + rb, 0.2]], 'f').stroke([[7, 3 + bob, 0.4], [4.6, 6 + bob + rb * 0.4, 0.4], [2, 9.4 + bob + rb, 0.2]], 'f');
-  // sword across the back
-  g.stroke([[5, 7.4 + bob, 0.7], [16.6, 18.6 + bob, 0.7]], 'v').stroke([[3, 5.2 + bob, 0.45], [4.6, 6.8 + bob, 0.45]], 'h').stroke([[4, 8 + bob, 0.4], [6, 6 + bob, 0.4]], 'g').dot(2.6, 4.8 + bob, 'g');
-  g.stroke([[15.4, 17.4 + bob, 0.5], [16.6, 18.6 + bob, 0.5]], 'g');
-  // legs
-  g.stroke([[8.4, 17, 1.1], [8.4 + s * 1.4, 20.6, 0.9]], 'd').stroke([[11.2, 17, 1.1], [11.2 - s * 1.4, 20.6, 0.9]], 'd');
-  g.rect(7.4 + s * 1.4, 20.6, 2.8, 1.2, 'k').rect(10.2 - s * 1.4, 20.6, 2.8, 1.2, 'k');
-  // robe
-  g.poly([[6.6, 9.4 + bob], [13, 9.4 + bob], [15 + s * 0.6, 19], [4.6 + s * 0.6, 19]], 'e').shade('e', 'w', 'u');
-  g.poly([[9.4, 9.6 + bob], [12.2, 9.6 + bob], [12.6 + s * 0.6, 19], [10 + s * 0.6, 19]], 'c').shade('c', 'b', 'd');
-  g.stroke([[4.8 + s * 0.6, 18.8, 0.2], [15 + s * 0.6, 18.8, 0.2]], 'f');
-  g.stroke([[8, 9.4 + bob, 0.3], [10.4, 12.6 + bob, 0.3]], 'f').rect(6.6, 13 + bob, 7.4, 1.3, 'd').rect(11, 13 + bob, 1.4, 1.4, 'g').stroke([[11.6, 14.4 + bob, 0.3], [12.2 + rb * 0.4, 17.4 + bob, 0.3]], 'f');
-  // sleeve swinging
-  g.stroke([[12.2, 10.4 + bob, 1.5], [14 - s * 1.2, 14.2 + bob, 2]], 'e').shade('e', 'w', 'u');
-  g.stroke([[12.8 - s * 1.2, 15.8 + bob, 0.25], [15.4 - s * 1.2, 15.4 + bob, 0.25]], 'f').disc(14.6 - s * 1.2, 16.4 + bob, 0.6, 's');
-  // head: hair behind, face, fringe, topknot
-  g.poly([[5.6, 4 + bob], [9, 3 + bob], [8, 12 + bob], [5 + rb * 0.3, 12.6 + bob]], 'k');
-  g.ell(10.4, 6.2 + bob, 3.9, 3.8, 's').shade('s', 't', 'n');
-  g.ell(9.8, 3.4 + bob, 4.4, 2.2, 'k').poly([[5.6, 3 + bob], [8, 3 + bob], [7.6, 8 + bob], [6, 9 + bob]], 'k').poly([[12.4, 3 + bob], [14.4, 3.6 + bob], [14.2, 6.2 + bob]], 'k').poly([[9, 4 + bob], [12, 4 + bob], [10.4, 6 + bob]], 'k');
-  g.disc(8.8, 0.8 + bob, 1.5, 'k').shade('k', 'j', 'k');
-  g.rect(7.4, 1.8 + bob, 3, 0.8, 'g');
-  g.rect(9.6, 6.4 + bob, 0.7, 1.4, 'k').rect(12.6, 6.4 + bob, 0.7, 1.4, 'k').dot(9.6, 6.4 + bob, 'c').dot(12.6, 6.4 + bob, 'c');
-  g.dot(8.6, 8 + bob, 'p').dot(9.1, 8 + bob, 'p').dot(13.4, 8 + bob, 'p').dot(11.4, 8.8 + bob, 'n');
-  return g.outline('o').sprite(HERO_PAL);
+  // the body rises on the passing steps, when one boot leaves the ground
+  const up = f % 2, sway = [0, 1, 0, -1][f], rows = Array.from({ length: 29 }, () => '.'.repeat(23));
+  const body = [...HERO_HEAD, ...HERO_BODY, ...HERO_HEM.map((r) => slide(r, sway))];
+  body.forEach((r, y) => { rows[y + 1 - up] = r; });
+  const boot = (x: number, lifted: boolean) => {
+    const last = lifted ? 27 : 28;
+    for (let y = up ? 26 : 27; y <= last; y++) rows[y] = rows[y].slice(0, x) + (y === last ? 'aaaa' : 'abba') + rows[y].slice(x + 4);
+  };
+  boot([7, 5, 7, 9][f], f === 3);
+  boot([12, 11, 12, 14][f], f === 1);
+  return { rows, pal: HERO_PAL };
 });
 
-// 打坐: cross-legged, hands joined, sword across the knees
-const HERO_SIT = (() => {
-  const g = new G(20, 19);
-  g.stroke([[7, 1.4, 0.4], [4, 3.4, 0.5], [2.4, 7.4, 0.2]], 'f');
-  g.ell(9.6, 15, 8.6, 2.7, 'd');
-  g.ell(5.4, 14.6, 4.4, 2.2, 'e').ell(13.8, 14.6, 4.4, 2.2, 'e');
-  g.poly([[6, 8], [13.2, 8], [14.6, 15], [4.6, 15]], 'e').shade('e', 'w', 'u');
-  g.poly([[8.4, 8.4], [10.8, 8.4], [9.6, 14]], 'c').shade('c', 'b', 'd');
-  g.stroke([[6.4, 9.4, 1.4], [5, 12.6, 1.7], [8.6, 13.6, 1]], 'e').stroke([[12.8, 9.4, 1.4], [14.2, 12.6, 1.7], [10.6, 13.6, 1]], 'e').shade('e', 'w', 'u');
-  g.disc(9.6, 13.4, 1.1, 's').rect(6.4, 11.4, 6.6, 0.6, 'd');
-  g.stroke([[1.6, 15.8, 0.5], [17.6, 15.8, 0.5]], 'v').stroke([[1, 15.8, 0.4], [3, 15.8, 0.4]], 'h').stroke([[3.4, 14.9, 0.3], [3.4, 16.7, 0.3]], 'g');
-  g.poly([[5.4, 3], [13.8, 3], [13.4, 10], [5.8, 10]], 'k');
-  g.ell(9.6, 5.4, 3.7, 3.6, 's').shade('s', 't', 'n');
-  g.ell(9.6, 2.6, 4.2, 1.9, 'k').disc(9.4, 0.2, 1.4, 'k').shade('k', 'j', 'k').rect(8, 1.1, 3, 0.8, 'g');
-  g.rect(7.4, 6, 1.4, 0.5, 'k').rect(10.6, 6, 1.4, 0.5, 'k').dot(6.8, 7, 'p').dot(12.2, 7, 'p');
-  g.outline('o').glow(9.6, 10, 10.5, 9.5, 'z');
-  return [g.sprite(HERO_PAL)];
-})();
+// 打坐: cross-legged, hands joined in the lap
+const HERO_SIT: Sprite[] = [{
+  rows: [
+    ...HERO_HEAD.map((r, i) => (i === 9 ? '.....abaacaacsabba.....' : r)),
+    '.....aaegaagaeaba......',
+    '....aeeegfFgeegaa......',
+    '...aeeeeegfgeeegga.....',
+    '..aeeegeeegfeegegga....',
+    '..aeegaeeegeeegaegka...',
+    '..aegkaFffffffFaggka...',
+    '..aaeggaacccsaaggkaa...',
+    '.aeeeegggacsaggggggka..',
+    'aeeeeeeeggggggeeeeggka.',
+    'aegggkkaaeeegaakkggggka',
+    '.akkaaeeeeeeegggaaakka.',
+    '..aaaaaaaaaaaaaaaaaaa..',
+  ],
+  pal: HERO_PAL,
+}];
 
 // 阵眼: a hovering rune crystal
 const EYE = frames((f) => {
@@ -821,7 +790,7 @@ const EYE = frames((f) => {
   g.line(cx, cy - 6, cx, cy + 6, 'c').line(cx - 4, cy, cx + 4, cy, 'c');
   g.ell(cx, cy, 2.4, 1.5, 'w').disc(cx, cy, 1, 'e');
   for (let i = 0; i < 3; i++) { const a = ((i + f / 4) / 3) * 2 * PI; g.disc(cx + cos(a) * 6.6, cy + sin(a) * 2.4, 0.5, 'e'); }
-  return g.outline('o').glow(cx, cy, 8, 8.5, 'z').sprite({ o: '#2a0a2a', a: '#6a1a7a', b: '#b03ab8', c: '#f0a0f0', d: '#ffc0ff', w: '#fff0ff', e: '#ffe14a', z: 'rgba(224,96,224,0.3)' });
+  return g.outline('o').sprite({ o: '#2a0a2a', a: '#6a1a7a', b: '#b03ab8', c: '#f0a0f0', d: '#ffc0ff', w: '#fff0ff', e: '#ffe14a' });
 });
 
 // 灵鹿: spirit deer with glowing antlers
@@ -835,16 +804,19 @@ const DEER = frames((f) => {
   for (const [x, y] of [[7, 12], [9.4, 11.6], [11.6, 12.6], [8.4, 13.6], [13, 12]]) g.dot(x, y + bob, 'w');
   g.outline('o');
   g.stroke([[17.6, 5 + bob, 0.3], [15.6, 1.6 + bob, 0.25], [16.4, -0.6 + bob, 0.05]], 'f').stroke([[15.8, 2 + bob, 0.2], [13.4, 1 + bob, 0.05]], 'f').stroke([[18.8, 5 + bob, 0.3], [20.6, 1.8 + bob, 0.25], [19.8, -0.6 + bob, 0.05]], 'f').stroke([[20.4, 2 + bob, 0.2], [22.6, 1.4 + bob + s * 0.1, 0.05]], 'f');
-  return g.glow(18, 2, 7, 5, 'z').sprite({ o: '#3a2414', k: '#1a1010', a: '#94632f', b: '#cf9a5e', c: '#f6d6a0', w: '#fffaf0', f: '#aef0ff', z: 'rgba(120,220,255,0.4)' });
+  return g.sprite({ o: '#3a2414', k: '#1a1010', a: '#94632f', b: '#cf9a5e', c: '#f6d6a0', w: '#fffaf0', f: '#aef0ff' });
 });
 // 灵狐幼崽: white fox kit
 const KIT = frames((f) => {
-  const g = new G(20, 15), s = swing(f), bob = f % 2 ? 0 : -0.4;
-  g.stroke([[4.6, 9 + bob, 1.3], [2, 6 + bob + s * 0.6, 2], [2.4, 2 + bob + s, 0.5]], 'b').shade('b', 'w', 'a').disc(2.4, 2.6 + bob + s, 0.7, 'f');
-  for (const [x, ph] of [[6, 0], [12, PI]]) g.stroke([[x, 10 + bob, 1], [x + swing(f, ph), 13, 0.6]], 'b').stroke([[x + 1.8, 10 + bob, 1], [x + 1.8 - swing(f, ph), 13, 0.6]], 'b');
-  g.ell(8.6, 8.8 + bob, 4.6, 2.8, 'b').ell(14.2, 6.6 + bob, 3, 2.6, 'b').poly([[15.6, 5.6 + bob], [19, 7.8 + bob], [15, 9 + bob]], 'b').poly([[11.4, 5 + bob], [11.8, 1 + bob], [14, 4.4 + bob]], 'b').poly([[14.2, 4.4 + bob], [16.2, 1.2 + bob], [16.8, 5 + bob]], 'b');
-  g.shade('b', 'w', 'a').poly([[12.2, 4 + bob], [12.2, 2.4 + bob], [13.2, 4 + bob]], 'f').dot(15.4, 6 + bob, 'k').dot(15.4, 6.5 + bob, 'k').dot(19, 7.6 + bob, 'k').dot(14.4, 7.8 + bob, 'f');
-  return g.outline('o').sprite({ o: '#4a4058', a: '#aaa2c4', b: '#ece8f6', w: '#ffffff', f: '#ffa8c4', k: '#1a1010' });
+  const g = new G(26, 19), s = [0, 1.5, 0, -1.5][f], b = f % 2, t = [0, 1, 0, -1][f];
+  const y = (pts: number[][]) => pts.map(([u, v]) => [u, v - b]);
+  g.stroke([[7, 12 - b, 1.6], [3, 8 - b, 2.6], [3 + t, 3 - b, 1.6], [5 + t, 1 - b, 0.3]], 'w').ell(3 + t, 3 - b, 1.8, 2, 'f').disc(4 + t, 1.4 - b, 0.8, 'r');
+  g.stroke([[9 - s, 17, 0.7], [9, 13 - b, 1]], 's').stroke([[16 + s, 17, 0.7], [16, 13 - b, 1]], 's');
+  g.ell(12, 12 - b, 5.6, 3.2, 'w').ell(11, 14 - b, 4, 1, 's');
+  g.stroke([[7 + s, 17, 0.7], [7.6, 13 - b, 1.2]], 'w').stroke([[14 - s, 17, 0.7], [14.6, 13 - b, 1.2]], 'w');
+  g.area(y([[15, 9], [14, 2], [18, 5], [21, 2], [22, 7], [25, 10], [21, 12], [16, 12]]), 'w').area(y([[15, 5], [15, 4], [17, 6]]), 'r').area(y([[18, 12], [24, 10], [21, 12]]), 's');
+  g.dot(20, 8 - b, 'e').dot(20, 9 - b, 'e').dot(25, 10 - b, 'e').dot(18, 6 - b, 'r');
+  return g.outline('o').sprite({ o: '#1a1b2e', e: '#1a1b2e', w: '#fdf6ec', s: '#e4c9bb', r: '#d8404c', f: '#f08048' });
 });
 // 正道剑修: rival swordsman, straw hat and long blade
 const HUNTER = frames((f) => {
@@ -860,10 +832,10 @@ const HUNTER = frames((f) => {
   return g.outline('o').sprite({ o: '#0a0e1a', k: '#1a2036', e: '#e4ecf8', w: '#ffffff', u: '#8ea2c8', f: '#2a62c0', b: '#74b8f4', d: '#1c3a78', s: '#f2c9a0', t: '#ffe4cc', n: '#c08c68', h: '#b08a4c', y: '#ecd090', q: '#6e5028', l: '#a8e0ff', g: '#ffd060' });
 });
 /** 精魄: white, tinted with the affix colour */
-const SOUL = (() => { const g = new G(9, 11); return [g.disc(4, 7, 2.6, 'b').poly([[1.6, 6.4], [4.6, -0.4], [6.6, 6.4]], 'b').shade('b', 'w', 'a').disc(3.6, 7.2, 1, 'w').glow(4, 6, 5.4, 6, 'z').sprite({ a: '#a8a8bc', b: '#e0e0ec', w: '#ffffff', z: 'rgba(255,255,255,0.4)' })]; })();
+const SOUL = (() => { const g = new G(9, 11); return [g.disc(4, 7, 2.6, 'b').poly([[1.6, 6.4], [4.6, -0.4], [6.6, 6.4]], 'b').shade('b', 'w', 'a').disc(3.6, 7.2, 1, 'w').sprite({ a: '#a8a8bc', b: '#e0e0ec', w: '#ffffff' })]; })();
 
 /** contact shadow, soft at the rim */
-const SHADOW = (() => { const g = new G(26, 10); g.glow(12.5, 4.5, 13, 5, 's').glow(12.5, 4.5, 9, 3.4, 't'); return [g.sprite({ s: 'rgba(8,14,30,0.26)', t: 'rgba(8,14,30,0.42)' })]; })();
+const SHADOW = (() => { const g = new G(26, 10); g.ell(12.5, 4.5, 12.6, 4.2, 's'); return [g.sprite({ s: 'rgba(26,27,60,0.34)' })]; })();
 
 export const CREATURES: Record<string, Sprite[]> = {
   hero: HERO_FRAMES,

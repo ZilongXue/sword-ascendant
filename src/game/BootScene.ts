@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { GLYPHS, GLYPH_CHARS, SPRITES } from './art';
-import { addBitmap } from './hd';
-import { refine, render } from './pix';
+import { addBitmap } from './texture';
+import { INK, render } from './pix';
 import { makeVfxTextures } from './vfxArt';
 import { makeStageTextures } from './stageArt';
 
@@ -32,20 +32,19 @@ export class BootScene extends Phaser.Scene {
     this.scene.start('game');
   }
 
-  /** damage numbers: 3x5 glyphs doubled twice, with a dark rim and a little shine; tinted at runtime */
+  /** damage numbers: 3x5 glyphs in an ink rim, one pixel per world unit; tinted at runtime */
   private makeFont(): void {
-    const n = GLYPH_CHARS.length, W = 20, H = 28;
+    const n = GLYPH_CHARS.length, W = 5, H = 7;
     const c = document.createElement('canvas');
     c.width = n * W;
     c.height = H;
     const x = c.getContext('2d')!;
     [...GLYPH_CHARS].forEach((ch, i) => {
-      const rows = Array.from({ length: 5 }, (_, y) => GLYPHS[ch].slice(y * 3, y * 3 + 3).replace(/0/g, '.'));
-      const b = refine({ rows, pal: { 1: '#ffffff' } }, 2, false);
-      const each = (fn: (px: number, py: number) => void) => { for (let y = 0; y < b.h; y++) for (let q = 0; q < b.w; q++) if (b.data[(y * b.w + q) * 4 + 3]) fn(i * W + 4 + q, 4 + y); };
-      x.fillStyle = '#1a1020';
-      each((px, py) => x.fillRect(px - 2, py - 2, 5, 6));
-      each((px, py) => { x.fillStyle = py < 10 ? '#ffffff' : py < 18 ? '#f0f0f0' : '#cfcfd8'; x.fillRect(px, py, 1, 1); });
+      const dots = [...GLYPHS[ch]].flatMap((b, k) => (b === '1' ? [[i * W + 1 + (k % 3), 1 + Math.floor(k / 3)]] : []));
+      x.fillStyle = INK;
+      for (const [px, py] of dots) x.fillRect(px - 1, py - 1, 3, 3);
+      x.fillStyle = '#ffffff';
+      for (const [px, py] of dots) x.fillRect(px, py, 1, 1);
     });
     this.textures.addCanvas('font', c);
     const cfg = { image: 'font', width: W, height: H, chars: GLYPH_CHARS, charsPerRow: n, spacing: { x: 0, y: 0 }, offset: { x: 0, y: 0 }, lineSpacing: 0 };

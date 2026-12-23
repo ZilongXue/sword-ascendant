@@ -3,7 +3,7 @@ import { fxLevel, onSettings } from './perf';
 
 // Canvas size and camera zoom. The camera shows the same amount of world as ever (about 210 units
 // along the short side), but the canvas is drawn at the screen's real resolution: the zoom is an
-// even number of canvas pixels per world unit, so double-density art lands on whole pixels, and
+// even number of canvas pixels per world unit, so every art pixel is a clean square block, and
 // CSS scales the canvas to the page. Weak phones fall back to one canvas pixel per CSS pixel.
 
 /** canvas pixels never exceed this, whatever the screen: fill rate is what phones run out of */

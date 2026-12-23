@@ -92,7 +92,7 @@ const GLOW_PROPS: Record<string, [number, number, number, boolean]> = {
   lava: [-12, 0xff7030, 1.6, true],
   spire: [-10, 0xff6a2a, 0.5, true],
   crystal: [-12, 0xff7040, 0.8, true],
-  pavilion: [-18, 0xffd070, 1.2, false],
+  pavilion: [-22, 0xffd070, 1.4, false],
   hut: [-9, 0xffb060, 0.6, false],
 };
 const TREES = new Set(['pine', 'peach', 'bamboo', 'bigbamboo', 'deadtree', 'spire', 'basalt']);
@@ -163,11 +163,11 @@ export class Stage {
   constructor(private scene: Phaser.Scene, private lm: LightMap) {
     this.terrain = new Terrain(scene);
     this.flashR = scene.add.rectangle(0, 0, 4, 4, 0xffffff).setOrigin(0).setDepth(D_FLASH).setAlpha(0).setVisible(false);
-    for (let i = 0; i < 8; i++) this.fog.push(scene.add.image(0, 0, 'st-fog').setDepth(D_FX + 1).setScale(4, 3).setAlpha(0).setVisible(false));
+    for (let i = 0; i < 8; i++) this.fog.push(scene.add.image(0, 0, 'st-bank').setDepth(D_FX + 1).setAlpha(0).setVisible(false));
     for (let i = 0; i < 3; i++) this.beams.push(scene.add.image(0, 0, 'st-beam').setOrigin(0.5, 0).setBlendMode(ADD).setDepth(D_GLOW).setRotation(-0.45).setAlpha(0).setVisible(false));
-    for (let i = 0; i < 3; i++) this.shadows.push({ img: scene.add.image(0, 0, 'st-fog').setTint(0x203040).setAlpha(0).setScale(6, 7).setDepth(4e5), x: R() * 600 - 300, y: R() * 400 - 200 });
+    for (let i = 0; i < 3; i++) this.shadows.push({ img: scene.add.image(0, 0, 'st-bank').setTint(0x203040).setAlpha(0).setScale(1.4, 1.8).setDepth(4e5), x: R() * 600 - 300, y: R() * 400 - 200 });
     for (let i = 0; i < 6; i++) this.dapples.push({ img: scene.add.image(0, 0, 'st-dapple').setTint(0x10281a).setDepth(4e5 + 2).setScale(2.2).setAlpha(0), bx: (i % 3) * 300 + R() * 80, by: Math.floor(i / 3) * 260 + R() * 80 });
-    for (let i = 0; i < 3; i++) this.high.push({ img: scene.add.image(0, 0, 'cloud0').setDepth(7.6e5).setScale(3.4).setAlpha(0), bx: i * 340 + R() * 100, by: R() * 400, v: 14 + R() * 10 });
+    for (let i = 0; i < 3; i++) this.high.push({ img: scene.add.image(0, 0, 'cloud0').setDepth(7.6e5).setScale(2).setAlpha(0), bx: i * 340 + R() * 100, by: R() * 400, v: 14 + R() * 10 });
     for (let i = 0; i < 2; i++) this.heroGlows.push(scene.add.image(0, 0, 'st-glow').setBlendMode(ADD).setDepth(D_GLOW).setTint(0xffc880).setScale(2.4).setAlpha(0).setVisible(false));
     const qs = new URLSearchParams(location.search).get('fx') ?? (() => { try { return localStorage.getItem('sa-fx'); } catch { return null; } })();
     this.q = qs === 'low' ? 0.35 : qs === 'mid' ? 0.6 : (navigator.hardwareConcurrency || 8) <= 4 ? 0.6 : 1;
@@ -311,7 +311,7 @@ export class Stage {
     let col = this.v.tint;
     col = mix(col, 0xffc890, dusk * 0.35);
     col = mix(col, this.v.nightCol, night * Math.min(0.92, this.v.night * 1.65)); // dark, because every flame and spell lights its own surroundings
-    col = mix(col, this.map.id === 'volcano' ? 0xc06060 : 0x8090b0, this.storm * 0.42);
+    col = mix(col, this.map.id === 'volcano' ? 0xc06060 : 0x8090b0, this.storm * 0.28);
     // the world's colour shifts as the realm rises: warmer, then golden, then spirit-violet
     const grade = [0xffffff, 0xfff6ea, 0xfff0d0, 0xf0eaff, 0xeaf4ff, 0xfff0f6][Math.min(5, Math.floor(c.level / 10))] ?? 0xffffff;
     col = (((((col >> 16) & 255) * ((grade >> 16) & 255)) / 255) << 16) | (((((col >> 8) & 255) * ((grade >> 8) & 255)) / 255) << 8) | (((col & 255) * (grade & 255)) / 255);
@@ -403,22 +403,22 @@ export class Stage {
     spawn('ash', want('ash', 150), () => this.add('ash', R() < 0.5 ? 'st-ash' : 'px', 'fall', X(), Y(), 30 + R() * 100, wind * 0.8, 0, -(6 + R() * 6), R() < 0.5 ? 0xc8c0bc : 0x8a8080, R() < 0.5 ? 1.5 : 1));
     spawn('rain', want('rain', 120), () => this.add('rain', 'st-drop', 'rain', X(), Y(), 60 + R() * 80, wind * 3 + 10, 30, -(220 + R() * 60), this.map.id === 'qingyun' ? 0x5a88c8 : 0xa8c0e0, 1));
     const em = this.v.ember ?? 0xff8a3a;
-    spawn('embers', want('embers', 40 + major * 4), () => this.add('embers', 'st-glow', 'rise', X(), Y() + 20, 0, wind * 0.5, 0, 16 + R() * 20, R() < 0.3 ? 0xffd060 : em, 0.1 + R() * 0.08));
+    spawn('embers', want('embers', 40 + major * 4), () => this.add('embers', 'st-mote', 'rise', X(), Y() + 20, 0, wind * 0.5, 0, 16 + R() * 20, R() < 0.3 ? 0xffd060 : em, 0.1 + R() * 0.08));
     const wc = this.v.wisp ?? 0x6ab0ff;
-    spawn('wisps', want('wisps', 14), () => this.add('wisps', 'st-glow', 'wisp', X(), Y(), 6 + R() * 10, 0, 0, 0, wc, 0.22 + R() * 0.12));
+    spawn('wisps', want('wisps', 14), () => this.add('wisps', 'st-mote', 'wisp', X(), Y(), 6 + R() * 10, 0, 0, 0, wc, 0.22 + R() * 0.12));
 
     if (lvl('meteors') > 0.2) {
       this.meteorT -= dt * lvl('meteors');
       if (this.meteorT <= 0) {
         this.meteorT = 0.8 + R() * 1.6;
         const x = v.x + R() * v.width, y = v.y - 30;
-        const img = this.take('st-beam').setOrigin(0.5, 0).setBlendMode(ADD).setDepth(D_GLOW).setTint(0xffa040).setScale(0.3, 0.45).setRotation(this.wind * -0.6);
+        const img = this.take('fx-tail-64').setOrigin(0.95, 0.5).setDepth(D_GLOW).setTint(0xffb050).setRotation(Math.atan2(230, this.wind * 140));
         this.parts.push({ img, k: 'meteor', w: 'meteors', x, y, z: 0, vx: this.wind * 140, vy: 230, vz: 0, life: 1.6, ml: 1.6, ph: 0, vr: 0, a: 0.85, s: 1 });
       }
     }
     // spirit motes thicken as the realm rises
     const motes = Math.round((6 + major * 3) * this.q * area * (night > 0.3 ? 1.4 : 1));
-    spawn('clear', motes, () => this.add('clear', 'st-glow', 'rise', X(), Y() + 20, 0, 0, 0, 6 + R() * 6, R() < 0.5 ? this.map.motes[0] : this.map.motes[1], 0.06 + R() * 0.04));
+    spawn('clear', motes, () => this.add('clear', 'st-mote', 'rise', X(), Y() + 20, 0, 0, 0, 6 + R() * 6, R() < 0.5 ? this.map.motes[0] : this.map.motes[1], 0.06 + R() * 0.04));
   }
 
   private take(tex: string): Img {
@@ -434,6 +434,9 @@ export class Stage {
   private add(w: string, tex: string, k: Part['k'], x: number, y: number, z: number, vx: number, vy: number, vz: number, tint: number, s: number): void {
     if (this.lite) return;
     if (this.parts.length > 420 * this.q) return;
+    // motes and puffs are given by their size against the old 64-unit glow; whole pixels only
+    if (tex === 'st-mote') s = Math.max(1, Math.round(s * 12));
+    else if (tex === 'st-puff') s = Math.max(1, s * 7);
     const glow = k === 'rise' || k === 'wisp';
     const img = this.take(tex).setTint(tint).setScale(s).setDepth(glow ? D_GLOW + 1 : D_FX);
     if (glow) img.setBlendMode(ADD);
@@ -443,7 +446,7 @@ export class Stage {
   }
 
   private spark(x: number, y: number, color: number, vz: number): void {
-    this.add('fx', 'st-glow', 'rise', x, y, 2, (R() - 0.5) * 12, 0, vz, color, 0.08 + R() * 0.06);
+    this.add('fx', 'st-mote', 'rise', x, y, 2, (R() - 0.5) * 12, 0, vz, color, 0.08 + R() * 0.06);
   }
 
   private stepParts(dt: number, v: Phaser.Geom.Rectangle): void {
@@ -565,7 +568,7 @@ export class Stage {
     if (!this.isle && this.isleT <= 0 && this.storm < 0.3) {
       const dir = R() < 0.5 ? 1 : -1;
       const img = this.scene.add.image(0, 0, `st-isle-${this.map.id}`).setDepth(7.7e5).setScale(1.4).setFlipX(dir < 0).setAlpha(0);
-      const sh = this.scene.add.image(0, 0, 'st-fog').setDepth(4e5 + 1).setTint(0x102018).setScale(2.6, 2.2).setAlpha(0);
+      const sh = this.scene.add.image(0, 0, 'st-bank').setDepth(4e5 + 1).setTint(0x102018).setScale(0.65, 0.9).setAlpha(0);
       this.isle = { img, sh, sx: dir > 0 ? -160 : v.width + 160, sy: v.height * (R() < 0.5 ? 0.1 + R() * 0.1 : 0.8 + R() * 0.1), vx: dir * (10 + R() * 6), t: 0 };
     }
     const il = this.isle;
@@ -583,7 +586,7 @@ export class Stage {
       if (R() < dt * 4 * this.q) {
         // spray drifting off the bottom of its waterfall
         const fx = x + (il.img.flipX ? -36 : 36), fy = y + 60;
-        this.add('fx', 'st-fog', 'smoke', fx, fy, 1, (R() - 0.5) * 6, 0, 3, this.map.id === 'volcano' ? 0x8a5040 : 0xffffff, 0.1);
+        this.add('fx', 'st-puff', 'smoke', fx, fy, 1, (R() - 0.5) * 6, 0, 3, this.map.id === 'volcano' ? 0x8a5040 : 0xffffff, 0.1);
         this.parts[this.parts.length - 1].img.setDepth(7.7e5 - 1);
       }
       if (il.sx < -260 || il.sx > v.width + 260 || il.sy < -260 || il.sy > v.height + 260) {
@@ -639,15 +642,15 @@ export class Stage {
       l.t += dt;
       l.spawn -= dt;
       if (l.beam) l.beam.setAlpha(0.22 + 0.1 * Math.sin(l.t * 2) + night * 0.2).setScale(1.1 + Math.sin(l.t * 1.3) * 0.15, 1.6);
-      if (l.glow) { l.glow.setAlpha((d.lava ? 0.45 : 0.25) + night * 0.3 + 0.08 * Math.sin(l.t * 4)); this.lm.add(l.glow.x, l.glow.y, 70 + d.glow![3] * 24, d.glow![2], 0.8); }
+      if (l.glow) { l.glow.setAlpha(night * (0.35 + 0.05 * Math.sin(l.t * 4))); this.lm.add(l.glow.x, l.glow.y, 70 + d.glow![3] * 24, d.glow![2], 0.8); }
       const near = heroes.some((h) => (h.x - l.x) ** 2 + ((h.y - l.y) * 1.3) ** 2 < (d.r + 30) ** 2);
       if (l.spawn <= 0) {
         l.spawn = (near ? 0.12 : 0.3) / Math.max(0.35, this.q);
         if (d.spark) this.spark(l.x + (R() - 0.5) * d.r, l.y - 4 - R() * 10, d.spark, 14 + R() * 18);
-        if (d.wisp && R() < 0.5) this.add('fx', 'st-glow', 'wisp', l.x + (R() - 0.5) * d.r, l.y - 6, 8, 0, 0, 0, this.v.wisp ?? 0x6ab0ff, 0.25);
-        if (d.smoke && R() < 0.6) this.add('fx', 'st-fog', 'smoke', l.x + (d.lava ? 0 : 0) + (R() - 0.5) * 6, l.y, d.lava ? 26 : 46, (R() - 0.5) * 4, 0, 10 + R() * 6, d.lava ? 0x5a4a4a : 0xb8b8c0, 0.16);
+        if (d.wisp && R() < 0.5) this.add('fx', 'st-mote', 'wisp', l.x + (R() - 0.5) * d.r, l.y - 6, 8, 0, 0, 0, this.v.wisp ?? 0x6ab0ff, 0.25);
+        if (d.smoke && R() < 0.6) this.add('fx', 'st-puff', 'smoke', l.x + (d.lava ? 0 : 0) + (R() - 0.5) * 6, l.y, d.lava ? 26 : 46, (R() - 0.5) * 4, 0, 10 + R() * 6, d.lava ? 0x5a4a4a : 0xb8b8c0, 0.16);
         if (d.lava) for (let i = 0; i < 2; i++) this.add('fx', 'px', 'drop', l.x + (R() - 0.5) * 8, l.y, 24, (R() - 0.5) * 50, 0, 70 + R() * 60, R() < 0.5 ? 0xffd060 : 0xff6a2a, 1);
-        if (d.ember) this.add('fx', 'st-glow', 'rise', l.x + (R() - 0.5) * d.r * 1.6, l.y - 6, 0, 0, 0, 12 + R() * 10, 0xff8a3a, 0.08);
+        if (d.ember) this.add('fx', 'st-mote', 'rise', l.x + (R() - 0.5) * d.r * 1.6, l.y - 6, 0, 0, 0, 12 + R() * 10, 0xff8a3a, 0.08);
         if (d.fall) this.add('fx', 'st-petal', 'fall', l.x + (R() - 0.5) * 56, l.y - 30 + (R() - 0.5) * 30, 40 + R() * 20, this.wind * 6, 2, -10, pickOf(this.v.fall ?? [0xffffff]), 1);
       }
       if (d.ripple && near && R() < dt * 6) {
@@ -675,7 +678,7 @@ export class Stage {
     for (const g of this.glows.values()) {
       const [, , s, always] = g.def;
       g.ph += dt * 3;
-      const a = always ? 0.35 + night * 0.35 + Math.sin(g.ph) * 0.08 : night * (0.7 + Math.sin(g.ph * 2.3) * 0.1);
+      const a = night * (0.45 + Math.sin(g.ph * 2.3) * 0.06);
       g.img.setAlpha(a * 0.8).setVisible(a > 0.02).setScale(s * 0.6 * (1 + Math.sin(g.ph) * 0.05));
       if (always || night > 0.05) this.lm.add(g.img.x, g.img.y, 34 + s * 34, g.def[1], always ? 0.7 : night * 0.9);
     }
@@ -697,7 +700,7 @@ export class Stage {
       if (x < v.x - 20 || x > v.right + 20 || y < v.y - 20 || y > v.bottom + 20 || R() > dt * 5 * this.q) continue;
       if (TERRAIN[this.v.ter].ice) { if (R() < 0.3) this.add('fx', 'px', 'rise', x, y, 2, 0, 0, 6, 0xffffff, 0.5); continue; }
       this.add('fx', 'px', 'drop', x + (R() - 0.5) * 3, y, 1, (R() - 0.5) * 30, 0, 30 + R() * 30, 0xe8f8ff, 0.5);
-      if (R() < 0.35) this.add('fx', 'st-fog', 'smoke', x, y + 2, 1, (R() - 0.5) * 6, 0, 4 + R() * 4, 0xffffff, 0.12);
+      if (R() < 0.35) this.add('fx', 'st-puff', 'smoke', x, y + 2, 1, (R() - 0.5) * 6, 0, 4 + R() * 4, 0xffffff, 0.12);
     }
     // glints on running water, splashes where a hero wades
     if (!TERRAIN[this.v.ter].ice)
@@ -740,7 +743,7 @@ export class Stage {
       const img = this.scene.add.image(v.x + R() * v.width, v.y + R() * v.height, 'st-fly0').setTint(pickOf([0xffe080, 0xf2a6c0, 0x8ad8ff, 0xffffff, 0xc8b0ff]));
       this.critters.push({ img, kind: 'butterfly', x: img.x, y: img.y, z: 8, vx: 0, vy: 0, vz: 0, t: 0, st: 0, tex: 'st-fly', ph: R() * TAU });
     }
-    if (this.v.fireflies && night > 0.35 && (this.counts.get('ff') ?? 0) < 16 * this.q) this.add('ff', 'st-glow', 'wisp', v.x + R() * v.width, v.y + R() * v.height, 6, 0, 0, 0, 0xd8ff80, 0.08 + R() * 0.05);
+    if (this.v.fireflies && night > 0.35 && (this.counts.get('ff') ?? 0) < 16 * this.q) this.add('ff', 'st-mote', 'wisp', v.x + R() * v.width, v.y + R() * v.height, 6, 0, 0, 0, 0xd8ff80, 0.08 + R() * 0.05);
     this.flyT -= dt;
     if (this.flyT <= 0 && this.v.fly) {
       this.flyT = 25 + R() * 30;
